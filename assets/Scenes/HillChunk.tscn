@@ -38,8 +38,8 @@ data = PackedVector3Array(-13.3826, -0.6065, -14.0363, 14.6873, -0.2002, -14.036
 size = Vector3(50, 50, 3)
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_b0onn"]
-vertices = PackedVector3Array(13.04, -28.202541, 123.18476, 13.04, -28.202541, 95.18476, 12.29, -27.952541, 95.18476, 8.04, -28.202541, 123.18476, 7.79, 1.0474586, 0.68476105, 12.29, 1.0474586, 0.68476105, 7.983548, -27.952541, 95.52347)
-polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(2, 0, 3), PackedInt32Array(3, 6, 2), PackedInt32Array(2, 6, 5), PackedInt32Array(5, 6, 4)]
+vertices = PackedVector3Array(-12.197387, -28.081596, 95.43476, -12.197387, -28.331596, 123.18476, -7.4473867, -28.331596, 123.18476, -7.4473867, 0.9184036, 0.68476105, -11.947387, 0.9184036, 0.68476105, -7.4473867, -28.081596, 95.52347, 8.052613, -28.331596, 95.68476, 8.052613, -28.331596, 123.18476, 13.052613, -28.331596, 123.18476, 13.052613, -28.331596, 93.68476, 12.302613, -28.081596, 93.68476, 12.302613, 0.41840363, 0.68476105, 7.5526133, 0.41840363, 0.68476105, 7.5526133, -28.331596, 95.43476, 7.5526133, -25.831596, 86.2654)
+polygons = [PackedInt32Array(2, 1, 5), PackedInt32Array(5, 1, 0), PackedInt32Array(5, 0, 4), PackedInt32Array(5, 4, 3), PackedInt32Array(10, 9, 6), PackedInt32Array(6, 9, 7), PackedInt32Array(7, 9, 8), PackedInt32Array(6, 13, 10), PackedInt32Array(10, 13, 14), PackedInt32Array(10, 14, 12), PackedInt32Array(10, 12, 11)]
 agent_height = 2.0
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_b0onn"]
@@ -428,13 +428,25 @@ NavigationRegions = [NodePath("NavigationRegion3D")]
 navigation_mesh = SubResource("NavigationMesh_b0onn")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=1142073752]
-transform = Transform3D(2.71, 0, 0, 0, 0.9563048, -14.618583, 0, 0.29237166, 47.81524, 10, -13.89274, 48)
+transform = Transform3D(2.71, 0, 0, 0, 0.9563048, -14.618583, 0, 0.29237166, 47.81524, 10, -14.463014, 48)
 visible = false
 mesh = SubResource("PlaneMesh_b0onn")
 surface_material_override/0 = ExtResource("24_wx5ig")
 
 [node name="MeshInstance3D2" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=97803030]
-transform = Transform3D(2.87, 0, 0, 0, 1, 0, 0, 0, 16, 10.572241, -28.702541, 107.76896)
+transform = Transform3D(2.87, 0, 0, 0, 1, 0, 0, 0, 16, 10.572241, -29.170198, 107.76896)
+visible = false
+mesh = SubResource("PlaneMesh_qfue7")
+surface_material_override/0 = ExtResource("24_wx5ig")
+
+[node name="MeshInstance3D3" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=1045897362]
+transform = Transform3D(2.71, 0, 0, 0, 0.9563048, -14.618583, 0, 0.29237166, 47.81524, -9.700001, -14.540365, 48)
+visible = false
+mesh = SubResource("PlaneMesh_b0onn")
+surface_material_override/0 = ExtResource("24_wx5ig")
+
+[node name="MeshInstance3D4" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=1747259180]
+transform = Transform3D(2.87, 0, 0, 0, 1, 0, 0, 0, 16, -9.827387, -29.179167, 107.76896)
 visible = false
 mesh = SubResource("PlaneMesh_qfue7")
 surface_material_override/0 = ExtResource("24_wx5ig")
