@@ -1,0 +1,15 @@
+{
+  "name": "house-grammar-prototype",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reference prototype of the procedural house grammar (docs/procedural-houses-design.md).",
+  "type": "module",
+  "scripts": {
+    "check": "node check.mjs",
+    "stats": "node chunkstats.mjs",
+    "serve": "node serve.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  }
+}
