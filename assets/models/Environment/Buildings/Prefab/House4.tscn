@@ -76,7 +76,7 @@ points = PackedVector3Array(-2, -1, -2, -1, -9.78708e-05, -2, 2, -1, -2, -2, -1,
 [sub_resource type="BoxShape3D" id="BoxShape3D_ikdjm"]
 size = Vector3(8.12, 14.1075, 9)
 
-[node name="House1" type="Node3D"]
+[node name="House1" type="Node3D" groups=["PedestrianObstacles"]]
 
 [node name="door1" parent="." instance=ExtResource("1_ebqoq")]
 transform = Transform3D(-4.37114e-08, 0, -1, 0, 1, 0, 1, 0, -4.37114e-08, 4.5, -1, -1.4)

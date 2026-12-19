@@ -103,6 +103,12 @@ public partial class HumanNpcSpawner : Node3D
 		if (_active.Count >= MaxActive)
 			return;
 
+		// Wait while a region bakes: its current mesh may not match the props.
+		if (!IsNavigationReady())
+		{
+			return;
+		}
+
 		_spawnTimer -= (float)delta;
 		if (_spawnTimer > 0f)
 			return;
@@ -136,6 +142,40 @@ public partial class HumanNpcSpawner : Node3D
 		// Keep the pedestrian wandering: pick a fresh random destination.
 		if (TryGetRandomNavPoint(out Vector3 destination))
 			npc.SetDestination(destination);
+	}
+
+	/// <summary>
+	/// Rebakes every <see cref="PedestrianNavigationRegion"/> roamed by this
+	/// spawner. Call it after moving, adding or removing obstacle props.
+	/// Spawning pauses until the bakes finish; walking NPCs re-plan their
+	/// paths once the new meshes are in use.
+	/// </summary>
+	public void RebakeNavigation()
+	{
+		foreach (var region in _regions)
+		{
+			if (region is PedestrianNavigationRegion pedestrianRegion)
+			{
+				pedestrianRegion.Rebake();
+			}
+		}
+	}
+
+	/// <summary>
+	/// True when no roamed region is baking, so random points come from
+	/// meshes that match the current props.
+	/// </summary>
+	public bool IsNavigationReady()
+	{
+		foreach (var region in _regions)
+		{
+			if (region is PedestrianNavigationRegion pedestrianRegion && !pedestrianRegion.IsNavigationReady)
+			{
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/// <summary>Despawns a single roaming NPC back into the pool.</summary>

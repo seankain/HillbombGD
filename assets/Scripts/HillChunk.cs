@@ -23,6 +23,8 @@ public partial class HillChunk : Node3D
     public bool IsRespawnChunk = false;
     [Export]
     public TrafficSpawner Spawner;
+	[Export]
+	public HumanNpcSpawner PedestrianSpawner;
 
     public ChunkTrigger EntryTrigger;
     public ChunkTrigger ExitTrigger;
@@ -47,6 +49,15 @@ public partial class HillChunk : Node3D
     {
         if (Spawner != null)
             Spawner.ReturnAllCars();
+
+		// Pedestrians respawn once the chunk's navigation mesh matches its
+		// props again. Props randomized in the same frame as this call are
+		// included: the rebake reads the scene at the end of the frame.
+		if (PedestrianSpawner != null)
+		{
+			PedestrianSpawner.ReturnAll();
+			PedestrianSpawner.RebakeNavigation();
+		}
     }
 
     public override void _Process(double delta)
