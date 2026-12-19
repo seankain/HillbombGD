@@ -107,7 +107,11 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 
     public float gravity = ProjectSettings.GetSetting("physics/3d/default_gravity").AsSingle();
 
+    private const string RiderRideAnimation = "Ride";
+    private const string RiderOllieAnimation = "Ollie";
+
     private AnimationPlayer _animPlayer;
+    private AnimationPlayer _riderAnimPlayer;
     private CameraController _camera;
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -116,6 +120,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
     public override void _Ready()
     {
         _animPlayer = GetNodeOrNull<AnimationPlayer>("AnimationPlayer");
+        _riderAnimPlayer = GetNodeOrNull<AnimationPlayer>("Rider/RiderAnimationPlayer");
         _camera = GetNodeOrNull<CameraController>("CameraController");
         _yaw = 0f;
     }
@@ -249,6 +254,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
         {
             _airVelY = JumpSpeed;
             jumping = true;
+            PlayRiderOllie();
         }
 
         // ── Build velocity for CharacterBody3D ────────────────────────────────
@@ -346,6 +352,18 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
             _animPlayer.Play("TurnLeft");
         else if (_leanAngle > 0.05f)
             _animPlayer.Play("TurnRight");
+    }
+
+    /// <summary>Plays the rider's ollie animation, then returns to the riding stance.</summary>
+    private void PlayRiderOllie()
+    {
+        if (_riderAnimPlayer == null)
+        {
+            return;
+        }
+
+        _riderAnimPlayer.Play(RiderOllieAnimation);
+        _riderAnimPlayer.Queue(RiderRideAnimation);
     }
 
     /// <summary>
@@ -558,7 +576,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
         _yaw     = Mathf.Atan2(travel.X, travel.Z);
         _airVelY = travel.Y * _speed;
         if (jumped)
+        {
             _airVelY += JumpSpeed;
+            PlayRiderOllie();
+        }
 
         _isGrinding = false;
         _grindPath = null;
@@ -662,6 +683,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
         // Restore camera tracking after the bail.
         if (_camera != null)
             _camera.Frozen = false;
+
+        _riderAnimPlayer?.Play(RiderRideAnimation);
     }
 }
 
