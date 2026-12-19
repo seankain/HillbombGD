@@ -1,17 +1,7 @@
 // Runs the grammar over many seeds and lot configurations and reports
 // invariant violations and distributions.
 import { generateHouse, checkBlueprint, hash32, HouseRandom } from './grammar.js';
-
-const lots = [
-	{ name: 'slope-left-8m', width: 8, depth: 10, gradeDeg: 17 },
-	{ name: 'slope-right-8m', width: 8, depth: 10, gradeDeg: -17 },
-	{ name: 'slope-7m', width: 7, depth: 10, gradeDeg: 17 },
-	{ name: 'slope-11m', width: 11, depth: 11, gradeDeg: 17 },
-	{ name: 'flat-8m', width: 8, depth: 10, gradeDeg: 0 },
-	{ name: 'flat-11m', width: 11, depth: 11, gradeDeg: 0 },
-	{ name: 'flat-16m', width: 16, depth: 14, gradeDeg: 0 },
-	{ name: 'flat-18m', width: 18, depth: 14, gradeDeg: 0 },
-];
+import { CHECK_LOTS as lots } from './lots.mjs';
 
 const N = Number(process.env.N || 5000);
 let totalErrors = 0;

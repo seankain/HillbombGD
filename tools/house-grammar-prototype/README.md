@@ -2,7 +2,7 @@
 
 This is the reference implementation of the facade grammar described in `docs/procedural-houses-design.md`. It is not part of the game build: the `.gdignore` file keeps Godot from importing this folder, and it contains no C# files.
 
-The planned C# `HouseGenerator` is a port of `grammar.js`. The prototype provides the reference values, invariants and figures that the port is checked against.
+The C# `HouseGenerator` in `assets/Scripts/Buildings/Generation/` is a port of `grammar.js`. The unit tests in `tests/HouseGenerator.Tests/` compare it with a fixture exported from this prototype. After a change to `grammar.js`, make the same change in the C# generator, then run `npm run check`, `npm run fixtures` and `dotnet test tests/HouseGenerator.Tests` (from the repository root).
 
 ## Requirements
 
@@ -19,6 +19,7 @@ npm install
 | Command | Output |
 |---|---|
 | `npm run check` | Invariant violations, distributions, determinism and RNG reference values for 8 lot types. The `N` environment variable sets the seeds per lot (default 5000). Exits with code 1 if any invariant is violated. |
+| `npm run fixtures` | Writes `tests/HouseGenerator.Tests/Fixtures/prototype-blueprints.json`: RNG and hash reference values, 55 blueprints (11 lot types × 5 seeds) and per-lot aggregates over 2 000 seeds. Takes about 25 s. `node export_fixtures.mjs <path>` writes to another path. |
 | `npm run stats` | Instances per piece, triangles and collision boxes per chunk for the planned HillChunk layout. The `RUNS` environment variable sets the run count (default 500). |
 | `npm run serve` | Serves `render.html` at `http://127.0.0.1:8765/proto/render.html?view=street`; the `PORT` environment variable changes the port. |
 | `node shoot.mjs out.png "<query>" [width] [height]` | Renders a view to PNG; requires the server. |
@@ -56,7 +57,9 @@ Each figure was rendered at the size shown, then converted to JPEG: quality 92 f
 | File | Purpose |
 |---|---|
 | `grammar.js` | PRNG, archetypes, paint schemes, `generateHouse`, `tileMassing`, `checkBlueprint` |
+| `lots.mjs` | Lot types used by `check.mjs` and `export_fixtures.mjs` |
 | `check.mjs` | Runs the grammar over many seeds and lot types |
+| `export_fixtures.mjs` | Writes the parity fixture for the C# tests |
 | `chunkstats.mjs` | Per-chunk statistics for the planned lot layout |
 | `render.html` | three.js renderer for the real GLB pieces |
 | `serve.mjs` | Static server for `render.html` and the repository's GLB files |
