@@ -970,6 +970,7 @@ transform = Transform3D(0.99999994, 0, 0, 0, 6.1232336e-17, 0.99999994, 0, -0.99
 libraries/ = SubResource("AnimationLibrary_jvwe2")
 
 [node name="NavigationAgent3D" type="NavigationAgent3D" parent="." unique_id=408308849]
+path_desired_distance = 0.3
 height = 2.0
 neighbor_distance = 10.0
 debug_enabled = true
