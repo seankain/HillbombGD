@@ -51,6 +51,9 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 	// rounded base of the capsule to land on top of the ledge, not its edge.
 	private const float StepForwardDistance = 0.2f;
 
+	// Smallest rise above the floor plane that counts as a step.
+	private const float MinStepHeight = 0.01f;
+
 	// Upper bound on bodies skipped by the ground probe (other NPCs, vehicles,
 	// the player) before it gives up and keeps the original point.
 	private const int MaxGroundProbeHits = 4;
@@ -188,9 +191,13 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 		KinematicCollision3D collision = _stepCollision;
 		Transform3D start = GlobalTransform;
 
+		// Probe along the floor plane. A horizontal probe on a slope hits the
+		// slope itself first, which hides any ledge behind it.
+		Vector3 motion = horizontalMotion.Slide(GetFloorNormal());
+
 		// Only a wall-like obstacle ahead can be a step; walkable slopes are
 		// handled by MoveAndSlide.
-		if (!TestMove(start, horizontalMotion, collision) || collision.GetAngle(0, UpDirection) <= FloorMaxAngle)
+		if (!TestMove(start, motion, collision) || collision.GetAngle(0, UpDirection) <= FloorMaxAngle)
 		{
 			return;
 		}
@@ -199,7 +206,7 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 		Transform3D raised = start;
 		raised.Origin += TestMove(start, rise, collision) ? collision.GetTravel() : rise;
 
-		Vector3 forward = horizontalMotion.Normalized() * Mathf.Max(horizontalMotion.Length(), StepForwardDistance);
+		Vector3 forward = motion.Normalized() * Mathf.Max(motion.Length(), StepForwardDistance);
 		if (TestMove(raised, forward, collision))
 		{
 			// Still blocked at full step height: a wall, not a step.
@@ -209,14 +216,20 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 		Transform3D advanced = raised;
 		advanced.Origin += forward;
 
-		// Drop back toward the starting height. Landing on walkable ground
-		// before reaching it means there is a step to stand on.
+		// Drop back by the height risen. Landing on walkable ground above the
+		// point the floor plane leads to means there is a step to stand on.
 		if (!TestMove(advanced, start.Origin - raised.Origin, collision) || collision.GetAngle(0, UpDirection) > FloorMaxAngle)
 		{
 			return;
 		}
 
-		GlobalPosition = advanced.Origin + collision.GetTravel();
+		Vector3 landed = advanced.Origin + collision.GetTravel();
+		if ((landed - (start.Origin + forward)).Dot(UpDirection) < MinStepHeight)
+		{
+			return;
+		}
+
+		GlobalPosition = landed;
 	}
 
     public override void _Process(double delta)
