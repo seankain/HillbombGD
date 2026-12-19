@@ -140,7 +140,7 @@ export function variantMinWidth(columns) {
 }
 
 // -------------------------------------------------------------- lot -------
-// lot: { width, depth, gradeDeg (ground rises toward +X when positive), archetypes?, seedSalt? }
+// lot: { width, depth, gradeDeg (ground rises toward +X when positive), archetypes?, allowGarage? }
 export function groundAt(lot, x) {
 	return Math.tan(lot.gradeDeg * Math.PI / 180) * x;
 }
@@ -152,9 +152,14 @@ function groundRange(lot, x0, x1) {
 }
 
 // --------------------------------------------------------- generator ------
-// Piece placement: { id, pos:[x,y,z], yaw (radians, about +Y), scale:[sx,sy,sz] }
-// applied as T(pos) * R_y(yaw) * S(scale) * Adapter(id).
+// Piece placement: { id, role, pos:[x,y,z], yaw (radians, about +Y), scale:[sx,sy,sz] }
+// applied as T(pos) * R_y(yaw) * S(scale) * Adapter(id). role is 'massing'
+// (facade tile), 'parapet' or 'detail'.
+// Collider: { kind: 'massing'|'stoop'|'bay', center:[x,y,z], size:[x,y,z] }.
 export function generateHouse(lot, seed) {
+	if (!(lot.width > 0) || !(lot.depth > 0)) {
+		throw new Error(`lot width and depth must be positive: ${lot.width} x ${lot.depth}`);
+	}
 	const rng = new HouseRandom(seed);
 	const W = lot.width;
 	const pieces = [];
@@ -180,7 +185,9 @@ export function generateHouse(lot, seed) {
 	// 2. Columns from the downhill end. On flat lots the start side is random.
 	const g = Math.tan(lot.gradeDeg * Math.PI / 180);
 	const downhillSign = g > 1e-6 ? -1 : (g < -1e-6 ? 1 : (rng.chance(0.5) ? -1 : 1)); // side of the lot that is lowest
-	const kinds = rng.pick(chosen.fitting).slice();
+	const picked = rng.pick(chosen.fitting);
+	const variantIndex = style.variants.indexOf(picked);
+	const kinds = picked.slice();
 	const minSum = variantMinWidth(kinds);
 	const slack = W - minSum;
 	// Slack becomes piers: end piers and gaps between columns, random shares.
@@ -202,7 +209,7 @@ export function generateHouse(lot, seed) {
 	// 3. Parameters.
 	const upper = rng.int(style.upperStoreys[0], style.upperStoreys[1]);
 	const parapet = rng.chance(0.25) ? 0 : rng.range(style.parapet[0], style.parapet[1]);
-	const depth = lot.depth ?? rng.range(9, 12);
+	const depth = lot.depth;
 	const paint = rng.weighted(PAINTS);
 	const corniceScaleY = rng.pick([1.0, 1.5, 2.0]);
 	const corniceKind = rng.chance(0.3) ? 'dentil_small' : 'dentil';
@@ -255,21 +262,21 @@ export function generateHouse(lot, seed) {
 		}
 	}
 	for (const b of tileMassing(-W / 2, W / 2, x => groundAt(lot, x), roofLine, openings)) {
-		pieces.push({ id: 'cube', pos: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, -depth / 2], yaw: 0, scale: [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, depth / 2], paint: 'body' });
+		pieces.push({ id: 'cube', role: 'massing', pos: [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, -depth / 2], yaw: 0, scale: [(b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, depth / 2] });
 	}
-	colliders.push({ center: [0, (bottom + roofLine) / 2, -depth / 2], size: [W, roofLine - bottom, depth] });
+	colliders.push({ kind: 'massing', center: [0, (bottom + roofLine) / 2, -depth / 2], size: [W, roofLine - bottom, depth] });
 	if (parapet > 0) {
-		pieces.push({ id: 'cube', pos: [0, roofLine + parapet / 2, -0.15], yaw: 0, scale: [W / 2, parapet / 2, 0.15] });
+		pieces.push({ id: 'cube', role: 'parapet', pos: [0, roofLine + parapet / 2, -0.15], yaw: 0, scale: [W / 2, parapet / 2, 0.15] });
 	}
 
 	// 6. Ground storey pieces.
 	for (const m of ground) {
 		const c = m.col;
 		if (m.kind === 'garage') {
-			pieces.push({ id: 'garage', pos: [c.x, m.base, 0], yaw: 0, scale: [1, 1, 1] });
+			pieces.push({ id: 'garage', role: 'detail', pos: [c.x, m.base, 0], yaw: 0, scale: [1, 1, 1] });
 		} else if (m.kind === 'entry') {
-			pieces.push({ id: 'door', pos: [c.x, m.base + M.doorBelow, 0], yaw: 0, scale: [1, 1, 1] });
-			colliders.push({ center: [c.x, m.base + (M.doorBelow + 0.03) / 2, M.doorProjection / 2], size: [M.doorWidth, M.doorBelow + 0.03, M.doorProjection] });
+			pieces.push({ id: 'door', role: 'detail', pos: [c.x, m.base + M.doorBelow, 0], yaw: 0, scale: [1, 1, 1] });
+			colliders.push({ kind: 'stoop', center: [c.x, m.base + (M.doorBelow + 0.03) / 2, M.doorProjection / 2], size: [M.doorWidth, M.doorBelow + 0.03, M.doorProjection] });
 		} else if (m.kind === 'basement') {
 			// Windows in the storey below F1 where the frame clears the ground.
 			const sill = F1 - M.storey + M.windowSill;
@@ -277,7 +284,7 @@ export function generateHouse(lot, seed) {
 			for (const x of xs) {
 				const gHere = Math.max(groundAt(lot, x - 0.55), groundAt(lot, x + 0.55));
 				if (sill - 0.055 >= gHere + 0.15) {
-					pieces.push({ id: 'window', pos: [x, sill, 0], yaw: 0, scale: [1, 1, 1] });
+					pieces.push({ id: 'window', role: 'detail', pos: [x, sill, 0], yaw: 0, scale: [1, 1, 1] });
 				}
 			}
 		}
@@ -288,7 +295,7 @@ export function generateHouse(lot, seed) {
 	// over-covered).
 	for (const c of columns) {
 		if (c.kind === 'bay') {
-			colliders.push({ center: [c.x, (F1 + roofLine) / 2, M.bayDepth / 2], size: [M.bayWidth, roofLine - F1, M.bayDepth] });
+			colliders.push({ kind: 'bay', center: [c.x, (F1 + roofLine) / 2, M.bayDepth / 2], size: [M.bayWidth, roofLine - F1, M.bayDepth] });
 		}
 	}
 	const fireCols = columns.filter(c => c.kind === 'fire');
@@ -296,21 +303,21 @@ export function generateHouse(lot, seed) {
 		const floor = F1 + s * M.storey;
 		for (const c of columns) {
 			if (c.kind === 'bay') {
-				pieces.push({ id: 'bay', pos: [c.x, floor, 0], yaw: 0, scale: [1, 1, 1] });
+				pieces.push({ id: 'bay', role: 'detail', pos: [c.x, floor, 0], yaw: 0, scale: [1, 1, 1] });
 				// Front window, then the two 45 degree side windows.
-				pieces.push({ id: 'window', pos: [c.x, floor + M.windowSill, M.bayDepth], yaw: 0, scale: [1, 1, 1] });
-				pieces.push({ id: 'window', pos: [c.x - 1.5, floor + M.windowSill, 0.5], yaw: -Math.PI / 4, scale: [1, 1, 1] });
-				pieces.push({ id: 'window', pos: [c.x + 1.5, floor + M.windowSill, 0.5], yaw: Math.PI / 4, scale: [1, 1, 1] });
+				pieces.push({ id: 'window', role: 'detail', pos: [c.x, floor + M.windowSill, M.bayDepth], yaw: 0, scale: [1, 1, 1] });
+				pieces.push({ id: 'window', role: 'detail', pos: [c.x - 1.5, floor + M.windowSill, 0.5], yaw: -Math.PI / 4, scale: [1, 1, 1] });
+				pieces.push({ id: 'window', role: 'detail', pos: [c.x + 1.5, floor + M.windowSill, 0.5], yaw: Math.PI / 4, scale: [1, 1, 1] });
 			} else {
 				const pair = (c.kind === 'fire' || flatWindowPairs) && c.width >= 2.6;
 				const xs = pair ? [c.x - 0.7, c.x + 0.7] : [c.x];
 				for (const x of xs) {
-					pieces.push({ id: 'window', pos: [x, floor + M.windowSill, 0], yaw: 0, scale: [1, 1, 1] });
+					pieces.push({ id: 'window', role: 'detail', pos: [x, floor + M.windowSill, 0], yaw: 0, scale: [1, 1, 1] });
 				}
 			}
 		}
 		for (const c of fireCols) {
-			pieces.push({ id: s === 0 ? 'fireescape_top' : 'fireescape', pos: [c.x, floor - M.fireEscapePlatform + 0.05, 0.53], yaw: 0, scale: [1, 1, 1] });
+			pieces.push({ id: s === 0 ? 'fireescape_top' : 'fireescape', role: 'detail', pos: [c.x, floor - M.fireEscapePlatform + 0.05, 0.53], yaw: 0, scale: [1, 1, 1] });
 		}
 	}
 
@@ -341,7 +348,8 @@ export function generateHouse(lot, seed) {
 	}
 
 	return {
-		archetype, seed, columns, upper, parapet, depth, paint, F1, roofLine, top, bottom,
+		archetype, seed, variantIndex, downhillSign, columns, upper, parapet, depth, paint,
+		corniceScaleY, corniceKind, beltCourse, flatWindowPairs, F1, roofLine, top, bottom,
 		ground: ground.map(m => ({ kind: m.kind, x: m.col.x, base: m.base, top: m.top, gLow: m.gLow, gHigh: m.gHigh })),
 		openings, pieces, colliders, notes,
 	};
@@ -398,7 +406,7 @@ function addDentilRun(pieces, id, x0, x1, y, z, yaw, scaleY) {
 }
 
 function addDentilSegment(pieces, id, cx, y, z, yaw, length, scaleY) {
-	pieces.push({ id, pos: [cx, y, z], yaw, scale: [length / M.dentilLength, scaleY, 1], paint: 'trim' });
+	pieces.push({ id, role: 'detail', pos: [cx, y, z], yaw, scale: [length / M.dentilLength, scaleY, 1] });
 }
 
 // ------------------------------------------------------------ checks -------
@@ -428,7 +436,7 @@ export function checkBlueprint(lot, bp) {
 	if (bp.F1 < Math.max(groundAt(lot, -W / 2), groundAt(lot, W / 2)) + 0.6 - 1e-6) errors.push('main floor too low');
 	// Every facade point between the ground and the roof line must be covered
 	// by exactly one massing tile or one opening (sampled on a 0.1 m grid).
-	const tiles = bp.pieces.filter(p => p.id === 'cube' && p.paint === 'body')
+	const tiles = bp.pieces.filter(p => p.role === 'massing')
 		.map(p => ({ x0: p.pos[0] - p.scale[0], x1: p.pos[0] + p.scale[0], y0: p.pos[1] - p.scale[1], y1: p.pos[1] + p.scale[1] }));
 	const inside = (r, x, y) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
 	let bad = 0;

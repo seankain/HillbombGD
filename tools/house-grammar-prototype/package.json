@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "check": "node check.mjs",
+    "fixtures": "node export_fixtures.mjs",
     "stats": "node chunkstats.mjs",
     "serve": "node serve.mjs"
   },

@@ -6,7 +6,9 @@ Each `HillChunk` currently contains 20 hand-placed house instances that look the
 
 The generator is plain C# without engine types: a lot and a seed go in, a blueprint (piece placements, collision boxes, paint) comes out. Each chunk draws its blueprints with one `MultiMesh` per piece mesh and keeps a fixed pool of collision boxes per lot. Houses are regenerated in `HillChunk.CycleObstacles()`, in the same frame as the pedestrian navigation rebake that already runs there.
 
-A JavaScript reference implementation of the grammar is in `tools/house-grammar-prototype/`. It renders the real GLB pieces with three.js and checks the grammar's invariants, and the figures and numbers in this document come from it. This design changes no game code.
+A JavaScript reference implementation of the grammar is in `tools/house-grammar-prototype/`. It renders the real GLB pieces with three.js and checks the grammar's invariants, and the figures and numbers in this document come from it.
+
+Status: step 1 of the [implementation plan](#implementation-plan) is done. The C# generator is in `assets/Scripts/Buildings/Generation/` with unit tests in `tests/HouseGenerator.Tests/`; it is compiled into the game assembly but not yet used by any scene.
 
 ![Street preview](images/procedural-houses/street-preview.jpg)
 *Prototype render of the HillChunk layout: 12 lots of 8 m per side on the 17° section, run seed 7. The prototype adds a directional light for legibility. The level has no light nodes (see [Lighting and palette](#lighting-and-palette)).*
@@ -247,7 +249,7 @@ For each upper storey s, with floor height F1 + 3.5 s:
 
 ### Invariants
 
-`checkBlueprint` in the prototype, and the planned C# unit tests, assert for every generated house:
+`checkBlueprint` in the prototype and `HouseBlueprintValidator` in C# check invariants 1 to 5 for a generated house; the C# unit tests also check invariant 6:
 
 1. Every piece lies within the lot width.
 2. The entry plinth reaches the lowest grade under its column, so the stair never floats, and the lowest tread is buried at most 0.6 m.
@@ -256,7 +258,7 @@ For each upper storey s, with floor height F1 + 3.5 s:
 5. Every facade point between the grade and the roof line is covered by exactly one massing tile or one opening (sampled every 0.1 m).
 6. The same lot and seed produce an identical blueprint.
 
-Result: no violations in 40 000 houses (8 lot types × 5 000 seeds) and no mismatches in 1 000 regenerations.
+Result, in the prototype (`check.mjs`) and in the C# tests (`HouseInvariantTests`) alike: no violations in 40 000 houses (8 lot types × 5 000 seeds) and no mismatches in 1 000 regenerations.
 
 ![Slope elevation](images/procedural-houses/slope-elevation.jpg)
 *Eight 8 m lots on a 17° grade, orthographic elevation, run seed 7.*
@@ -303,9 +305,10 @@ All palette-textured pieces use one `ShaderMaterial` (`house_paint.gdshader`) wi
 ## Determinism and Seeding
 
 - PRNG: xoshiro128**, seeded through splitmix32. `HouseHash.Combine` mixes integers into a seed. Godot's `RandomNumberGenerator` is not used: its class reference states that "the underlying algorithm is an implementation detail and should not be depended upon". A PRNG implemented in the project keeps sequences stable across engine versions and identical between the prototype and the C# code.
-- Chunk seed = `HouseHash.Combine(RunSeed, PlacementIndex)`; lot seed = `HouseHash.Combine(chunk seed, LotIndex, SeedSalt)`. `RunSeed` is an export on `ChunkCycler`; 0 means random at startup. `PlacementIndex` is a counter in `ChunkCycler`, incremented for every chunk placement: at startup and in `MoveChunk`, `MoveChunkToPosition` and `ResetChunks`. `LotIndex` is the lot's position among the `BuildingLot` children of `ChunkBuildings`.
+- Chunk seed = `HouseHash.Combine(RunSeed, PlacementIndex)`; lot seed = `HouseHash.Combine(chunk seed, LotIndex, SeedSalt)`. `Combine` takes `uint`; signed values are cast with `unchecked((uint)value)`, which matches the prototype's `v >>> 0`. `RunSeed` is an export on `ChunkCycler`; 0 means random at startup. `PlacementIndex` is a counter in `ChunkCycler`, incremented for every chunk placement: at startup and in `MoveChunk`, `MoveChunkToPosition` and `ResetChunks`. `LotIndex` is the lot's position among the `BuildingLot` children of `ChunkBuildings`.
 - A respawn (`ResetChunks`) assigns new placement indices, so it shows new houses. To keep the respawn chunk's houses instead, reuse that chunk's previous index.
 - Reference values for the C# port: `HouseRandom(42)` returns 2837322924, 544945897, 479756282, 3500138142 as its first four outputs; `HouseHash.Combine(1, 2, 3)` = 2120372186 (`check.mjs`).
+- The C# generator draws its random numbers in the prototype's order and uses the same `double` arithmetic. On the test machine (Linux x64, .NET 8) the two agree bit for bit: the aggregate sums over 22 000 houses in the fixture match exactly. The tests allow a relative difference of 1e-9 in the sums, because `Math.Tan` may differ from V8's in the last bit on other platforms.
 
 ## Runtime Realization
 
@@ -410,67 +413,69 @@ Instances per part over 500 run seeds (`chunkstats.mjs`):
 - A MultiMesh "can draw thousands of instances with a single draw call" (class reference). Without light nodes no shadow passes are drawn.
 - Windows make up 57% of the procedural triangles (252.2 × 188) and dentil moldings 28%. A lower-detail window sash is the main lever if the triangle count needs to come down.
 - Regeneration target: under 2 ms per chunk on the main thread, covering 24 blueprints, about 1 750 `SetInstance*` calls and 72 box updates. The 1 750 calls are a transform for each of the 1 002 part instances (a window is two parts) and paint for the 750 palette-textured ones. Measure it with `Time.GetTicksUsec()` around `Regenerate`. If the interop calls dominate, write `MultiMesh.Buffer` in one call instead; its layout is not documented in the class reference and must be verified first.
+- Measured for the blueprints alone: 33 µs per chunk (24 lots of 8 m on ±17°, mean 750 pieces), 1.4 µs per house; Release build, .NET 8, one thread of a 2.1 GHz Xeon. The rest of the budget is left for the `MultiMesh` and collision updates.
 - Acceptance: compare `Performance.Monitor.RenderTotalDrawCallsInFrame` before and after the change along the same camera path.
 - A MultiMesh is one object for the maximum-lights-per-object limit (class reference). This does not matter while the level has no lights, but must be revisited if street lights are added.
 
 ## Data Types
 
-Generator code, without engine types (`assets/Scripts/Buildings/Generation/`):
+Generator code without engine types, in namespace `HillBomb3d.Buildings.Generation` (`assets/Scripts/Buildings/Generation/`):
+
+| Type | Kind | Content |
+|---|---|---|
+| `HouseHash` | static class | `Combine` for 1 to 4 values or a span; `SplitMix32` |
+| `HouseRandom` | struct | xoshiro128** state; `NextUInt`, `NextDouble`, `Range`, `RangeInt`, `Chance`, `Index` and `WeightedIndex`, each with the draws of its prototype counterpart. A mutable struct: pass it by reference |
+| `HouseModules` | static class | measured module dimensions |
+| `HouseStyle`, `ArchetypeStyle`, `PaintScheme`, `PaletteCell` | classes, struct | grammar parameters as plain data. `HouseStyle.CreateDefault()` returns the prototype's values; `Validate()` rejects data the generator cannot use |
+| `LotSpec` | readonly struct | width, depth, grade, `ArchetypeMask`, `AllowGarage`; `GroundAt(x)` |
+| `HouseGenerator` | class | holds a style and scratch buffers; one instance per thread |
+| `HouseBlueprint` | class | the drawn parameters, F1, roof line, top and bottom; lists of columns, ground modules, openings, pieces and colliders |
+| `PiecePlacement`, `BoxCollider`, `FacadeColumn`, `GroundModule`, `FacadeRect` | readonly structs | blueprint elements |
+| `PieceId`, `PieceRole`, `ColumnKind`, `GroundModuleKind`, `ColliderKind`, `HouseArchetype`, `ArchetypeMask` | enums | |
+| `HouseBlueprintValidator` | static class | invariants 1 to 5; a port of `checkBlueprint` |
 
 ```csharp
-public enum PieceId
+public sealed class HouseGenerator
 {
-	Cube,
-	Bay,
-	Window,
-	Door,
-	Garage,
-	Dentil,
-	DentilSmall,
-	FireEscape,
-	FireEscapeTop,
+	public HouseGenerator(HouseStyle style);
+
+	// Clears result and fills it. Throws ArgumentOutOfRangeException for an
+	// invalid lot and ArgumentException when no allowed archetype fits it.
+	public void Generate(in LotSpec lot, uint seed, HouseBlueprint result);
 }
 
 public readonly struct PiecePlacement
 {
-	public readonly PieceId Piece;
-	public readonly float X, Y, Z;                // lot space, metres
-	public readonly float Yaw;                    // radians about +Y
-	public readonly float ScaleX, ScaleY, ScaleZ;
+	public PieceId Piece { get; }
+	public PieceRole Role { get; }    // Detail, Massing or Parapet
+	public double X { get; }          // lot space, metres
+	public double Y { get; }
+	public double Z { get; }
+	public double Yaw { get; }        // radians about +Y
+	public double ScaleX { get; }
+	public double ScaleY { get; }
+	public double ScaleZ { get; }
 }
 
 public readonly struct BoxCollider
 {
-	public readonly float CenterX, CenterY, CenterZ;
-	public readonly float SizeX, SizeY, SizeZ;
-}
-
-public sealed class HouseBlueprint
-{
-	public Archetype Archetype { get; }
-	public int PaintScheme { get; }
-	public float MainFloor { get; }
-	public float RoofLine { get; }
-	public List<PiecePlacement> Pieces { get; }  // cleared and refilled on reuse
-	public List<BoxCollider> Colliders { get; }
-}
-
-public static class HouseGenerator
-{
-	// Fills the blueprint; allocation-free once the lists have grown.
-	public static void Generate(in LotSpec lot, uint seed, HouseStyle style, HouseBlueprint result)
-	{
-		...
-	}
+	public ColliderKind Kind { get; } // Massing, Stoop or BayStack
+	public double CenterX { get; }
+	public double CenterY { get; }
+	public double CenterZ { get; }
+	public double SizeX { get; }
+	public double SizeY { get; }
+	public double SizeZ { get; }
 }
 ```
 
-- `LotSpec` holds the `BuildingLot` exports. `HouseStyle` holds archetypes, column widths, probabilities and paint schemes as plain data.
-- `HouseRandom` is a struct with xoshiro128** state; `HouseHash` contains the splitmix32 and mixing functions.
-- Engine-facing resources (`assets/Scripts/Buildings/`):
+- Values are `double`, as in the prototype, so both produce the same numbers. `ChunkBuildings` converts them to `float` when it writes transforms.
+- A blueprint is reused: `Generate` clears and refills its lists. Generation allocates nothing once the lists and the generator's buffers have grown (test `GenerationAllocatesNothingOnceWarm`).
+- `LotSpec` holds the `BuildingLot` exports the grammar reads. `SeedSalt`, `LockSeed` and `PreviewSeed` only select the seed and stay outside the generator.
+- Engine-facing resources (`assets/Scripts/Buildings/`), step 2:
   - `HouseStyleResource : Resource` holds the grammar parameters for inspector tuning and converts to `HouseStyle`.
   - `HousePieceCatalog : Resource` holds one `HousePieceDef : Resource` per piece: `PieceId`, source `PackedScene`, node-name filter, adapter `Transform3D`, per-part material override, and extra cells mapped to body or trim.
-- Unit tests: `tests/HouseGenerator.Tests/` (xUnit, net8.0) compiles the generator sources directly. The SDK's default compile items include every `.cs` file below the project directory, so `HillBomb3d.csproj` needs `<Compile Remove="tests/**" />`, and `tests/` needs a `.gdignore`.
+- Unit tests: `tests/HouseGenerator.Tests/` (xUnit, net8.0) compiles the generator sources directly. Neither `HillBomb3d.sln` nor `HillBomb3d.csproj` references it, so Godot builds do not build it. The SDK's default compile items include every `.cs` file below the project directory, so `HillBomb3d.csproj` has `<Compile Remove="tests/**" />`, and `tests/` has a `.gdignore`.
 
 ## Art Requests
 
@@ -496,28 +501,29 @@ public static class HouseGenerator
 
 ## Verification Plan
 
-Unit tests, run with `dotnet test` and no engine:
+Unit tests, without the engine: `dotnet test tests/HouseGenerator.Tests` (about 20 s).
 
-1. `HouseRandom` and `HouseHash` reference values.
-2. The six invariants over 5 000 seeds for each lot type in the step 4 table.
-3. Blueprints equal to the prototype's, within 1e-4 m, for a fixed list of lots and seeds exported from `grammar.js` as a JSON fixture.
+1. `HouseRandom` and `HouseHash`: the reference values above, and the prototype's output sequences, helper results and hashes (`HouseRandomTests`).
+2. Invariants 1 to 5 over 5 000 seeds for each lot type in the step 4 table, plus structural checks: one ground module per column; one massing box, one stoop per entry and one stack per bay; bay, fire escape, door and garage counts; columns inside the lot and in layout order; finite values and positive scales. The `HOUSE_TEST_SEEDS` environment variable sets the seed count. Invariant 6 over 1 000 regenerations (`HouseInvariantTests`).
+3. Prototype parity (`PrototypeParityTests`): 55 blueprints (11 lot types × 5 seeds) equal to the prototype's within 1e-6 m, and counts and sums equal over 2 000 seeds for each of the 11 lot types. The fixture `tests/HouseGenerator.Tests/Fixtures/prototype-blueprints.json` is written by `tools/house-grammar-prototype/export_fixtures.mjs`; regenerate it whenever `grammar.js` changes.
+4. Edge cases (`HouseGeneratorTests`): archetype by lot width, lots that no archetype fits, archetype masks, `AllowGarage`, the downhill end, blueprint reuse, no allocation once warm, invalid lots and styles.
 
 In the engine:
 
-4. Draw calls before and after, from the rendering monitor.
-5. Regeneration time per chunk, logged, against the 2 ms target.
-6. After a rebake, no point inside a stoop box lies on the pedestrian navigation mesh (checked with `NavigationServer3D.MapGetClosestPoint`).
-7. No physics server errors when regenerating from the `BodyExited` callback. If errors appear, defer the whole `MoveChunk` call, which keeps regeneration and rebake in order.
+5. Draw calls before and after, from the rendering monitor.
+6. Regeneration time per chunk, logged, against the 2 ms target.
+7. After a rebake, no point inside a stoop box lies on the pedestrian navigation mesh (checked with `NavigationServer3D.MapGetClosestPoint`).
+8. No physics server errors when regenerating from the `BodyExited` callback. If errors appear, defer the whole `MoveChunk` call, which keeps regeneration and rebake in order.
 
 ## Implementation Plan
 
-| Step | Content | Done when |
-|---|---|---|
-| 1 | Generator port: `HouseRandom`, `HouseHash`, `HouseGenerator`, blueprint and style types; unit tests | reference values and invariants pass; the fixture matches the prototype |
-| 2 | Catalog resource, paint shader, editor preview on `BuildingLot` | a lot previews in the editor with paint and shading |
-| 3 | `ChunkBuildings`: MultiMesh realization and collision pool | one chunk shows generated houses; draw calls measured |
-| 4 | Chunk integration: seeds in `ChunkCycler`, `HillChunk.RegenerateBuildings`, 24 lots in `HillChunk.tscn`, hand-placed houses removed except the corners | houses change on every cycle; pedestrians walk around stoops |
-| 5 | Tuning and art pass: shade values, weights, new pieces as they arrive | — |
+| Step | Content | Done when | Status |
+|---|---|---|---|
+| 1 | Generator port: `HouseRandom`, `HouseHash`, `HouseGenerator`, blueprint and style types; unit tests | reference values and invariants pass; the fixture matches the prototype | done |
+| 2 | Catalog resource, paint shader, editor preview on `BuildingLot` | a lot previews in the editor with paint and shading | |
+| 3 | `ChunkBuildings`: MultiMesh realization and collision pool | one chunk shows generated houses; draw calls measured | |
+| 4 | Chunk integration: seeds in `ChunkCycler`, `HillChunk.RegenerateBuildings`, 24 lots in `HillChunk.tscn`, hand-placed houses removed except the corners | houses change on every cycle; pedestrians walk around stoops | |
+| 5 | Tuning and art pass: shade values, weights, new pieces as they arrive | — | |
 
 ## File Index
 
@@ -525,12 +531,14 @@ In the engine:
 |---|---|---|
 | `docs/procedural-houses-design.md` | new | this document |
 | `docs/images/procedural-houses/*.jpg` | new | prototype renders |
-| `tools/house-grammar-prototype/` | new | reference grammar, invariant checks, chunk statistics, renderer, asset measurements; see its `README.md` |
-| `assets/Scripts/Buildings/Generation/*.cs` | planned | generator without engine types |
+| `tools/house-grammar-prototype/` | new | reference grammar, invariant checks, chunk statistics, renderer, asset measurements, test fixture export; see its `README.md` |
+| `assets/Scripts/Buildings/Generation/*.cs` | new | generator and validator without engine types |
+| `tests/HouseGenerator.Tests/` | new | unit tests and the prototype fixture |
+| `tests/.gdignore`, `tests/.gitignore` | new | keep Godot and git away from test builds |
+| `HillBomb3d.csproj` | changed | excludes `tests/**` from the game assembly |
 | `assets/Scripts/Buildings/BuildingLot.cs` | planned | lot node, gizmo, editor preview |
 | `assets/Scripts/Buildings/ChunkBuildings.cs` | planned | MultiMesh realization, collision pool |
 | `assets/Scripts/Buildings/HousePieceCatalog.cs`, `HousePieceDef.cs`, `HouseStyleResource.cs` | planned | data resources |
 | `assets/materials/house_paint.gdshader` | planned | palette remap and shading |
 | `assets/Scripts/ChunkCycler.cs`, `assets/Scripts/HillChunk.cs` | planned changes | seeding and regeneration calls |
 | `assets/Scenes/HillChunk.tscn` | planned changes | 24 `BuildingLot` nodes replace the hand-placed houses |
-| `tests/HouseGenerator.Tests/` | planned | unit tests |
