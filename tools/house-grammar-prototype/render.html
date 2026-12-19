@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html, body { margin: 0; background: #9fc6e8; overflow: hidden; } canvas { display: block; }
+#label { position: absolute; left: 10px; top: 8px; font: 14px sans-serif; color: #111; background: rgba(255,255,255,0.75); padding: 4px 8px; white-space: pre; }</style>
+<script type="importmap">
+{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="label"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { generateHouse, hash32, M } from '/proto/grammar.js';
+
+const params = new URLSearchParams(location.search);
+const view = params.get('view') || 'street';
+const W = Number(params.get('w') || 1600), H = Number(params.get('h') || 900);
+const runSeed = Number(params.get('seed') || 7);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc6e8);
+scene.fog = new THREE.Fog(0x9fc6e8, 120, 320);
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x8a7a66, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(-40, 80, 30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera; sc.left = -120; sc.right = 120; sc.top = 120; sc.bottom = -120; sc.near = 1; sc.far = 400;
+scene.add(sun);
+scene.add(sun.target);
+
+const B = '/repo/assets/models/Environment/Buildings/';
+const T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+const RY = a => new THREE.Matrix4().makeRotationY(a);
+const I = () => new THREE.Matrix4();
+// Raw GLB space -> piece convention (origin bottom-centre on the facade plane z = 0, facing +Z).
+const CATALOG = {
+	cube: { url: '/repo/assets/models/default_cube.glb', adapter: I() },
+	bay: { url: B + 'single_bay.glb', adapter: T(0, 0, 1) },
+	window: { url: B + 'window_1.glb', adapter: T(0.5, 0, 0).multiply(RY(Math.PI)) },
+	door: { url: B + 'door1.glb', adapter: T(0, 0, -1).multiply(RY(-Math.PI / 2)) },
+	garage: { url: B + 'garage_with_slope.glb', nodes: ['Garage-col'], adapter: T(0, 0.037, -1.581) },
+	driveway: { url: B + 'garage_with_slope.glb', nodes: ['driveway-col', 'retainingwall-col'], adapter: T(0, 0.037, -1.581) },
+	dentil: { url: B + 'dentil_molding_straight.glb', adapter: T(0.073, 0.096, 0).multiply(RY(-Math.PI / 2)) },
+	dentil_small: { url: B + 'dentil_molding_small.glb', adapter: T(0.073, 0.167, 0).multiply(RY(-Math.PI / 2)) },
+	bay_dentil: { url: B + 'bay_dentil_molding.glb', adapter: T(0, 0.222, 1.054).multiply(RY(-Math.PI / 2)) },
+	fireescape: { url: B + 'fireescape.glb', adapter: I() },
+	fireescape_top: { url: B + 'fireescape_2.glb', adapter: I() },
+	street_apron: { url: B + 'street_apron.glb', adapter: I() },
+};
+
+const loader = new GLTFLoader();
+const loaded = {};
+let paletteImage = null;
+async function loadAll() {
+	const urls = [...new Set(Object.values(CATALOG).map(c => c.url))];
+	const gltfs = {};
+	await Promise.all(urls.map(u => new Promise((res, rej) => loader.load(u, g => { gltfs[u] = g; res(); }, undefined, rej))));
+	for (const [id, c] of Object.entries(CATALOG)) {
+		const root = gltfs[c.url].scene.clone(true);
+		root.updateMatrixWorld(true);
+		// Collect mesh nodes (optionally filtered by node name) with transforms relative to the GLB root.
+		const parts = [];
+		root.traverse(o => {
+			if (!o.isMesh) return;
+			let n = o; let keep = !c.nodes;
+			while (n && !keep) { if (c.nodes.includes(n.name)) keep = true; n = n.parent; }
+			if (!keep) return;
+			parts.push({ geometry: o.geometry, material: o.material, matrix: o.matrixWorld.clone() });
+			if (!paletteImage && o.material.map && o.material.map.image) paletteImage = o.material.map.image;
+		});
+		loaded[id] = { parts, adapter: c.adapter };
+	}
+}
+
+// Palette recolour: body cell (3,4) and trim cell (0,0) are what the pieces use.
+const paintCache = new Map();
+function paletteColorAt(c, r) {
+	const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+	const ctx = cv.getContext('2d'); ctx.drawImage(paletteImage, 0, 0);
+	const d = ctx.getImageData(c * 32 + 16, r * 32 + 16, 1, 1).data;
+	return `rgb(${d[0]},${d[1]},${d[2]})`;
+}
+function paintedMaterial(base, paint) {
+	if (!base.map) return base;
+	const key = base.uuid + ':' + paint.name;
+	if (paintCache.has(key)) return paintCache.get(key);
+	const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+	const ctx = cv.getContext('2d');
+	ctx.drawImage(paletteImage, 0, 0);
+	const body = paletteColorAt(paint.body[0], paint.body[1]);
+	const trim = paletteColorAt(paint.trim[0], paint.trim[1]);
+	ctx.fillStyle = body; ctx.fillRect(3 * 32, 4 * 32, 32, 32);
+	ctx.fillStyle = trim; ctx.fillRect(0, 0, 32, 32);
+	const tex = new THREE.CanvasTexture(cv);
+	tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace;
+	tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
+	const m = base.clone(); m.map = tex; m.roughness = 0.85; m.metalness = 0;
+	paintCache.set(key, m);
+	return m;
+}
+const ironMat = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.6, metalness: 0.3 });
+// The Glass material (rough 0.08, no texture) renders black without an
+// environment map; the preview substitutes a sky-tinted glass.
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x6f8fa8, roughness: 0.35, metalness: 0.0, emissive: 0x1c2a36 });
+
+function addPiece(parent, id, matrix, paint) {
+	const lib = loaded[id];
+	for (const part of lib.parts) {
+		let mat = part.material;
+		if (id.startsWith('fireescape')) mat = ironMat;
+		else if (mat.name === 'Glass') mat = glassMat;
+		else if (paint) mat = paintedMaterial(mat, paint);
+		const mesh = new THREE.Mesh(part.geometry, mat);
+		mesh.matrixAutoUpdate = false;
+		mesh.matrix.copy(matrix).multiply(lib.adapter).multiply(part.matrix);
+		mesh.castShadow = true; mesh.receiveShadow = true;
+		parent.add(mesh);
+	}
+}
+
+function placementMatrix(p) {
+	return new THREE.Matrix4().compose(
+		new THREE.Vector3(...p.pos),
+		new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw || 0),
+		new THREE.Vector3(...(p.scale || [1, 1, 1])));
+}
+
+function buildHouse(lot, seed) {
+	const bp = generateHouse(lot, seed);
+	const group = new THREE.Group();
+	for (const p of bp.pieces) addPiece(group, p.id, placementMatrix(p), bp.paint);
+	return { group, bp };
+}
+
+function sidewalkSlab(parent, x0, x1, z0, z1, gradeDeg, y0 = 0, thickness = 1, color = 0xbdbab2) {
+	// Slab whose top follows y = tan(grade) * x (lot-row frame).
+	const g = Math.tan(gradeDeg * Math.PI / 180);
+	const geo = new THREE.BufferGeometry();
+	const t = thickness;
+	const v = [
+		x0, g * x0 + y0, z1, x1, g * x1 + y0, z1, x1, g * x1 + y0, z0, x0, g * x0 + y0, z0,
+		x0, g * x0 + y0 - t, z1, x1, g * x1 + y0 - t, z1, x1, g * x1 + y0 - t, z0, x0, g * x0 + y0 - t, z0,
+	];
+	const idx = [0, 1, 2, 0, 2, 3, 4, 5, 1, 4, 1, 0, 1, 5, 6, 1, 6, 2, 3, 2, 6, 3, 6, 7, 0, 3, 7, 0, 7, 4];
+	geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+	geo.setIndex(idx); geo.computeVertexNormals();
+	const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
+	m.receiveShadow = true;
+	parent.add(m);
+}
+
+// Overlay helpers for the annotated diagram.
+function line(parent, pts, color, dashed = false) {
+	const geo = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(...p)));
+	const mat = dashed ? new THREE.LineDashedMaterial({ color, dashSize: 0.35, gapSize: 0.2, depthTest: false })
+		: new THREE.LineBasicMaterial({ color, depthTest: false });
+	const l = new THREE.Line(geo, mat);
+	if (dashed) l.computeLineDistances();
+	l.renderOrder = 10;
+	parent.add(l);
+}
+const notes = [];
+function note(text, p, color = '#111', align = 'left') {
+	notes.push({ text, p: new THREE.Vector3(...p), color, align });
+}
+function drawNotes(cam) {
+	for (const n of notes) {
+		const v = n.p.clone().project(cam);
+		const d = document.createElement('div');
+		d.textContent = n.text;
+		d.style.cssText = `position:absolute;font:600 15px sans-serif;color:${n.color};background:rgba(255,255,255,0.8);padding:1px 4px;white-space:nowrap;`;
+		const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
+		d.style.top = `${y - 10}px`;
+		if (n.align === 'right') d.style.right = `${W - x}px`; else d.style.left = `${x}px`;
+		document.body.appendChild(d);
+	}
+}
+
+const label = document.getElementById('label');
+await loadAll();
+
+if (view === 'catalog') {
+	// Each piece at its convention origin against a wall whose face is the
+	// facade plane z = 0 (the wall occupies z < 0, as the massing will).
+	const ids = ['bay', 'window', 'door', 'garage', 'dentil', 'dentil_small', 'bay_dentil', 'fireescape_top', 'fireescape'];
+	const report = [];
+	ids.forEach((id, i) => {
+		const col = i % 5, row = Math.floor(i / 5);
+		const g = new THREE.Group(); g.position.set((col - 2) * 6, 0, -row * 9); scene.add(g);
+		addPiece(g, id, new THREE.Matrix4(), null);
+		const wall = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.6, 0.6), new THREE.MeshStandardMaterial({ color: 0x8fa3c0 }));
+		wall.position.set(0, 2.8, -0.3); wall.receiveShadow = true; g.add(wall);
+		g.add(new THREE.AxesHelper(1.2));
+		// Bounding box of the piece alone, in convention space.
+		const box = new THREE.Box3();
+		const tmp = new THREE.Group(); addPiece(tmp, id, new THREE.Matrix4(), null);
+		tmp.updateMatrixWorld(true);
+		tmp.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+		const f = v => v.toFixed(3);
+		report.push(`${id.padEnd(15)} x[${f(box.min.x)}, ${f(box.max.x)}] y[${f(box.min.y)}, ${f(box.max.y)}] z[${f(box.min.z)}, ${f(box.max.z)}]`);
+	});
+	const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 40), new THREE.MeshStandardMaterial({ color: 0xcfcac0 }));
+	floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+	const cam = new THREE.PerspectiveCamera(34, W / H, 0.1, 500);
+	cam.position.set(16, 12, 24); cam.lookAt(0, 1.5, -4.5);
+	label.textContent = 'Adapters: origin bottom-centre on facade plane z=0 (wall face), +Z = street\n' + report.join('\n');
+	console.log(report.join('\n'));
+	renderer.render(scene, cam);
+} else if (view === 'elevation' || view === 'row') {
+	// A row of lots on a 17 degree grade, seen face-on (orthographic) or in 3/4 view.
+	const grade = Number(params.get('grade') ?? 17);
+	const widths = (params.get('widths') || '8,8,8,8,8,8,8,8').split(',').map(Number);
+	const total = widths.reduce((s, w) => s + w, 0);
+	let x = -total / 2;
+	const info = [];
+	widths.forEach((w, k) => {
+		const cx = x + w / 2; x += w;
+		const g = Math.tan(grade * Math.PI / 180);
+		const lot = { width: w, depth: 10, gradeDeg: grade };
+		const seed = hash32(runSeed, k);
+		const { group, bp } = buildHouse(lot, seed);
+		group.position.set(cx, g * cx, 0);
+		scene.add(group);
+		info.push(`${k}:${bp.archetype[0]}${bp.upper}${bp.ground.map(m => m.kind[0]).join('')}`);
+	});
+	sidewalkSlab(scene, -total / 2 - 10, total / 2 + 10, 0, 5.0, grade, 0, 3);
+	sidewalkSlab(scene, -total / 2 - 10, total / 2 + 10, 5.0, 14, grade, -0.5, 3, 0x8d8a84);
+	let cam;
+	if (view === 'elevation') {
+		const g = Math.tan(grade * Math.PI / 180);
+		const halfW = total / 2 + 2, halfH = halfW * H / W;
+		cam = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, 500);
+		cam.position.set(0, 9, 80); cam.lookAt(0, 9, 0);
+	} else {
+		cam = new THREE.PerspectiveCamera(35, W / H, 0.1, 600);
+		cam.position.set(22, 6, 34); cam.lookAt(-4, 6, 0);
+	}
+	label.textContent = `Row of ${widths.length} lots, grade ${grade} deg, run seed ${runSeed}  [${info.join(' ')}]`;
+	renderer.render(scene, cam);
+} else if (view === 'grid') {
+	const configs = [8, 8, 8, 11, 11, 16, 8, 8, 8, 11, 11, 18];
+	configs.forEach((w, i) => {
+		const col = i % 6, row = Math.floor(i / 6);
+		const lot = { width: w, depth: 10, gradeDeg: 0 };
+		const { group } = buildHouse(lot, hash32(runSeed, 100 + i));
+		group.position.set((col - 2.5) * 21, 0, -row * 30);
+		scene.add(group);
+	});
+	const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 200), new THREE.MeshStandardMaterial({ color: 0xbdbab2 }));
+	floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+	const cam = new THREE.PerspectiveCamera(38, W / H, 0.1, 600);
+	cam.position.set(2.5, 55, 100); cam.lookAt(2.5, 5, -15);
+	label.textContent = `Flat-lot variants (widths ${configs.join(', ')} m), run seed ${runSeed}`;
+	renderer.render(scene, cam);
+} else if (view === 'street') {
+	// HillChunk layout: Street node rotated 17 deg about X; aprons every 20 m;
+	// building line at |x| = 12.9; sidewalk top y = 0.710 - tan(17) z.
+	const tan17 = Math.tan(17 * Math.PI / 180);
+	const street = new THREE.Group();
+	street.rotation.x = 17 * Math.PI / 180; // matches Transform3D(1,0,0, 0,0.956,-0.292, 0,0.292,0.956)
+	scene.add(street);
+	for (let k = 0; k < 6; k++) {
+		const g = new THREE.Group(); street.add(g);
+		addPiece(g, 'street_apron', T(0, 0, 10 + 20 * k), null);
+	}
+	const sidewalkY = z => 0.710 - tan17 * z;
+	const lotWidth = 8;
+	let n = 0;
+	for (const side of [-1, 1]) {
+		for (let z = 4; z <= 108; z += lotWidth) {
+			// Left side faces +X (yaw +90): lot +X points uphill (-Z world), grade +17.
+			// Right side faces -X (yaw -90): lot +X points downhill, grade -17.
+			const lot = { width: lotWidth, depth: 10, gradeDeg: side < 0 ? 17 : -17 };
+			const { group } = buildHouse(lot, hash32(runSeed, side < 0 ? 1 : 2, n++));
+			group.position.set(side * 12.9, sidewalkY(z), z);
+			group.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+			scene.add(group);
+		}
+	}
+	sun.position.set(-60, 90, 10); sun.target.position.set(0, -20, 60);
+	const cam = new THREE.PerspectiveCamera(60, W / H, 0.1, 600);
+	const camZ = Number(params.get('camz') || 9);
+	cam.position.set(Number(params.get('camx') || 0), sidewalkY(camZ) + 3.2, camZ);
+	cam.lookAt(0, sidewalkY(camZ + 40) - 1, camZ + 40);
+	label.textContent = `HillChunk street layout (17 deg, building line |x| = 12.9 m, 8 m lots), run seed ${runSeed}`;
+	renderer.render(scene, cam);
+} else if (view === 'diagram') {
+	// One lot, face-on, with the grammar's reference lines drawn over it.
+	const grade = Number(params.get('grade') ?? 17);
+	const width = Number(params.get('width') || 11);
+	const seed = Number(params.get('lotseed') || hash32(runSeed, 0));
+	const lot = { width, depth: 10, gradeDeg: grade };
+	const { group, bp } = buildHouse(lot, seed);
+	scene.add(group);
+	const g = Math.tan(grade * Math.PI / 180);
+	const gy = x => g * x;
+	const ext = 3.0;
+	sidewalkSlab(scene, -width / 2 - ext - 6, width / 2 + ext + 6, 0, 5.0, grade, 0, 4);
+	const Z = 3.0; // overlay plane in front of the facade
+	const hw = width / 2;
+	// Grade line.
+	line(scene, [[-hw - ext, gy(-hw - ext), Z], [hw + ext, gy(hw + ext), Z]], 0x2a6e2a);
+	note(`sidewalk grade ${grade}°`, [hw + 0.6, gy(hw + 0.6) - 0.9, Z], '#2a6e2a');
+	// Lot lines.
+	for (const x of [-hw, hw]) line(scene, [[x, bp.bottom - 0.5, Z], [x, bp.top + 1.0, Z]], 0x444444, true);
+	note('lot line', [-hw - 0.15, bp.top + 1.2, Z], '#444', 'right');
+	note('lot line', [hw + 0.15, bp.top + 1.2, Z], '#444');
+	// Columns.
+	for (const c of bp.columns) {
+		for (const x of [c.x - c.width / 2, c.x + c.width / 2]) {
+			line(scene, [[x, bp.roofLine + 0.2, Z], [x, bp.roofLine + 0.9, Z]], 0x7a3fb0);
+		}
+		line(scene, [[c.x - c.width / 2, bp.roofLine + 0.55, Z], [c.x + c.width / 2, bp.roofLine + 0.55, Z]], 0x7a3fb0);
+		note(`${c.kind} ${c.width.toFixed(1)} m`, [c.x - 0.9, bp.roofLine + 0.95 + (bp.parapet > 0.8 ? bp.parapet - 0.6 : 0), Z], '#7a3fb0');
+	}
+	// Horizontal reference lines.
+	const hline = (y, color, text) => {
+		line(scene, [[-hw - 1.2, y, Z], [hw + 1.2, y, Z]], color, true);
+		note(text, [hw + 1.4, y, Z], `#${color.toString(16).padStart(6, '0')}`);
+	};
+	hline(bp.F1, 0xc0392b, `F1 = ${bp.F1.toFixed(2)}  (max of module tops, high grade + 0.6)`);
+	for (let s = 1; s < bp.upper; s++) hline(bp.F1 + s * M.storey, 0x888888, `F1 + ${s} × 3.5`);
+	hline(bp.roofLine, 0x1f5fa8, `roof line = F1 + ${bp.upper} × 3.5 = ${bp.roofLine.toFixed(2)}`);
+	if (bp.parapet > 0) hline(bp.top, 0x1f5fa8, `parapet top (+${bp.parapet.toFixed(2)})`);
+	// Ground modules.
+	for (const m of bp.ground) {
+		if (m.kind === 'garage') {
+			line(scene, [[m.x - 2, m.base, Z], [m.x + 2, m.base, Z], [m.x + 2, m.base + 3.5, Z], [m.x - 2, m.base + 3.5, Z], [m.x - 2, m.base, Z]], 0xd35400);
+			note('garage: base = grade at column centre', [m.x - 2, m.base - 1.1, Z], '#d35400');
+		} else if (m.kind === 'entry') {
+			const th = m.base + M.doorBelow;
+			line(scene, [[m.x - 1, th, Z], [m.x + 1, th, Z], [m.x + 1, th + 3.5, Z], [m.x - 1, th + 3.5, Z], [m.x - 1, th, Z]], 0xd35400);
+			line(scene, [[m.x - 1.4, m.base, Z], [m.x + 1.4, m.base, Z]], 0xd35400);
+			note('entry: plinth at column low grade − 0.05', [m.x - 1.4, m.base - 0.95, Z], '#d35400');
+		} else {
+			note('basement (windows if sill clears grade)', [m.x - 2, Math.max(m.gHigh, bp.F1 - 1.6), Z], '#555');
+		}
+	}
+	const left = -hw - 4.5, right = hw + 12.5;
+	const bottom = bp.bottom - 2.0, topY = bp.top + 2.2;
+	const sx = (right - left) / W, sy = (topY - bottom) / H;
+	const s = Math.max(sx, sy);
+	const cx = (left + right) / 2, cy = (bottom + topY) / 2;
+	const cam = new THREE.OrthographicCamera(-s * W / 2, s * W / 2, s * H / 2, -s * H / 2, 0.1, 500);
+	cam.position.set(cx, cy, 80); cam.lookAt(cx, cy, 0);
+	cam.updateMatrixWorld(true);
+	label.textContent = `Facade grammar reference lines: ${bp.archetype}, lot ${width} m, grade ${grade}°, seed ${seed}, ${bp.pieces.length} pieces, paint ${bp.paint.name}`;
+	renderer.render(scene, cam);
+	drawNotes(cam);
+}
+window.__done = true;
+</script>
+</body>
+</html>
