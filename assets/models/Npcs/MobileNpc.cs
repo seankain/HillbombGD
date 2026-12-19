@@ -24,6 +24,41 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 	[Export]
 	public PhysicalBoneSimulator3D boneSimulator;
 
+	/// <summary>
+	/// Distance above a navigation point at which the downward ground probe
+	/// starts. Navigation mesh points sit above the walkable collision
+	/// geometry, so spawn points and destinations are projected onto the
+	/// ground before use.
+	/// </summary>
+	[Export]
+	public float GroundProbeHeight = 0.5f;
+
+	/// <summary>Distance below a navigation point the ground probe searches.</summary>
+	[Export]
+	public float GroundProbeDepth = 2.0f;
+
+	/// <summary>
+	/// Tallest ledge, such as a curb, the NPC steps up onto while walking.
+	/// </summary>
+	[Export]
+	public float MaxStepHeight = 0.45f;
+
+	// Horizontal distance to the next path point below which the NPC stops
+	// steering, so it neither jitters nor spins on the spot.
+	private const float MinSteeringDistance = 0.05f;
+
+	// Forward distance tested when stepping up. It must be long enough for the
+	// rounded base of the capsule to land on top of the ledge, not its edge.
+	private const float StepForwardDistance = 0.2f;
+
+	// Upper bound on bodies skipped by the ground probe (other NPCs, vehicles,
+	// the player) before it gives up and keeps the original point.
+	private const int MaxGroundProbeHits = 4;
+
+	// Reused by every step-up test so no collision object is allocated per
+	// physics frame.
+	private readonly KinematicCollision3D _stepCollision = new();
+
     public ObstacleType ObstacleType => ObstacleType.Human;
 
 
@@ -41,7 +76,7 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 	{
 		Speed = speed;
 		navigationAgent.MaxSpeed = speed;
-		GlobalPosition = spawnPosition;
+		GlobalPosition = FindGroundBelow(spawnPosition);
 		Velocity = Vector3.Zero;
 		Enable();
 		animationPlayer.Play("WalkPhone");
@@ -50,7 +85,9 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 	/// <summary>Sets the NPC's navigation destination in world space.</summary>
 	public void SetDestination(Vector3 worldPosition)
 	{
-		navigationAgent.TargetPosition = worldPosition;
+		// The agent compares the target with the NPC's feet, so the target is
+		// moved from the navigation mesh down to the ground.
+		navigationAgent.TargetPosition = FindGroundBelow(worldPosition);
 	}
 
 	public void Enable()
@@ -79,6 +116,106 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 		OnReachedExit?.Invoke(this,new());
     }
 
+	/// <summary>
+	/// Projects <paramref name="point"/> straight down onto the static level
+	/// geometry beneath it. Returns <paramref name="point"/> unchanged when no
+	/// ground is found within the probe range.
+	/// </summary>
+	private Vector3 FindGroundBelow(Vector3 point)
+	{
+		PhysicsDirectSpaceState3D spaceState = GetWorld3D().DirectSpaceState;
+		var exclude = new Godot.Collections.Array<Rid> { GetRid() };
+		Vector3 from = point + (Vector3.Up * GroundProbeHeight);
+		Vector3 to = point + (Vector3.Down * GroundProbeDepth);
+
+		for (int i = 0; i < MaxGroundProbeHits; i++)
+		{
+			using var query = PhysicsRayQueryParameters3D.Create(from, to, CollisionMask, exclude);
+			Godot.Collections.Dictionary hit = spaceState.IntersectRay(query);
+			if (hit.Count == 0)
+			{
+				break;
+			}
+
+			// Stand only on level geometry, never on other pedestrians,
+			// vehicles or the player.
+			GodotObject collider = hit["collider"].AsGodotObject();
+			if (collider is PhysicsBody3D and not StaticBody3D)
+			{
+				exclude.Add(hit["rid"].AsRid());
+				continue;
+			}
+
+			return hit["position"].AsVector3();
+		}
+
+		return point;
+	}
+
+	/// <summary>
+	/// The navigation mesh floats above the walkable collision geometry by a
+	/// varying amount (about 0.5 m on sidewalks, more where it spans a lower
+	/// street). Passing the local amount to the agent as its path height
+	/// offset makes its waypoint checks compare waypoints at ground level with
+	/// the NPC's feet.
+	/// </summary>
+	private void UpdatePathHeightOffset()
+	{
+		Rid map = navigationAgent.GetNavigationMap();
+		if (!map.IsValid || NavigationServer3D.MapGetIterationId(map) == 0)
+		{
+			return;
+		}
+
+		Vector3 closest = NavigationServer3D.MapGetClosestPoint(map, GlobalPosition);
+		navigationAgent.PathHeightOffset = closest.Y - GlobalPosition.Y;
+	}
+
+	/// <summary>
+	/// Lifts the NPC onto a ledge no taller than <see cref="MaxStepHeight"/>,
+	/// such as a curb, when it blocks <paramref name="horizontalMotion"/>.
+	/// </summary>
+	private void TryStepUp(Vector3 horizontalMotion)
+	{
+		if (horizontalMotion.LengthSquared() < Mathf.Epsilon)
+		{
+			return;
+		}
+
+		KinematicCollision3D collision = _stepCollision;
+		Transform3D start = GlobalTransform;
+
+		// Only a wall-like obstacle ahead can be a step; walkable slopes are
+		// handled by MoveAndSlide.
+		if (!TestMove(start, horizontalMotion, collision) || collision.GetAngle(0, UpDirection) <= FloorMaxAngle)
+		{
+			return;
+		}
+
+		Vector3 rise = UpDirection * MaxStepHeight;
+		Transform3D raised = start;
+		raised.Origin += TestMove(start, rise, collision) ? collision.GetTravel() : rise;
+
+		Vector3 forward = horizontalMotion.Normalized() * Mathf.Max(horizontalMotion.Length(), StepForwardDistance);
+		if (TestMove(raised, forward, collision))
+		{
+			// Still blocked at full step height: a wall, not a step.
+			return;
+		}
+
+		Transform3D advanced = raised;
+		advanced.Origin += forward;
+
+		// Drop back toward the starting height. Landing on walkable ground
+		// before reaching it means there is a step to stand on.
+		if (!TestMove(advanced, start.Origin - raised.Origin, collision) || collision.GetAngle(0, UpDirection) > FloorMaxAngle)
+		{
+			return;
+		}
+
+		GlobalPosition = advanced.Origin + collision.GetTravel();
+	}
+
     public override void _Process(double delta)
     {
         
@@ -88,44 +225,47 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 	{
 		Vector3 velocity = Velocity;
 
-		// Add the gravity.
+		// Vertical motion belongs to physics: gravity pulls the body onto the
+		// sidewalk collision and floor snapping keeps it there on slopes. The
+		// navigation mesh floats above the walkable geometry, so only the
+		// horizontal component of the path is used for steering.
 		if (!IsOnFloor())
 		{
 			velocity += GetGravity() * (float)delta;
 		}
-		var destination = navigationAgent.GetNextPathPosition();
-		var localDestination = destination - this.GlobalPosition;
-		var direction = localDestination.Normalized();
-		velocity = direction * Speed;
-		if(!this.GlobalPosition.IsEqualApprox(destination)){
-		this.LookAt(destination);
+
+		UpdatePathHeightOffset();
+		Vector3 toNextPoint = navigationAgent.GetNextPathPosition() - GlobalPosition;
+		toNextPoint.Y = 0f;
+
+		if (toNextPoint.LengthSquared() > MinSteeringDistance * MinSteeringDistance)
+		{
+			Vector3 direction = toNextPoint.Normalized();
+			velocity.X = direction.X * Speed;
+			velocity.Z = direction.Z * Speed;
+
+			// Face the walking direction while staying upright, so the feet
+			// stay level with the ground instead of pitching toward waypoints.
+			LookAt(GlobalPosition + direction, Vector3.Up);
 		}
-		// // Handle Jump.
-		// if (Input.IsActionJustPressed("ui_accept") && IsOnFloor())
-		// {
-		// 	velocity.Y = JumpVelocity;
-		// }
+		else
+		{
+			velocity.X = 0f;
+			velocity.Z = 0f;
+		}
 
-		// // Get the input direction and handle the movement/deceleration.
-		// // As good practice, you should replace UI actions with custom gameplay actions.
-		// Vector2 inputDir = Input.GetVector("ui_left", "ui_right", "ui_up", "ui_down");
-		// Vector3 direction = (Transform.Basis * new Vector3(inputDir.X, 0, inputDir.Y)).Normalized();
-		// if (direction != Vector3.Zero)
-		// {
-		// 	velocity.X = direction.X * Speed;
-		// 	velocity.Z = direction.Z * Speed;
-		// }
-		// else
-		// {
-		// 	velocity.X = Mathf.MoveToward(Velocity.X, 0, Speed);
-		// 	velocity.Z = Mathf.MoveToward(Velocity.Z, 0, Speed);
-		// }
+		Velocity = velocity;
+		if (IsOnFloor())
+		{
+			TryStepUp(new Vector3(velocity.X, 0f, velocity.Z) * (float)delta);
+		}
 
-		 Velocity = velocity;
 		MoveAndSlide();
 		for(var i = 0; i < this.GetSlideCollisionCount(); i++)
         {
-            var col = this.GetSlideCollision(i);
+            // Disposed at once: grounded NPCs report a floor collision every
+            // physics frame, and undisposed wrappers accumulate until exit.
+            using var col = this.GetSlideCollision(i);
             if (((Node)col.GetCollider()).IsInGroup("Player"))
             {
                 Ragdoll();

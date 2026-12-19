@@ -71,6 +71,15 @@ public partial class HumanNpcSpawner : Node3D
 			var npc = HumanNpcScene.Instantiate<MobileNpc>();
 			AddChild(npc);
 			npc.AddToGroup("MovableObstacles");
+
+			// Pedestrians pass through each other. Colliding capsules otherwise
+			// block each other head-on or climb on top of one another.
+			foreach (var other in _available)
+			{
+				npc.AddCollisionExceptionWith(other);
+				other.AddCollisionExceptionWith(npc);
+			}
+
 			npc.OnReachedExit += HandleNpcReachedTarget;
 			npc.Disable();
 			_available.Push(npc);
@@ -79,7 +88,9 @@ public partial class HumanNpcSpawner : Node3D
 		_spawnTimer = _rng.RandfRange(MinSpawnInterval, MaxSpawnInterval);
 	}
 
-	public override void _Process(double delta)
+	// Spawning runs in the physics step because activating an NPC ray casts
+	// against the physics space to place it on the ground.
+	public override void _PhysicsProcess(double delta)
 	{
 		SpawnTick(delta);
 	}
