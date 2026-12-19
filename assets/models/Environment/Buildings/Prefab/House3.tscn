@@ -8,7 +8,7 @@
 [ext_resource type="PackedScene" uid="uid://dolngutrlt36m" path="res://assets/models/Environment/Buildings/fireescape_2.glb" id="6_nwq2p"]
 [ext_resource type="PackedScene" uid="uid://qpum5mo6wurr" path="res://assets/models/Environment/Buildings/door1.glb" id="7_dsf1b"]
 
-[node name="House2" type="Node3D"]
+[node name="House2" type="Node3D" groups=["PedestrianObstacles"]]
 
 [node name="default_cube" parent="." instance=ExtResource("1_8a6fa")]
 transform = Transform3D(7, 0, 0, 0, 8, 0, 0, 0, 7, 2, 6.4, -9)
