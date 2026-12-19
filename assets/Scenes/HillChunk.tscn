@@ -38,8 +38,8 @@ data = PackedVector3Array(-13.3826, -0.6065, -14.0363, 14.6873, -0.2002, -14.036
 size = Vector3(50, 50, 3)
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_b0onn"]
-vertices = PackedVector3Array(13.04, -28.202541, 123.18476, 13.04, -28.202541, 95.18476, 12.29, -27.952541, 95.18476, 8.04, -28.202541, 123.18476, 7.79, 1.0474586, 0.68476105, 12.29, 1.0474586, 0.68476105, 7.983548, -27.952541, 95.52347)
-polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(2, 0, 3), PackedInt32Array(3, 6, 2), PackedInt32Array(2, 6, 5), PackedInt32Array(5, 6, 4)]
+vertices = PackedVector3Array(7.79, -13.702541, 48.93476, 9.54, -13.702541, 48.93476, 9.79, -13.452541, 48.18476, 7.79, 1.0474586, 0.68476105, 12.29, -13.452541, 48.18476, 12.29, 1.0474586, 0.68476105, 9.79, -13.952541, 49.93476, 7.79, -16.452541, 57.93476, 10.04, -16.452541, 57.93476, 10.29, -16.202541, 57.18476, 12.29, -16.202541, 57.18476, 12.29, -13.952541, 49.93476, 7.79, -19.202541, 66.68476, 10.04, -19.202541, 66.68476, 10.29, -18.952541, 65.68476, 10.29, -16.702541, 58.93476, 12.29, -18.952541, 65.68476, 12.29, -16.702541, 58.93476, 10.29, -19.452541, 67.43476, 8.04, -28.202541, 123.18476, 13.04, -28.202541, 123.18476, 12.29, -27.952541, 95.18476, 7.919032, -28.202541, 95.84605, 12.29, -19.452541, 67.43476, 13.04, -28.202541, 95.18476)
+polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(2, 0, 3), PackedInt32Array(4, 2, 5), PackedInt32Array(5, 2, 3), PackedInt32Array(1, 6, 0), PackedInt32Array(0, 6, 9), PackedInt32Array(0, 9, 8), PackedInt32Array(0, 8, 7), PackedInt32Array(10, 9, 11), PackedInt32Array(11, 9, 6), PackedInt32Array(8, 15, 7), PackedInt32Array(7, 15, 14), PackedInt32Array(7, 14, 13), PackedInt32Array(7, 13, 12), PackedInt32Array(15, 17, 14), PackedInt32Array(14, 17, 16), PackedInt32Array(13, 18, 12), PackedInt32Array(12, 18, 21), PackedInt32Array(12, 21, 22), PackedInt32Array(22, 21, 19), PackedInt32Array(19, 21, 20), PackedInt32Array(18, 23, 21), PackedInt32Array(21, 24, 20)]
 agent_height = 2.0
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_b0onn"]
@@ -438,5 +438,26 @@ transform = Transform3D(2.87, 0, 0, 0, 1, 0, 0, 0, 16, 10.572241, -28.702541, 10
 visible = false
 mesh = SubResource("PlaneMesh_qfue7")
 surface_material_override/0 = ExtResource("24_wx5ig")
+
+[node name="House1RetainingWallObstacle" type="NavigationObstacle3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=1266558598]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.32, -15.664, 49.124)
+height = 3.5
+vertices = PackedVector3Array(-2.215, 0, -0.35, 2.215, 0, -0.35, 2.215, 0, 0.35, -2.215, 0, 0.35)
+affect_navigation_mesh = true
+avoidance_enabled = false
+
+[node name="House2RetainingWallObstacle" type="NavigationObstacle3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=740903547]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.72, -18.164, 58.124)
+height = 3.5
+vertices = PackedVector3Array(-2.215, 0, -0.35, 2.215, 0, -0.35, 2.215, 0, 0.35, -2.215, 0, 0.35)
+affect_navigation_mesh = true
+avoidance_enabled = false
+
+[node name="House2RetainingWall2Obstacle" type="NavigationObstacle3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=1848972770]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.72, -20.664, 66.524)
+height = 3.5
+vertices = PackedVector3Array(-2.215, 0, -0.35, 2.215, 0, -0.35, 2.215, 0, 0.35, -2.215, 0, 0.35)
+affect_navigation_mesh = true
+avoidance_enabled = false
 
 [editable path="Street/street_apron"]
