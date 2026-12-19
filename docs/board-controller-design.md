@@ -117,10 +117,23 @@ BoardController (CharacterBody3D)
 ├── skateboard_deck (GLB model)
 │   ├── FrontTruckRayCast (offset along board nose)
 │   └── RearTruckRaycast (offset along board tail)
+├── Rider (Node3D, rotated +90° about Y so the left foot points along travel)
+│   ├── hilldude_v4 (FBX character, Meshy rig)
+│   └── RiderAnimationPlayer (Ride / Ollie / Ollie_001, autoplays Ride)
 ├── CollisionShape3D (capsule at COM height)
 ├── CameraController (third-person follow)
 └── AnimationPlayer (TurnLeft / TurnRight lean animations)
 ```
+
+### Rider animations
+
+The rider clips in `HillDudeV4AnimationLibrary.tres` are baked from the metarig animations (`hilldude_animations.fbx`, `ollie_1.fbx`) by `tools/bake_rider_animations.gd`. The metarig and the Meshy rig of `hilldude_v4.fbx` use different bone names, and the metarig files' exported rest pose is not a T-pose, so Godot's import-time humanoid retargeting gives wrong poses. The tool instead uses each file's `0TPose` clip as the reference pose. Re-run it after changing the source animations:
+
+```
+godot --headless --path . -s res://tools/bake_rider_animations.gd
+```
+
+`Ride` is the first frame of the Ollie clip held as a static stance. `PlayRiderOllie()` plays `Ollie` on a jump and queues `Ride`. The Ollie clip is 2.7 s long and includes its own vertical motion, so it is not synchronized with the physics jump: on the 17° slope in `level.tscn` the board lands within 0.75 s of the jump, while the clip's airborne phase peaks at about 1.5 s.
 
 ## Tuning Guide
 
