@@ -67,7 +67,10 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 		// Destinations are assigned by the HumanNpcSpawner, which picks random
 		// points on the chunk's navigation meshes.
 		navigationAgent.MaxSpeed = Speed;
-		navigationAgent.TargetReached += HandleTargetReached;
+		// NavigationFinished is emitted after the agent clears its submitted
+		// target. A destination set from TargetReached is discarded by that
+		// step, which left NPCs standing still after their first trip.
+		navigationAgent.NavigationFinished += HandleNavigationFinished;
 		animationPlayer.Play("WalkPhone");
     }
 
@@ -111,7 +114,7 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 			agentCollisionShape.Disabled = true;
 	}
 
-    private void HandleTargetReached()
+    private void HandleNavigationFinished()
     {
 		OnReachedExit?.Invoke(this,new());
     }
