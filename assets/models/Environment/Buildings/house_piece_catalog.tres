@@ -1,0 +1,128 @@
+[gd_resource type="Resource" script_class="HousePieceCatalog" format=3 uid="uid://c2f4xc4d2ah1t"]
+
+[ext_resource type="Material" uid="uid://b7yhdqqwe4tfo" path="res://assets/materials/house_paint.tres" id="1_kdt31"]
+[ext_resource type="Script" uid="uid://cgs3yp07wi500" path="res://assets/Scripts/Buildings/HousePartDef.cs" id="2_80mck"]
+[ext_resource type="PackedScene" uid="uid://dlpgoni461vvc" path="res://assets/models/default_cube.glb" id="3_ra1ci"]
+[ext_resource type="Script" uid="uid://bq5p5vkbcdqje" path="res://assets/Scripts/Buildings/HousePieceDef.cs" id="4_jlofp"]
+[ext_resource type="PackedScene" uid="uid://dby5abo7cvgiq" path="res://assets/models/Environment/Buildings/single_bay.glb" id="5_m1bja"]
+[ext_resource type="PackedScene" uid="uid://b325tuey6l1y6" path="res://assets/models/Environment/Buildings/window_1.glb" id="6_upsqw"]
+[ext_resource type="PackedScene" uid="uid://qpum5mo6wurr" path="res://assets/models/Environment/Buildings/door1.glb" id="7_8uy5c"]
+[ext_resource type="PackedScene" uid="uid://dab78g3ox2j7v" path="res://assets/models/Environment/Buildings/garage_with_slope.glb" id="8_7r7ho"]
+[ext_resource type="PackedScene" uid="uid://bx7o4v86psslv" path="res://assets/models/Environment/Buildings/dentil_molding_straight.glb" id="9_bf1c4"]
+[ext_resource type="PackedScene" uid="uid://5jlex5o6f3lc" path="res://assets/models/Environment/Buildings/dentil_molding_small.glb" id="10_sjwti"]
+[ext_resource type="Material" uid="uid://j05afey6oe3i" path="res://assets/materials/house_fire_escape.tres" id="11_2s2v1"]
+[ext_resource type="PackedScene" uid="uid://dod44pc0dnpbg" path="res://assets/models/Environment/Buildings/fireescape.glb" id="12_qbeoc"]
+[ext_resource type="PackedScene" uid="uid://dolngutrlt36m" path="res://assets/models/Environment/Buildings/fireescape_2.glb" id="13_6s6yk"]
+[ext_resource type="Script" uid="uid://dq1i1lr75hkyn" path="res://assets/Scripts/Buildings/HousePieceCatalog.cs" id="14_aaq5o"]
+
+[sub_resource type="Resource" id="Resource_shcfk"]
+script = ExtResource("2_80mck")
+MeshNode = "Cube"
+
+[sub_resource type="Resource" id="Resource_s24xk"]
+script = ExtResource("4_jlofp")
+Source = ExtResource("3_ra1ci")
+Parts = [SubResource("Resource_shcfk")]
+
+[sub_resource type="Resource" id="Resource_kh0hu"]
+script = ExtResource("2_80mck")
+MeshNode = "Wall_003"
+
+[sub_resource type="Resource" id="Resource_etlh0"]
+script = ExtResource("4_jlofp")
+Piece = 1
+Source = ExtResource("5_m1bja")
+Adapter = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1)
+Parts = [SubResource("Resource_kh0hu")]
+
+[sub_resource type="Resource" id="Resource_0xoi6"]
+script = ExtResource("2_80mck")
+Label = "Sash"
+MeshNode = "Sash"
+
+[sub_resource type="Resource" id="Resource_mgend"]
+script = ExtResource("2_80mck")
+Label = "Glass"
+MeshNode = "Glass"
+Shading = 1
+
+[sub_resource type="Resource" id="Resource_dt5ei"]
+script = ExtResource("4_jlofp")
+Piece = 2
+Source = ExtResource("6_upsqw")
+Adapter = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.5, 0, 0)
+Parts = [SubResource("Resource_0xoi6"), SubResource("Resource_mgend")]
+
+[sub_resource type="Resource" id="Resource_0xsf1"]
+script = ExtResource("2_80mck")
+MeshNode = "Doorway"
+
+[sub_resource type="Resource" id="Resource_ovvmr"]
+script = ExtResource("4_jlofp")
+Piece = 3
+Source = ExtResource("7_8uy5c")
+Adapter = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0, 0, -1)
+Parts = [SubResource("Resource_0xsf1")]
+
+[sub_resource type="Resource" id="Resource_0savu"]
+script = ExtResource("2_80mck")
+MeshNode = "Garage"
+
+[sub_resource type="Resource" id="Resource_e00yi"]
+script = ExtResource("4_jlofp")
+Piece = 4
+Source = ExtResource("8_7r7ho")
+Adapter = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.037, -1.581)
+Parts = [SubResource("Resource_0savu")]
+
+[sub_resource type="Resource" id="Resource_1yh77"]
+script = ExtResource("2_80mck")
+MeshNode = "DentilMolding"
+
+[sub_resource type="Resource" id="Resource_ai0oh"]
+script = ExtResource("4_jlofp")
+Piece = 5
+Source = ExtResource("9_bf1c4")
+Adapter = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0.073, 0.096, 0)
+Parts = [SubResource("Resource_1yh77")]
+
+[sub_resource type="Resource" id="Resource_n06ak"]
+script = ExtResource("2_80mck")
+MeshNode = "DentilMolding_001"
+
+[sub_resource type="Resource" id="Resource_cpdm7"]
+script = ExtResource("4_jlofp")
+Piece = 6
+Source = ExtResource("10_sjwti")
+Adapter = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0.073, 0.167, 0)
+Parts = [SubResource("Resource_n06ak")]
+
+[sub_resource type="Resource" id="Resource_ffndj"]
+script = ExtResource("2_80mck")
+MeshNode = "FIreEscape/Mesh_0"
+Shading = 2
+MaterialOverride = ExtResource("11_2s2v1")
+
+[sub_resource type="Resource" id="Resource_1a3jb"]
+script = ExtResource("4_jlofp")
+Piece = 7
+Source = ExtResource("12_qbeoc")
+Parts = [SubResource("Resource_ffndj")]
+
+[sub_resource type="Resource" id="Resource_ndf0a"]
+script = ExtResource("2_80mck")
+MeshNode = "FIreEscape/Mesh_0"
+Shading = 2
+MaterialOverride = ExtResource("11_2s2v1")
+
+[sub_resource type="Resource" id="Resource_3urtb"]
+script = ExtResource("4_jlofp")
+Piece = 8
+Source = ExtResource("13_6s6yk")
+Parts = [SubResource("Resource_ndf0a")]
+
+[resource]
+resource_name = "house_piece_catalog"
+script = ExtResource("14_aaq5o")
+PaintMaterial = ExtResource("1_kdt31")
+Pieces = [SubResource("Resource_s24xk"), SubResource("Resource_etlh0"), SubResource("Resource_dt5ei"), SubResource("Resource_ovvmr"), SubResource("Resource_e00yi"), SubResource("Resource_ai0oh"), SubResource("Resource_cpdm7"), SubResource("Resource_1a3jb"), SubResource("Resource_3urtb")]
