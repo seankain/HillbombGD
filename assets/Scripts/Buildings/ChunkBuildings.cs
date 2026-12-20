@@ -49,7 +49,10 @@ namespace HillBomb3d.Buildings
 		private bool _initialized;
 		private bool _previewQueued;
 
-		/// <summary>Seed of the houses built when the node is ready, and of the editor preview.</summary>
+		/// <summary>
+		/// Seed of the houses built when the node is ready, unless <see cref="Regenerate"/> ran
+		/// before, and of the editor preview.
+		/// </summary>
 		[Export]
 		public int ChunkSeed
 		{
@@ -130,7 +133,9 @@ namespace HillBomb3d.Buildings
 
 		public override void _Ready()
 		{
-			if (!Engine.IsEditorHint())
+			// A ChunkCycler that became ready before this node has placed the houses already;
+			// building ChunkSeed now would replace them.
+			if (!Engine.IsEditorHint() && !_initialized)
 			{
 				Regenerate(unchecked((uint)_chunkSeed));
 			}

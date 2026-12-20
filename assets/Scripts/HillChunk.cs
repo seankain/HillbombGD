@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using HillBomb3d.Buildings;
 public class ChunkPassedEventArgs { public HillChunk PassedChunk { get; set; } }
 
 public delegate void ChunkPassedEventHandler(object sender, ChunkPassedEventArgs e);
@@ -25,6 +26,8 @@ public partial class HillChunk : Node3D
     public TrafficSpawner Spawner;
 	[Export]
 	public HumanNpcSpawner PedestrianSpawner;
+	[Export]
+	public ChunkBuildings Buildings;
 
     public ChunkTrigger EntryTrigger;
     public ChunkTrigger ExitTrigger;
@@ -44,6 +47,16 @@ public partial class HillChunk : Node3D
         if (Spawner != null && pool != null)
             Spawner.Initialize(pool, simulator);
     }
+
+	/// <summary>
+	/// Builds new houses on the chunk's lots from <paramref name="chunkSeed"/>. Call it before
+	/// <see cref="CycleObstacles"/>: the navigation rebake requested there then includes the
+	/// houses' collision boxes.
+	/// </summary>
+	public void RegenerateBuildings(uint chunkSeed)
+	{
+		Buildings?.Regenerate(chunkSeed);
+	}
 
     public void CycleObstacles()
     {
