@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SkateboardSetupResource" format=3 uid="uid://b2ep5xriy5233"]
+
+[ext_resource type="Script" uid="uid://dae28lir5ltvr" path="res://assets/Scripts/Board/SkateboardSetupResource.cs" id="1_setup"]
+
+[resource]
+resource_name = "Cruiser"
+script = ExtResource("1_setup")
+TruckTightness = 0.15
+BushingHardness = 81.0
+WheelHardness = 83.0
+FrontPivotAngleDeg = 50.0
+RearPivotAngleDeg = 50.0
+Wheelbase = 0.36

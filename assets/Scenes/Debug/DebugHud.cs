@@ -1,4 +1,5 @@
 using Godot;
+using HillBomb3d.Board.Physics;
 
 public partial class DebugHud : Control
 {
@@ -13,6 +14,11 @@ public partial class DebugHud : Control
 	private Label _slopeAngleVal;
 	private Label _slidingVal;
 	private Label _grindingVal;
+	private Label _speedVal;
+	private Label _steerVal;
+	private Label _gripVal;
+	private Label _wobbleVal;
+	private Label _setupVal;
 
 	public override void _Ready()
 	{
@@ -28,6 +34,23 @@ public partial class DebugHud : Control
 		_slopeAngleVal = GetNode<Label>("VBoxContainer/SlopeAngleHBox/SlopeAngleValue");
 		_slidingVal = GetNodeOrNull<Label>("VBoxContainer/SlidingHBox/SlidingValue");
 		_grindingVal = GetNodeOrNull<Label>("VBoxContainer/GrindingHBox/GrindingValue");
+
+		var rows = GetNode<VBoxContainer>("VBoxContainer");
+		_speedVal = AddRow(rows, "Speed: ");
+		_steerVal = AddRow(rows, "Steer: ");
+		_gripVal = AddRow(rows, "Grip: ");
+		_wobbleVal = AddRow(rows, "Wobble: ");
+		_setupVal = AddRow(rows, "Setup: ");
+	}
+
+	private static Label AddRow(VBoxContainer rows, string caption)
+	{
+		var row = new HBoxContainer();
+		row.AddChild(new Label { Text = caption });
+		var value = new Label { Text = "---" };
+		row.AddChild(value);
+		rows.AddChild(row);
+		return value;
 	}
 
 	public override void _Process(double delta)
@@ -48,7 +71,7 @@ public partial class DebugHud : Control
 		_velocityVal.Text = $"({vel.X:F2}, {vel.Y:F2}, {vel.Z:F2})  |{vel.Length():F2}| m/s";
 
 		float leanDeg = Mathf.RadToDeg(_board.LeanAngle);
-		_leanVal.Text = $"{leanDeg:F1}°";
+		_leanVal.Text = $"{leanDeg:F1}° (rider)";
 
 		if (_board.Grounded)
 		{
@@ -71,5 +94,38 @@ public partial class DebugHud : Control
 		{
 			_grindingVal.Text = _board.IsGrinding ? "YES" : "NO";
 		}
+
+		UpdateHandling();
+	}
+
+	/// <summary>Steering, grip, wobble and setup values of the board's physics model.</summary>
+	private void UpdateHandling()
+	{
+		BoardStepReport step = _board.LastStep;
+		SkateboardSetup setup = _board.ActiveSetup;
+		float g = _board.gravity;
+
+		_speedVal.Text = $"{_board.Speed * 3.6f:F1} km/h ({_board.Speed:F2} m/s)";
+
+		string radius = Mathf.Abs(step.Curvature) > 1e-4f ? $"{1f / Mathf.Abs(step.Curvature):F1} m" : "straight";
+		_steerVal.Text = $"deck {Deg(_board.DeckTilt):F1}° of {Deg(setup.MaxDeckTilt):F1}°  "
+			+ $"front axle {Deg(step.FrontSteerAngle):F1}° of {Deg(setup.MaxFrontSteerAngle):F1}°  turn radius {radius}";
+
+		string skid = _board.IsSkidding ? "  SKID" : string.Empty;
+		_gripVal.Text = $"side {step.TireLateralAccel / g:F2} g of {step.GripLimit / g:F2} g  "
+			+ $"slip {Deg(_board.SlipAngle):F1}°  cornering drag {step.CorneringDrag:F2} m/s²{skid}";
+
+		_wobbleVal.Text = step.WobbleOnsetSpeed > 0f
+			? $"{step.WobbleIntensity:F2} (starts at {step.WobbleOnsetSpeed * 3.6f:F0} km/h)"
+			: "N/A (not on the ground)";
+
+		_setupVal.Text = $"trucks {setup.TruckTightness:F2} (min radius {setup.MinTurnRadius:F2} m)  "
+			+ $"bushings {setup.BushingHardness:F0}A (in {1f / setup.BushingTurnInRate:F2} s, back {1f / setup.BushingReturnRate:F2} s)  "
+			+ $"wheels {setup.WheelHardness:F0}A (grip {setup.StaticGrip:F2}, slide {setup.SlidingGrip:F2})";
+	}
+
+	private static float Deg(float radians)
+	{
+		return Mathf.RadToDeg(radians);
 	}
 }

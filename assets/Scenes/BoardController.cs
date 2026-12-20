@@ -1,43 +1,48 @@
 using System;
+using System.Linq;
 using Godot;
+using HillBomb3d.Board;
+using HillBomb3d.Board.Physics;
 
 /// <summary>
-/// Arcade skateboard controller for downhill gameplay.
-/// Lean-to-steer coupling derived from truck geometry:
-///   ψ̇ = v · (tan λ_f + tan λ_r) · tan φ / L
-/// Lean is driven by a first-order spring tracking player input.
-/// Speed wobble injects sinusoidal perturbation above a threshold.
+/// Skateboard controller for downhill gameplay.
+/// The planar motion (speed, direction of travel, board heading, deck tilt, wheel grip, skids,
+/// powerslides and speed wobble) comes from <see cref="SkateboardMotion"/>, driven by the
+/// equipment in <see cref="Setup"/>: truck tightness limits the deck tilt and with it the steer
+/// angle, bushing hardness sets how fast the deck tilts into a turn and returns, wheel hardness
+/// sets the grip. This node turns that motion into a <see cref="CharacterBody3D"/> velocity on the
+/// ground under it, and handles jumps, air, grinds, crashes and the board and rider visuals.
 /// </summary>
-public partial class BoardController : CharacterBody3D, IRespawnablePlayer
+public partial class BoardController : CharacterBody3D, IRespawnablePlayer, IChaseCameraTarget
 {
-	[ExportGroup("Rider / Board")]
-	[Export] public float Mass = 75f;               // kg, rider + board
-	[Export] public float CenterOfMassHeight = 0.9f;// m, COM above ground
+	/// <summary>Truck tightness, bushing and wheel hardness and truck geometry; null uses the street setup.</summary>
+	[ExportGroup("Setup")]
+	[Export] public SkateboardSetupResource Setup;
 
-	[ExportGroup("Truck Geometry")]
-	[Export] public float FrontPivotAngleDeg = 50f; // degrees from horizontal
-	[Export] public float RearPivotAngleDeg = 50f;  // degrees from horizontal
-	[Export] public float Wheelbase = 0.35f;        // m, front to rear truck contact
-
-	[ExportGroup("Lean Control")]
-	[Export] public float MaxLeanAngleDeg = 22f;    // degrees, rider lean limit
-	[Export] public float LeanSpringRate = 25f;     // how snappy lean tracks input
-	[Export] public float MinSteerSpeed = 3f;       // m/s, minimum effective speed for steering
-	[Export] public float MaxSteerSpeed = 25f;      // m/s, cap speed used in yaw-rate calc
+	[ExportGroup("Rider")]
+	[Export] public float Mass = 75f;                // kg, rider + board
+	/// <summary>
+	/// Largest body lean the rider uses to balance a turn, degrees. Full steer input asks for the
+	/// side acceleration g·tan(lean); the trucks or the wheel grip limit it below that.
+	/// </summary>
+	[Export(PropertyHint.Range, "5,60,0.5,suffix:°")] public float RiderMaxLeanDeg = 35f;
+	[Export] public float MinSteerSpeed = 1f;        // m/s, the board turns as if rolling at least this fast (pivots at a standstill)
+	[Export] public float RiderLeanRate = 10f;       // 1/s, how fast the visible rider lean follows the balance lean
 
 	[ExportGroup("Speed Wobble")]
-	[Export] public float WobbleSpeedThreshold = 18f; // m/s, when wobble kicks in
-	[Export] public float WobbleMaxAmplitude = 0.08f; // radians (~4.5 degrees)
-	[Export] public float WobbleFrequencyRange = 8f;  // Hz base frequency
+	[Export] public float WobbleSpeedThreshold = 18f;  // m/s, onset on a medium board; tighter trucks and harder bushings raise it
+	[Export] public float WobbleRampSpeed = 10f;       // m/s above the onset to full strength
+	[Export] public float WobbleMaxLateralAccel = 3.5f;// m/s², side acceleration amplitude at full strength
+	[Export] public float WobbleFrequency = 8f;        // Hz
+	[Export] public float WobbleVisualTiltDeg = 4f;    // degrees of deck shimmy at full strength (visual only)
 
 	[ExportGroup("Powerslide")]
-	[Export] public float SlideYawAngleDeg = 75f;
-	[Export] public float SlideBrakingCoefficient = 3f;
-	[Export] public float SlideSteerFactor = 0.2f;
-	[Export] public float SlideYawSnapSpeed = 10f;
+	[Export] public float SlideYawAngleDeg = 75f;    // board angle to the direction of travel
+	[Export] public float SlideYawSnapSpeed = 10f;   // 1/s, how fast the board swings into the slide
+	[Export] public float SlideRecoveryRate = 6f;    // 1/s, how fast the rider straightens a skidding board
 
 	[ExportGroup("Aerodynamics and Friction")]
-	[Export] public float AirDensity = 1.225f;      // kg/m³
+	[Export] public float AirDensity = 1.225f;       // kg/m³
 	[Export] public float DragCoefficient = 1.0f;    // dimensionless
 	[Export] public float FrontalArea = 0.5f;        // m²
 	[Export] public float RollingResistance = 0.01f; // dimensionless
@@ -74,16 +79,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 	[Export] public RayCast3D RearTruckRay;
 
 	// Physics state ───────────────────────────────────────────────────────────
-	private float _speed;       // m/s, along heading
-	private float _yaw;         // rad; forward direction = (sin ψ, 0, cos ψ)
-	private float _leanAngle;   // φ rad; positive = lean right
-	private float _leanRate;    // φ̇ rad/s
+	private readonly SkateboardMotion _motion = new SkateboardMotion();
+	private SkateboardSetup _setup = SkateboardSetup.Street;
+	private BoardStepReport _lastStep; // last grounded step; zero in the air, on a rail and while crashed
 	private float _airVelY;     // m/s vertical when airborne
-	private float _wobblePhase; // accumulated wobble oscillator phase
-	private bool _isSliding;
-	private float _slideYawOffset;
-	private float _slideDirection;
-	private float _airSpinOffset;
 	private bool _isCrashed;     // true during a crash bail (no control until respawn)
 	private float _crashTimer;   // s remaining in the current bail
 	private bool _isGrinding;    // true while locked onto a grind rail
@@ -94,12 +93,47 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 	private float _grindBalanceVel; // rad/s, rate of tilt change
 	private float _grindCooldown;// s, re-entry lockout after leaving a rail
 
+	// Visual state ────────────────────────────────────────────────────────────
+	private float _riderLean;    // rad, visible rider lean, positive right
+	private Node3D _rider;
+	private Transform3D _riderRest;
+	private Node3D[] _deckParts = Array.Empty<Node3D>();
+	private Transform3D[] _deckPartsRest = Array.Empty<Transform3D>();
+	private Node3D[] _frontTruck = Array.Empty<Node3D>();
+	private Transform3D[] _frontTruckRest = Array.Empty<Transform3D>();
+	private Vector3 _frontTruckPivot;
+	private Node3D[] _rearTruck = Array.Empty<Node3D>();
+	private Transform3D[] _rearTruckRest = Array.Empty<Transform3D>();
+	private Vector3 _rearTruckPivot;
+
 	// Debug-readable state ────────────────────────────────────────────────────
 	public bool Grounded { get; private set; }
-	public bool IsSliding => _isSliding;
+	/// <summary>True while the rider holds a powerslide.</summary>
+	public bool IsSliding => _motion.Powersliding;
+	/// <summary>True while the wheels slide sideways: past the grip limit or in a powerslide.</summary>
+	public bool IsSkidding => _motion.Skidding;
 	public bool IsCrashed => _isCrashed;
 	public bool IsGrinding => _isGrinding;
-	public float LeanAngle => _leanAngle;
+	/// <summary>Visible rider lean, radians, positive right: the balance lean of the turn, or the deck tilt when larger.</summary>
+	public float LeanAngle => _riderLean;
+	/// <summary>Deck tilt relative to the trucks, radians, positive right.</summary>
+	public float DeckTilt => _motion.DeckTilt;
+	/// <summary>Speed along the direction of travel, m/s.</summary>
+	public float Speed => _motion.Speed;
+	/// <summary>Direction of travel, radians; forward is (sin yaw, 0, cos yaw).</summary>
+	public float TravelYaw => _motion.TravelYaw;
+	/// <summary>Direction the nose points, radians.</summary>
+	public float BoardYaw => _motion.BoardYaw;
+	/// <summary>Board heading minus direction of travel, radians.</summary>
+	public float SlipAngle => _motion.SlipAngle;
+	/// <summary>Side acceleration from the wheels across the direction of travel, m/s², positive right.</summary>
+	public float LateralAcceleration => _lastStep.TireLateralAccel * Mathf.Cos(_motion.SlipAngle);
+	/// <summary>Speed wobble strength, 0..1.</summary>
+	public float WobbleIntensity => _lastStep.WobbleIntensity;
+	/// <summary>Steering, grip and wobble values of the last grounded physics step.</summary>
+	public BoardStepReport LastStep => _lastStep;
+	/// <summary>The setup in use: <see cref="Setup"/>, or the street setup when none is assigned.</summary>
+	public SkateboardSetup ActiveSetup => _setup;
 	public Vector3 CurrentSurfaceNormal { get; private set; }
 	public float SlopeAngle { get; private set; }
 
@@ -109,8 +143,23 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 
 	private const string RiderRideAnimation = "Ride";
 	private const string RiderOllieAnimation = "Ollie";
+	private const float OrientationRate = 12f; // 1/s, how fast the body follows the ground and heading
 
-	private AnimationPlayer _animPlayer;
+	// Parts of skateboard_deck.glb. Its +X axis points to the nose, +Y up and +Z to the board's
+	// right; the "2" truck sits at the nose.
+	private static readonly string[] _deckPartPaths =
+	{
+		"skateboard_deck/Deck", "skateboard_deck/TruckBasePlate1", "skateboard_deck/TruckBasePlate2",
+	};
+	private static readonly string[] _frontTruckPaths =
+	{
+		"skateboard_deck/TruckHanger2", "skateboard_deck/Axel2", "skateboard_deck/Wheels2",
+	};
+	private static readonly string[] _rearTruckPaths =
+	{
+		"skateboard_deck/TruckHanger1", "skateboard_deck/Axel1", "skateboard_deck/Wheels1",
+	};
+
 	private AnimationPlayer _riderAnimPlayer;
 	private CameraController _camera;
 
@@ -119,10 +168,11 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 
 	public override void _Ready()
 	{
-		_animPlayer = GetNodeOrNull<AnimationPlayer>("AnimationPlayer");
 		_riderAnimPlayer = GetNodeOrNull<AnimationPlayer>("Rider/RiderAnimationPlayer");
 		_camera = GetNodeOrNull<CameraController>("CameraController");
-		_yaw = 0f;
+		_setup = Setup?.ToSetup() ?? SkateboardSetup.Street;
+		_motion.Reset(0f);
+		CacheVisualParts();
 	}
 
 	public override void _Input(InputEvent @event)
@@ -142,6 +192,9 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 	public override void _PhysicsProcess(double delta)
 	{
 		float dt = (float)delta;
+
+		// Read every step so that edits to the resource apply while the game runs.
+		_setup = Setup?.ToSetup() ?? SkateboardSetup.Street;
 
 		// While bailing from a crash the player has no control over board or
 		// camera; just let the board settle until the bail timer elapses.
@@ -168,117 +221,44 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 		Grounded = grounded;
 		Vector3 normal = GetSurfaceNormal();
 		CurrentSurfaceNormal = normal;
+		SlopeAngle = ComputeSlopeAngle(normal);
 
-		// ── Truck pivot angles ────────────────────────────────────────────────
-		if (grounded && _airSpinOffset != 0f)
+		SkateboardTuning tuning = BuildTuning();
+		var input = new BoardInput
 		{
-			_airSpinOffset = 0f;
-		}
+			Steer = Input.GetAxis("Left", "Right"),
+			Slide = Input.IsActionPressed("SpeedRotate"),
+		};
 
-		float tanPivotF = Mathf.Tan(Mathf.DegToRad(FrontPivotAngleDeg));
-		float tanPivotR = Mathf.Tan(Mathf.DegToRad(RearPivotAngleDeg));
-
-		// ── Powerslide state ──────────────────────────────────────────────────
-		float leanInput = Input.GetAxis("Left", "Right");
-		bool slideInput = Input.IsActionPressed("SpeedRotate") && Mathf.Abs(leanInput) > 0.1f && grounded;
-
-		if (slideInput && !_isSliding)
-		{
-			_isSliding = true;
-			_slideDirection = Mathf.Sign(leanInput);
-		}
-		else if (!slideInput)
-		{
-			_isSliding = false;
-		}
-
-		float slideTargetYaw = _isSliding ? _slideDirection * Mathf.DegToRad(SlideYawAngleDeg) : 0f;
-		_slideYawOffset = Mathf.Lerp(_slideYawOffset, slideTargetYaw, SlideYawSnapSpeed * dt);
-
-		// ── Lean-to-steer coupling ────────────────────────────────────────────
-		float steerFactor = _isSliding ? SlideSteerFactor : 1f;
-		float steerSpeed = Mathf.Clamp(_speed, MinSteerSpeed, MaxSteerSpeed);
-		float tanLean = Mathf.Tan(_leanAngle);
-		float yawRate = -steerSpeed * (tanPivotF + tanPivotR) * tanLean / Wheelbase * steerFactor;
-
-		// ── Lean control ──────────────────────────────────────────────────────
-		float targetLean = leanInput * Mathf.DegToRad(MaxLeanAngleDeg);
-
-		if (grounded)
-		{
-			_leanRate = LeanSpringRate * (targetLean - _leanAngle);
-			_leanAngle += _leanRate * dt;
-			_leanAngle = Mathf.Clamp(_leanAngle,
-				-Mathf.DegToRad(MaxLeanAngleDeg),
-				Mathf.DegToRad(MaxLeanAngleDeg));
-
-			// Speed wobble: sinusoidal perturbation above threshold
-			if (_speed > WobbleSpeedThreshold)
-			{
-				float wobbleIntensity = Mathf.Clamp((_speed - WobbleSpeedThreshold) / 15f, 0f, 1f);
-				_wobblePhase += WobbleFrequencyRange * Mathf.Tau * dt;
-				_leanAngle += wobbleIntensity * WobbleMaxAmplitude * Mathf.Sin(_wobblePhase);
-			}
-		}
-		else
-		{
-			_leanRate *= Mathf.Exp(-8f * dt);
-			_leanAngle = Mathf.Lerp(_leanAngle, 0f, 4f * dt);
-
-			bool airSlideInput = Input.IsActionPressed("SpeedRotate") && Mathf.Abs(leanInput) > 0.1f;
-			if (airSlideInput)
-			{
-				_airSpinOffset -= leanInput * AirSpinRate * dt;
-			}
-			else
-			{
-				_yaw -= leanInput * AirSteerRate * dt;
-			}
-		}
-
-		// ── Forward speed ─────────────────────────────────────────────────────
-		float slopeAngle = ComputeSlopeAngle(normal);
-		SlopeAngle = slopeAngle;
-
-		if (grounded)
-		{
-			float gravComp = gravity * Mathf.Sin(slopeAngle);
-			float dragComp = 0.5f * AirDensity * DragCoefficient * FrontalArea
-							   * _speed * Mathf.Abs(_speed) / Mass;
-			float rollComp = RollingResistance * gravity * Mathf.Cos(slopeAngle);
-			float slideComp = _isSliding ? SlideBrakingCoefficient * _speed : 0f;
-			_speed += (gravComp - dragComp - rollComp - slideComp) * dt;
-		}
-		else
-		{
-			float dragComp = 0.5f * AirDensity * DragCoefficient * FrontalArea
-							 * _speed * Mathf.Abs(_speed) / Mass;
-			_speed -= dragComp * dt;
-		}
-
-		// ── Integrate yaw ─────────────────────────────────────────────────────
-		if (grounded)
-		{
-			_yaw += yawRate * dt;
-		}
-
-		// ── Jump ──────────────────────────────────────────────────────────────
+		// ── Board motion: steering, grip, gravity, drag ───────────────────────
 		bool jumping = false;
-		if (Input.IsActionJustPressed("Jump") && grounded)
+		if (grounded)
 		{
-			_airVelY = JumpSpeed;
-			jumping = true;
-			PlayRiderOllie();
+			_lastStep = _motion.StepGrounded(_setup, tuning, input, SampleGround(normal), dt);
+
+			if (Input.IsActionJustPressed("Jump"))
+			{
+				_airVelY = JumpSpeed;
+				jumping = true;
+				PlayRiderOllie();
+			}
+		}
+		else
+		{
+			_motion.StepAirborne(_setup, tuning, input, dt);
+			_lastStep = default;
 		}
 
 		// ── Build velocity for CharacterBody3D ────────────────────────────────
-		Vector3 fwdWorld = new Vector3(Mathf.Sin(_yaw), 0f, Mathf.Cos(_yaw));
+		Vector3 travel = YawToDirection(_motion.TravelYaw);
 
 		Vector3 velocity;
 		if (grounded && !jumping)
 		{
-			Vector3 fwdSlope = ProjectOntoPlane(fwdWorld, normal);
-			velocity = fwdSlope * _speed;
+			velocity = ProjectOntoPlane(travel, normal) * _motion.Speed;
+
+			// Leaving the ground keeps the vertical speed of the slope.
+			_airVelY = velocity.Y;
 		}
 		else
 		{
@@ -287,7 +267,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 				float gravMult = _airVelY < 0f ? FallGravityMultiplier : 1f;
 				_airVelY -= gravity * gravMult * dt;
 			}
-			velocity = fwdWorld * _speed;
+			velocity = travel * _motion.Speed;
 			velocity.Y = _airVelY;
 		}
 
@@ -308,19 +288,53 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 			return;
 		}
 
-		// _speed is purely physics-driven; do NOT sync it back from Velocity.
+		// The motion model owns the speed; do NOT sync it back from Velocity.
 		// Only track vertical velocity when airborne for correct jump arcs.
 		if (!grounded && !jumping)
 		{
 			_airVelY = Velocity.Y;
 		}
 
-		// ── Orient board to surface + lean ────────────────────────────────────
+		// ── Orient board to surface, tilt deck, steer trucks, lean rider ──────
 		UpdateOrientation(normal, dt);
-		UpdateLeanAnimation();
+		UpdateRidingVisuals(normal, dt);
 	}
 
 	// ── Helpers ───────────────────────────────────────────────────────────────
+
+	private SkateboardTuning BuildTuning()
+	{
+		return new SkateboardTuning
+		{
+			Gravity = gravity,
+			DragPerMass = 0.5f * AirDensity * DragCoefficient * FrontalArea / Mathf.Max(Mass, 1f),
+			RollingResistance = RollingResistance,
+			RiderMaxLean = Mathf.DegToRad(RiderMaxLeanDeg),
+			MinSteerSpeed = MinSteerSpeed,
+			WobbleOnsetSpeed = WobbleSpeedThreshold,
+			WobbleRampSpeed = WobbleRampSpeed,
+			WobbleMaxLateralAccel = WobbleMaxLateralAccel,
+			WobbleFrequency = WobbleFrequency,
+			SlideAngle = Mathf.DegToRad(SlideYawAngleDeg),
+			SlideRotateRate = SlideYawSnapSpeed,
+			SlideRecoveryRate = SlideRecoveryRate,
+			AirSteerRate = AirSteerRate,
+			AirSpinRate = AirSpinRate,
+		};
+	}
+
+	/// <summary>Gravity along and across the direction of travel on the ground under the board.</summary>
+	private GroundSample SampleGround(Vector3 normal)
+	{
+		Vector3 along = ProjectOntoPlane(YawToDirection(_motion.TravelYaw), normal);
+		Vector3 left = normal.Cross(along).Normalized();
+		return new GroundSample
+		{
+			AlongTravelGravity = -gravity * along.Y,
+			LateralGravity = -gravity * left.Y,
+			NormalLoadFactor = Mathf.Clamp(normal.Y, 0f, 1f),
+		};
+	}
 
 	private Vector3 GetSurfaceNormal()
 	{
@@ -351,7 +365,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 
 	private float ComputeSlopeAngle(Vector3 normal)
 	{
-		Vector3 fwdH = new Vector3(Mathf.Sin(_yaw), 0f, Mathf.Cos(_yaw));
+		Vector3 fwdH = YawToDirection(_motion.TravelYaw);
 		Vector3 right = fwdH.Cross(normal);
 		if (right.LengthSquared() < 1e-6f)
 		{
@@ -362,16 +376,21 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 		return Mathf.Asin(Mathf.Clamp(-fwdSlope.Y, -1f, 1f));
 	}
 
+	private static Vector3 YawToDirection(float yaw)
+	{
+		return new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw));
+	}
+
 	private static Vector3 ProjectOntoPlane(Vector3 v, Vector3 normal)
 	{
 		Vector3 p = v - v.Dot(normal) * normal;
 		return p.LengthSquared() > 1e-6f ? p.Normalized() : v;
 	}
 
+	/// <summary>Turns the body toward the board heading on the ground plane. Lean is visual only (see <see cref="UpdateRidingVisuals"/>).</summary>
 	private void UpdateOrientation(Vector3 normal, float dt)
 	{
-		float visualYaw = _yaw + _slideYawOffset + _airSpinOffset;
-		Vector3 fwdH = new Vector3(Mathf.Sin(visualYaw), 0f, Mathf.Cos(visualYaw));
+		Vector3 fwdH = YawToDirection(_motion.BoardYaw);
 		Vector3 right = fwdH.Cross(normal);
 		if (right.LengthSquared() < 1e-4f)
 		{
@@ -382,27 +401,84 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 		Vector3 up = normal;
 		Vector3 fwd = up.Cross(right).Normalized();
 
-		var leanQuat = new Quaternion(fwd, _leanAngle);
-		var targetBasis = new Basis(leanQuat * right, leanQuat * up, -fwd);
-		var smoothed = GlobalTransform.Basis.Slerp(targetBasis, Mathf.Min(1f, 12f * dt));
+		var targetBasis = new Basis(right, up, -fwd);
+		var smoothed = GlobalTransform.Basis.Slerp(targetBasis, 1f - Mathf.Exp(-OrientationRate * dt));
 		GlobalTransform = new Transform3D(smoothed, GlobalTransform.Origin);
 	}
 
-	private void UpdateLeanAnimation()
+	/// <summary>
+	/// Tilts the deck by the steering deck tilt plus a visible wobble shimmy, steers the truck
+	/// hangers, axles and wheels by their steer angles, and leans the rider into the turn.
+	/// </summary>
+	private void UpdateRidingVisuals(Vector3 normal, float dt)
 	{
-		if (_animPlayer == null)
+		float wobble = Mathf.DegToRad(WobbleVisualTiltDeg) * _lastStep.WobbleIntensity * Mathf.Sin(_motion.WobblePhase);
+		float deckTilt = Mathf.Clamp(_motion.DeckTilt + wobble, -_setup.MaxDeckTilt, _setup.MaxDeckTilt);
+
+		// The rider balances the side force of the wheels, or follows the deck when that leans further.
+		float load = gravity * Mathf.Max(normal.Y, 0.2f);
+		float balanceLean = Mathf.Atan2(_lastStep.TireLateralAccel, load);
+		float riderLean = Mathf.Abs(balanceLean) >= Mathf.Abs(_motion.DeckTilt) ? balanceLean : _motion.DeckTilt;
+
+		PoseBoardAndRider(deckTilt, riderLean, dt);
+	}
+
+	private void PoseBoardAndRider(float deckTilt, float riderLean, float dt)
+	{
+		var tilt = new Transform3D(new Basis(Vector3.Right, deckTilt), Vector3.Zero);
+		for (int i = 0; i < _deckParts.Length; i++)
 		{
-			return;
+			_deckParts[i].Transform = tilt * _deckPartsRest[i];
 		}
 
-		if (_leanAngle < -0.05f)
+		// The front axle steers toward the tilt, the rear axle away from it.
+		float frontSteer = TruckKinematics.SteerAngle(deckTilt, Mathf.DegToRad(_setup.FrontPivotAngleDeg));
+		float rearSteer = TruckKinematics.SteerAngle(deckTilt, Mathf.DegToRad(_setup.RearPivotAngleDeg));
+		PoseTruck(_frontTruck, _frontTruckRest, _frontTruckPivot, -frontSteer);
+		PoseTruck(_rearTruck, _rearTruckRest, _rearTruckPivot, rearSteer);
+
+		_riderLean += (riderLean - _riderLean) * (1f - Mathf.Exp(-RiderLeanRate * dt));
+		if (_rider != null)
 		{
-			_animPlayer.Play("TurnLeft");
+			// Vector3.Forward is the body's nose axis; a positive angle leans the rider to the right.
+			var lean = new Basis(Vector3.Forward, _riderLean);
+			_rider.Transform = new Transform3D(lean * _riderRest.Basis, _riderRest.Origin);
 		}
-		else if (_leanAngle > 0.05f)
+	}
+
+	private static void PoseTruck(Node3D[] parts, Transform3D[] rest, Vector3 pivot, float yaw)
+	{
+		Transform3D turn = new Transform3D(Basis.Identity, pivot)
+			* new Transform3D(new Basis(Vector3.Up, yaw), Vector3.Zero)
+			* new Transform3D(Basis.Identity, -pivot);
+		for (int i = 0; i < parts.Length; i++)
 		{
-			_animPlayer.Play("TurnRight");
+			parts[i].Transform = turn * rest[i];
 		}
+	}
+
+	private void CacheVisualParts()
+	{
+		_rider = GetNodeOrNull<Node3D>("Rider");
+		if (_rider != null)
+		{
+			_riderRest = _rider.Transform;
+		}
+
+		(_deckParts, _deckPartsRest) = FindParts(_deckPartPaths);
+		(_frontTruck, _frontTruckRest) = FindParts(_frontTruckPaths);
+		(_rearTruck, _rearTruckRest) = FindParts(_rearTruckPaths);
+		_frontTruckPivot = _frontTruck.Length > 0 ? _frontTruckRest[0].Origin : Vector3.Zero;
+		_rearTruckPivot = _rearTruck.Length > 0 ? _rearTruckRest[0].Origin : Vector3.Zero;
+	}
+
+	private (Node3D[] Nodes, Transform3D[] RestPoses) FindParts(string[] paths)
+	{
+		Node3D[] nodes = paths
+			.Select(path => GetNodeOrNull<Node3D>(path))
+			.Where(node => node != null)
+			.ToArray();
+		return (nodes, nodes.Select(node => node.Transform).ToArray());
 	}
 
 	/// <summary>Plays the rider's ollie animation, then returns to the riding stance.</summary>
@@ -461,7 +537,9 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 	{
 		_isCrashed = true;
 		_crashTimer = CrashBailDuration;
-		_isSliding = false;
+		_motion.Powersliding = false;
+		_motion.Skidding = false;
+		_lastStep = default;
 
 		// Lock the camera so the player loses camera control during the bail.
 		if (_camera != null)
@@ -511,7 +589,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 	/// <returns>True if a grind was entered this frame.</returns>
 	private bool TryEnterGrind(Vector3 preMoveVelocity)
 	{
-		if (_speed < GrindMinEntrySpeed)
+		if (_motion.Speed < GrindMinEntrySpeed)
 		{
 			return false;
 		}
@@ -557,16 +635,15 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 	private void EnterGrind(Path3D path, float offset, int dir)
 	{
 		_isGrinding = true;
-		_isSliding = false;
 		_grindPath = path;
 		_grindOffset = offset;
 		_grindDir = dir;
 		_grindBalance = 0f;
 		_grindBalanceVel = 0f;
 		_airVelY = 0f;
-		_slideYawOffset = 0f;
-		_airSpinOffset = 0f;
-		_speed = Mathf.Max(_speed, GrindMinSpeed);
+		_motion.SetRolling(Mathf.Max(_motion.Speed, GrindMinSpeed), _motion.TravelYaw);
+		_motion.DeckTilt = 0f;
+		_lastStep = default;
 	}
 
 	/// <summary>
@@ -590,8 +667,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 
 		// ── Speed along the rail: gravity downhill minus a little friction. ──────
 		float slope = Mathf.Asin(Mathf.Clamp(-tangent.Y, -1f, 1f));
-		_speed += (gravity * Mathf.Sin(slope) - GrindFriction) * dt;
-		_speed = Mathf.Max(_speed, GrindMinSpeed);
+		_motion.Speed = Mathf.Max(_motion.Speed + ((gravity * Mathf.Sin(slope) - GrindFriction) * dt), GrindMinSpeed);
 
 		// ── Balance mini-game ───────────────────────────────────────────────────
 		float leanInput = Input.GetAxis("Left", "Right");
@@ -617,7 +693,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 		}
 
 		// ── Advance along the rail; leaving either end ends the grind. ──────────
-		_grindOffset += _speed * _grindDir * dt;
+		_grindOffset += _motion.Speed * _grindDir * dt;
 		if (_grindOffset <= 0f || _grindOffset >= length)
 		{
 			_grindOffset = Mathf.Clamp(_grindOffset, 0f, length);
@@ -629,19 +705,20 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 		Vector3 railPoint = _grindPath.ToGlobal(curve.SampleBaked(_grindOffset));
 		GlobalPosition = railPoint + Vector3.Up * GrindHeightOffset;
 
-		_yaw = Mathf.Atan2(tangent.X, tangent.Z);
-		_leanAngle = _grindBalance;
-		Velocity = new Vector3(tangent.X, tangent.Y, tangent.Z) * _speed;
+		_motion.SetRolling(_motion.Speed, Mathf.Atan2(tangent.X, tangent.Z));
+		Velocity = new Vector3(tangent.X, tangent.Y, tangent.Z) * _motion.Speed;
 
+		// The board stays flat on the rail; the rider shows the balance.
 		UpdateOrientation(Vector3.Up, dt);
+		PoseBoardAndRider(0f, _grindBalance, dt);
 	}
 
 	/// <summary>Leaves the rail, converting rail momentum back into the free-movement state.</summary>
 	private void ExitGrind(bool jumped)
 	{
 		Vector3 travel = GrindNaturalTangent(_grindPath, _grindOffset) * _grindDir;
-		_yaw = Mathf.Atan2(travel.X, travel.Z);
-		_airVelY = travel.Y * _speed;
+		_motion.SetRolling(_motion.Speed, Mathf.Atan2(travel.X, travel.Z));
+		_airVelY = travel.Y * _motion.Speed;
 		if (jumped)
 		{
 			_airVelY += JumpSpeed;
@@ -743,16 +820,11 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 		GlobalTransform = new Transform3D(respawn.GlobalTransform.Basis, respawn.GlobalPosition);
 		PlayerRespawned?.Invoke(this, new PlayerRespawnArgs());
 		Velocity = Vector3.Zero;
-		_speed = 0f;
-		_leanAngle = 0f;
-		_leanRate = 0f;
-		_yaw = 0f;
+		_motion.Reset(0f);
+		_lastStep = default;
 		_airVelY = 0f;
-		_wobblePhase = 0f;
-		_isSliding = false;
-		_slideYawOffset = 0f;
-		_slideDirection = 0f;
-		_airSpinOffset = 0f;
+		_riderLean = 0f;
+		PoseBoardAndRider(0f, 0f, 0f);
 		_isCrashed = false;
 		_crashTimer = 0f;
 		_isGrinding = false;
@@ -767,6 +839,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer
 		if (_camera != null)
 		{
 			_camera.Frozen = false;
+			_camera.Snap();
 		}
 
 		_riderAnimPlayer?.Play(RiderRideAnimation);
