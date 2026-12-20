@@ -2,19 +2,13 @@
 
 ## Powerslide / Speed Scrub
 
-**Priority: High** — Core to the game's speed management loop.
+**Status: Implemented.** Remaining: wheel dust particles, slide sound, and the design question below.
 
-The player holds a powerslide input to enter a sideways slide that bleeds speed through increased friction. During a powerslide the board yaws 60-90 degrees from the heading while continuing to travel roughly forward.
+Holding `SpeedRotate` (Shift) with a steer direction swings the board across the direction of travel to `SlideYawAngleDeg` (90° in `level.tscn`) and the wheels slide. The braking is the sliding friction of the wheels, `μ_k · g · cos(slope) · sin(slide angle)`, so soft wheels brake harder: on the 17° street at 90° the net deceleration before air drag is 1.68 m/s² with the street setup's 99A wheels and 4.78 m/s² with 80A wheels. Releasing the input lets the rider straighten the board until the wheels grip again. See [board-controller-design.md](board-controller-design.md#powerslide).
 
-Implementation approach:
-- New state: `_isSliding` bool, `_slideYawOffset` float
-- While held: apply a large yaw offset to the board's visual orientation and increase rolling resistance by 5-10x
-- Speed decays faster but steering is reduced (committed to the slide direction)
-- Release snaps the board back to heading direction
-- Visual: wheel dust particles, slide sound effect
-- The `_speed` variable already isolates forward velocity, so the slide is purely a friction multiplier + visual rotation
-
-Key design question: should powerslide be a binary toggle (hold button) or analog (lean angle during slide affects braking force)?
+Open design questions:
+- Binary (hold) or analog (steer amount sets the slide angle and so the braking)? Currently binary; the slide angle is fixed per scene.
+- [game-design.md](game-design.md) proposes a maximum speed above which a powerslide is not possible. Not implemented; the physics allows it at any speed.
 
 ## Grind System
 
@@ -25,7 +19,7 @@ The player can grind on rails, ledges, and certain edges by riding onto them alo
 Implemented in `BoardController` (`TryEnterGrind` / `EnterGrind` / `UpdateGrind` / `ExitGrind` / `BailGrind`):
 - Grindable geometry is tagged with the `Grindable` group. The rail line is a `Path3D`, resolved from the grindable node via a `grind_path` NodePath metadata, by the grindable being a `Path3D` itself, or as a descendant `Path3D`.
 - Entry: after `MoveAndSlide`, slide collisions are scanned for a grindable. The board latches on if it has at least `GrindMinEntrySpeed` and is travelling within `GrindMaxAlignmentAngleDeg` of the rail tangent (so you must approach along the rail, not across it). Grind entry takes priority over crash detection.
-- Grind state: the board is pinned to the curve (`Curve3D.GetClosestOffset` / `SampleBaked`) at `GrindHeightOffset` above the rail, `_speed` is driven along the tangent (gravity downhill minus `GrindFriction`, floored at `GrindMinSpeed`), and `_yaw` is set from the tangent so exit momentum is correct.
+- Grind state: the board is pinned to the curve (`Curve3D.GetClosestOffset` / `SampleBaked`) at `GrindHeightOffset` above the rail, the motion model's speed is driven along the tangent (gravity downhill minus `GrindFriction`, floored at `GrindMinSpeed`), and its direction of travel is set from the tangent (`SetRolling`) so exit momentum is correct.
 - Balance: `_grindBalance` tilts with an instability term (`GrindBalanceInstabilityDeg`) plus random noise (`GrindBalanceNoiseDeg`); the player counters with lean (`GrindBalanceControl`). Exceeding `GrindBalanceLimitDeg` bails into a crash.
 - Exit: jump off (`ExitGrind(true)` adds `JumpSpeed`), reach either end of the rail, or lose balance (`BailGrind` → `EnterCrash`). A `GrindReentryCooldown` prevents instantly re-latching.
 
@@ -48,7 +42,7 @@ The player can transition onto steep wall surfaces by approaching at an angle wi
 Implementation approach:
 - The existing surface normal system already handles arbitrary slope angles
 - Wallride entry: detect when the surface normal is nearly horizontal (wall) and the player has lateral velocity toward it
-- During wallride: `_speed` decays faster (fighting gravity laterally), surface normal drives orientation
+- During wallride: speed decays faster (fighting gravity laterally), surface normal drives orientation
 - Exit: speed drops below threshold, player jumps off, or wall ends
 - The `ComputeSlopeAngle()` function already handles vertical-ish surfaces correctly (returns ~90 degrees), so gravity will naturally slow the rider
 
@@ -64,7 +58,7 @@ The crash bail is implemented in `BoardController` (`CheckForCrash` / `EnterCras
 
 Implementation approach:
 - Override `_PhysicsProcess` to check collision info from `MoveAndSlide()` via `GetSlideCollisionCount()` / `GetSlideCollision()`
-- Compute impact force: `collision.GetTravel().Length() * _speed` or use the normal component of relative velocity
+- Compute impact force: `collision.GetTravel().Length() * Speed` or use the normal component of relative velocity
 - Below threshold: nudge the player (brief speed reduction, slight yaw perturbation)
 - Above threshold: trigger crash state
 - Crash state: disable input, play crash animation/ragdoll, display score, respawn after delay
@@ -80,7 +74,7 @@ The player can tuck (crouch) to reduce frontal area and drag coefficient, increa
 
 Implementation approach:
 - While held: reduce `FrontalArea` and `DragCoefficient` by ~40%
-- Trade-off: reduced steering responsiveness while tucked (lower `MaxLeanAngleDeg` or `LeanSpringRate`)
+- Trade-off: reduced steering while tucked (lower `RiderMaxLeanDeg`, which lowers the side acceleration full input asks for)
 - Visual: rider crouches on the board, lower camera angle
 
 ## Obstacle Spawning / Traffic System
@@ -108,21 +102,32 @@ Implementation approach:
 
 ## Audio
 
-**Priority: Medium** — Significant feel improvement.
+**Priority: High** — The project has no audio at all (no `AudioStreamPlayer` nodes, no audio files), and wind and wheel noise are the usual audio cues of speed. See [speed-feel.md](speed-feel.md).
 
-- Wheel roll sound (pitch scales with speed)
-- Wind/rush sound at high speed
+- Wind/rush sound rising with speed
+- Wheel roll sound (pitch and volume scale with speed; harder wheels louder)
 - Grind sound (metal scrape)
 - Powerslide sound (wheel screech)
 - Impact sounds (bump vs crash)
 - Wobble sound (rhythmic rattle at wobble frequency)
 
+## Road Surface Detail
+
+**Priority: High** — The largest measured factor in the speed feel. The street meshes have no texture or markings, so the road nearest the camera shows no motion: 7.6 % of the bottom third of the frame has visible edges. A test noise texture tripled the image motion there. See [speed-feel.md](speed-feel.md).
+
+- Asphalt texture with world-space or tiled UVs that keep their scale across chunks
+- Lane markings and crosswalks
+- Cracks, patches, manhole covers, drain grates
+- Once textured, set `CameraController.SlopeLookFollow` to 1 (measured +18 % visible motion over the old camera)
+
 ## Camera Improvements
 
-**Priority: Low** — Current camera works but could feel better.
+**Status: Implemented** in `CameraController` (chase camera). Remaining: tuning after the road has surface detail.
 
-- FOV increase with speed (sense of velocity)
-- Camera pull-back at high speed (wider view for obstacle reading)
-- Slight camera shake during wobble
-- Impact shake on bumps
-- Smooth transition between ground and air camera behavior
+- FOV increase with speed (68° → 84° between 5 and 28 m/s), camera moved closer to keep the rider's size, and lowered from 1.7 m to 1.3 m
+- Roll into turns by side acceleration
+- Shake from road rumble, speed wobble, skids, landings (by impact speed) and crashes
+- In the air the camera holds the last slope pitch and the road rumble stops
+- The view pitches with the slope by `SlopeLookFollow` (default 0.5)
+
+Measured effect on visible motion: [speed-feel.md](speed-feel.md).
