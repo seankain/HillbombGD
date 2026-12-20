@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SkateboardSetupResource" format=3 uid="uid://dxll3hipao5bx"]
+
+[ext_resource type="Script" uid="uid://dae28lir5ltvr" path="res://assets/Scripts/Board/SkateboardSetupResource.cs" id="1_setup"]
+
+[resource]
+resource_name = "Downhill"
+script = ExtResource("1_setup")
+TruckTightness = 0.85
+BushingHardness = 96.0
+WheelHardness = 80.0
+FrontPivotAngleDeg = 45.0
+RearPivotAngleDeg = 40.0
+Wheelbase = 0.58

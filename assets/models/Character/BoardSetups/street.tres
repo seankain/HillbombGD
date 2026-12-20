@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SkateboardSetupResource" format=3 uid="uid://desxtdy55d6fj"]
+
+[ext_resource type="Script" uid="uid://dae28lir5ltvr" path="res://assets/Scripts/Board/SkateboardSetupResource.cs" id="1_setup"]
+
+[resource]
+resource_name = "Street"
+script = ExtResource("1_setup")
+TruckTightness = 0.5
+BushingHardness = 90.0
+WheelHardness = 99.0
+FrontPivotAngleDeg = 50.0
+RearPivotAngleDeg = 50.0
+Wheelbase = 0.4

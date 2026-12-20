@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://mdav1mt0y8qv" path="res://assets/Scripts/CameraController.cs" id="3_q0hk0"]
 [ext_resource type="PackedScene" uid="uid://dekmofsgbt3k8" path="res://assets/models/Character/hilldude_v4.fbx" id="4_sivs7"]
 [ext_resource type="AnimationLibrary" uid="uid://cbbofim2s0ccl" path="res://assets/models/Character/HillDudeV4AnimationLibrary.tres" id="5_xm0cu"]
+[ext_resource type="Resource" uid="uid://desxtdy55d6fj" path="res://assets/models/Character/BoardSetups/street.tres" id="6_setup"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_eswmq"]
 
@@ -15,39 +16,12 @@ size = Vector3(0.6, 0.1, 1.9)
 height = 0.6
 radius = 0.07
 
-[sub_resource type="Animation" id="Animation_c4tar"]
-resource_name = "TurnLeft"
-length = 0.2
-tracks/0/type = "rotation_3d"
-tracks/0/imported = false
-tracks/0/enabled = true
-tracks/0/path = NodePath("skateboard_deck/Deck")
-tracks/0/interp = 1
-tracks/0/loop_wrap = true
-tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 0.2, 1, -0.055, 0, 0, 0.998)
-
-[sub_resource type="Animation" id="Animation_uuk71"]
-resource_name = "TurnRight"
-length = 0.2
-tracks/0/type = "rotation_3d"
-tracks/0/imported = false
-tracks/0/enabled = true
-tracks/0/path = NodePath("skateboard_deck/Deck")
-tracks/0/interp = 1
-tracks/0/loop_wrap = true
-tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 0.2, 1, 0.055, 0, 0, 0.998)
-
-[sub_resource type="AnimationLibrary" id="AnimationLibrary_6sh17"]
-_data = {
-&"TurnLeft": SubResource("Animation_c4tar"),
-&"TurnRight": SubResource("Animation_uuk71")
-}
-
 [node name="BoardController" type="CharacterBody3D" unique_id=756686935 node_paths=PackedStringArray("FrontTruckRay", "RearTruckRay") groups=["Player"]]
 floor_block_on_wall = false
 floor_max_angle = 1.309
 floor_snap_length = 0.26
 script = ExtResource("1_3dtu5")
+Setup = ExtResource("6_setup")
 FrontTruckRay = NodePath("skateboard_deck/FrontTruckRayCast")
 RearTruckRay = NodePath("skateboard_deck/RearTruckRaycast")
 
@@ -103,8 +77,5 @@ disabled = true
 transform = Transform3D(-4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0, 1, 0, -0.08, -0.64)
 shape = SubResource("CylinderShape3D_gvn2s")
 disabled = true
-
-[node name="AnimationPlayer" type="AnimationPlayer" parent="." unique_id=1667422606]
-libraries/ = SubResource("AnimationLibrary_6sh17")
 
 [editable path="skateboard_deck"]
