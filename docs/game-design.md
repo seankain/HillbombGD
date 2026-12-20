@@ -17,11 +17,13 @@ An arcade-style skateboarding game where the player bombs down an endless San Fr
 | Input | Action |
 |-------|--------|
 | A / D | Lean left / right (steering) |
+| Shift + A / D | Powerslide on the ground; spin in the air |
 | Space | Jump / ollie |
 | R | Reset / respawn |
 
+Powerslide design note: it was meant to be possible only up to a maximum speed, so that above it the player has to find another way to slow down. The implemented powerslide works at any speed; its braking comes from the wheels' sliding grip.
+
 Future inputs (not yet bound):
-- Powerslide (scrub speed) - Can be performed up to a certain maximum speed threshold, any faster and the player has to find another way to slow down.
 - Grab / tuck (reduce drag) - Push the the center of gravity forward and increase stability at the expense of turning speed.
 
 ## Scoring
@@ -43,12 +45,34 @@ Design considerations:
 ## Speed Management
 
 The player has limited tools to control speed:
-- **Steering**: turning bleeds some forward momentum into lateral movement
-- **Powerslide** (planned): deliberate speed scrub at the cost of control
-- **Air drag**: natural terminal velocity cap, but still fast enough to be dangerous
-- **Speed wobble**: passive difficulty increase that pressures the player to manage speed
+- **Steering**: carving scrubs speed through tyre slip (cornering drag), and turning across the fall line reduces the slope's pull. At speed, turns are limited by the rider's lean (0.70 g at full input) and the wheels' grip: 1.5 s of full input at 22 m/s turns the board by 17–26° depending on the setup
+- **Powerslide**: deliberate speed scrub by turning the board across the direction of travel; the wheels' sliding grip brakes. On the 17° street the net deceleration before air drag is 1.68 m/s² with hard 99A wheels and 4.78 m/s² with soft 80A wheels
+- **Air drag**: natural terminal velocity cap (26.5 m/s, 95 km/h, on the 17° street), but still fast enough to be dangerous
+- **Speed wobble**: passive difficulty increase that pressures the player to manage speed; it starts between 51 and 78 km/h on the three preset boards
 
 The game should never feel like the player needs to slow down to have fun. Speed wobble and obstacle density are the governors — the player chooses how much risk to accept.
+
+## Board Setup
+
+The board's equipment changes how it handles, as on a real skateboard (`SkateboardSetupResource`, presets in `assets/models/Character/BoardSetups/`):
+
+| Parameter | Effect |
+|-----------|--------|
+| Truck tightness | Maximum turning angle: the tightest turn at low speed, and with the bushings the speed at which wobble starts |
+| Bushing hardness | Turning rate: soft bushings tilt into a turn quickly and return lazily, hard ones the reverse |
+| Wheel hardness | Grip: soft wheels hold harder turns and brake harder in a powerslide; hard wheels break loose sooner |
+
+| Preset | Character |
+|--------|-----------|
+| Street | Medium trucks, 90A bushings, 99A wheels: skids on a hard turn at speed |
+| Downhill | Tight trucks, 96A bushings, 80A wheels: grips, wobbles last (78 km/h) |
+| Cruiser | Loose trucks, 81A bushings, 83A wheels: quickest turn-in, wobbles first (51 km/h) |
+
+Details and measured values: [board-controller-design.md](board-controller-design.md).
+
+## Speed Feel
+
+The game should convey the out-of-control speed of a steep hill. Measurements of what the player sees and how the board responds are in [speed-feel.md](speed-feel.md). The largest measured factor is the road surface: without texture or markings, the road nearest the camera shows no motion.
 
 ## Obstacle Types
 
