@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO.Pipes;
 using System.Linq;
+using HillBomb3d.Buildings.Generation;
 
 
 public enum TravelDirection
@@ -56,7 +57,18 @@ public partial class ChunkCycler : Node3D
 	[Export]
 	public TrafficPool TrafficPool;
 
+	/// <summary>
+	/// Seed of the run's houses: every chunk placement builds the chunk's houses from it and
+	/// the placement's index. 0 draws a seed at startup.
+	/// </summary>
+	[Export]
+	public uint RunSeed;
+
 	private TrafficSimulator _trafficSimulator;
+	private uint _placementIndex;
+
+	/// <summary>The seed in use: <see cref="RunSeed"/>, or the one drawn at startup.</summary>
+	public uint ActiveRunSeed { get; private set; }
 
 	// Called when the node enters the scene tree for the first time.
 	public override void _Ready()
@@ -75,6 +87,15 @@ public partial class ChunkCycler : Node3D
 		FrontPool = new List<HillChunk>();
 		PassedPool = new Queue<HillChunk>();
 		FrontPool.AddRange(ChunkPool);
+
+		// Printed so that a run's houses can be reproduced by setting RunSeed.
+		ActiveRunSeed = (RunSeed != 0) ? RunSeed : GD.Randi();
+		GD.Print($"Run seed {ActiveRunSeed}");
+		foreach (HillChunk chunk in ChunkPool.OrderBy(c => c.GlobalPosition.Z))
+		{
+			PlaceContent(chunk);
+		}
+
 		playerController.PlayerRespawned += ChunkCycler_PlayerRespawned;
 
 		_trafficSimulator = new TrafficSimulator();
@@ -147,6 +168,7 @@ public partial class ChunkCycler : Node3D
 				var pos = chunk.GlobalPosition;
 				var distance = pos.DistanceTo(Vector3.Zero);
 				chunk.GlobalPosition -= pos;
+				PlaceContent(chunk);
 				chunk.CycleObstacles();
 				chunk.Occupied = true;
 			}
@@ -210,6 +232,7 @@ public partial class ChunkCycler : Node3D
 		GD.Print($"Moving {chunk.Name} from passed pool to {chunk.GlobalPosition}");
 		chunk.Passed = false;
 		MoveObstacles(chunk, dist);
+		PlaceContent(chunk);
 		chunk.CycleObstacles();
 	}
 
@@ -219,7 +242,16 @@ public partial class ChunkCycler : Node3D
 		chunk.GlobalPosition = (chunk.GlobalPosition - dist);
 		chunk.Passed = false;
 		MoveObstacles(chunk, dist);
+		PlaceContent(chunk);
 		chunk.CycleObstacles();
+	}
+
+	// Gives a placed chunk new houses. Called before the chunk's CycleObstacles, so that the
+	// navigation rebake requested there includes the houses' collision boxes.
+	private void PlaceContent(HillChunk chunk)
+	{
+		_placementIndex++;
+		chunk.RegenerateBuildings(HouseHash.Combine(ActiveRunSeed, _placementIndex));
 	}
 
 	Vector3 FindMinChunkEnd()

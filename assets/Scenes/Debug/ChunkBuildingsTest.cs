@@ -2,36 +2,13 @@ using Godot;
 using HillBomb3d.Buildings;
 
 /// <summary>
-/// Debug scene for <see cref="ChunkBuildings"/>: a HillChunk in which 24 lots of generated
-/// houses replace the hand-placed houses, apart from the corner blocks, when the scene runs.
-/// Space draws a new chunk seed, keys 1 to 4 select a camera view, and P prints the rendering
-/// monitors and the duration of the last regeneration.
+/// Debug scene for <see cref="ChunkBuildings"/>: one HillChunk with its 24 lots of generated
+/// houses, built from the Buildings node's ChunkSeed when the scene starts. Space draws a new
+/// chunk seed, keys 1 to 4 select a camera view, and P prints the rendering monitors and the
+/// duration of the last regeneration.
 /// </summary>
 public partial class ChunkBuildingsTest : Node3D
 {
-	// The hand-placed houses on the lots. The corner blocks House3 and House15 stay.
-	private static readonly string[] _replacedHouses =
-	[
-		"sf_house1",
-		"sf_house2",
-		"sf_house3",
-		"sf_house4",
-		"house1",
-		"house2",
-		"House1",
-		"House2",
-		"House4",
-		"House5",
-		"House6",
-		"House7",
-		"House8",
-		"House9",
-		"House10",
-		"House11",
-		"House12",
-		"House13",
-	];
-
 	// Camera position and target of each view, in chunk space: the start and the middle of the
 	// run, 1.5 m above the outgoing lane and looking down the 17° slope; an overview; and the
 	// right-hand facades seen from the left sidewalk.
@@ -56,10 +33,6 @@ public partial class ChunkBuildingsTest : Node3D
 	private ChunkBuildings _buildings;
 	private Camera3D _camera;
 
-	/// <summary>Replaces the hand-placed houses with generated ones; false keeps them, for comparison.</summary>
-	[Export]
-	public bool GeneratedHouses { get; set; } = true;
-
 	/// <summary>False stops the chunk from spawning pedestrians, for stable rendering counts.</summary>
 	[Export]
 	public bool SpawnPedestrians { get; set; } = true;
@@ -73,24 +46,8 @@ public partial class ChunkBuildingsTest : Node3D
 	public override void _Ready()
 	{
 		_chunk = GetNode<HillChunk>("HillChunk");
-		_buildings = _chunk.GetNode<ChunkBuildings>("Buildings");
+		_buildings = _chunk.Buildings;
 		_camera = GetNode<Camera3D>("Camera3D");
-
-		// Taken out of the tree at once, so that the navigation bake deferred to the end of
-		// this frame does not see them.
-		if (GeneratedHouses)
-		{
-			foreach (string name in _replacedHouses)
-			{
-				Remove(_chunk.GetNode(name));
-			}
-		}
-		else
-		{
-			Remove(_buildings);
-			_buildings = null;
-		}
-
 		if (!SpawnPedestrians && (_chunk.PedestrianSpawner != null))
 		{
 			_chunk.PedestrianSpawner.MaxActive = 0;
@@ -122,11 +79,12 @@ public partial class ChunkBuildingsTest : Node3D
 
 	/// <summary>
 	/// Regenerates the houses from <paramref name="chunkSeed"/>, then returns the chunk's cars
-	/// and pedestrians and rebakes its navigation mesh, as chunk cycling will.
+	/// and pedestrians and rebakes its navigation mesh, in the order of a chunk placement in
+	/// ChunkCycler.
 	/// </summary>
 	public void Reseed(uint chunkSeed)
 	{
-		_buildings.Regenerate(chunkSeed);
+		_chunk.RegenerateBuildings(chunkSeed);
 		_chunk.CycleObstacles();
 		GD.Print($"Chunk seed {chunkSeed}: {_buildings.LastPieceCount} pieces in {_buildings.LastRegenerationUsec} µs");
 	}
@@ -147,11 +105,5 @@ public partial class ChunkBuildingsTest : Node3D
 		{
 			GD.Print($"Chunk seed {_buildings.LastSeed}: {_buildings.LastPieceCount} pieces in {_buildings.LastRegenerationUsec} µs");
 		}
-	}
-
-	private static void Remove(Node node)
-	{
-		node.GetParent().RemoveChild(node);
-		node.QueueFree();
 	}
 }

@@ -22,7 +22,7 @@ MeshNode = "Cube"
 [sub_resource type="Resource" id="Resource_s24xk"]
 script = ExtResource("4_jlofp")
 Source = ExtResource("3_ra1ci")
-Parts = [SubResource("Resource_shcfk")]
+Parts = Array[ExtResource("2_80mck")]([SubResource("Resource_shcfk")])
 
 [sub_resource type="Resource" id="Resource_kh0hu"]
 script = ExtResource("2_80mck")
@@ -33,7 +33,7 @@ script = ExtResource("4_jlofp")
 Piece = 1
 Source = ExtResource("5_m1bja")
 Adapter = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1)
-Parts = [SubResource("Resource_kh0hu")]
+Parts = Array[ExtResource("2_80mck")]([SubResource("Resource_kh0hu")])
 
 [sub_resource type="Resource" id="Resource_0xoi6"]
 script = ExtResource("2_80mck")
@@ -51,7 +51,7 @@ script = ExtResource("4_jlofp")
 Piece = 2
 Source = ExtResource("6_upsqw")
 Adapter = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.5, 0, 0)
-Parts = [SubResource("Resource_0xoi6"), SubResource("Resource_mgend")]
+Parts = Array[ExtResource("2_80mck")]([SubResource("Resource_0xoi6"), SubResource("Resource_mgend")])
 
 [sub_resource type="Resource" id="Resource_0xsf1"]
 script = ExtResource("2_80mck")
@@ -62,7 +62,7 @@ script = ExtResource("4_jlofp")
 Piece = 3
 Source = ExtResource("7_8uy5c")
 Adapter = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0, 0, -1)
-Parts = [SubResource("Resource_0xsf1")]
+Parts = Array[ExtResource("2_80mck")]([SubResource("Resource_0xsf1")])
 
 [sub_resource type="Resource" id="Resource_0savu"]
 script = ExtResource("2_80mck")
@@ -73,7 +73,7 @@ script = ExtResource("4_jlofp")
 Piece = 4
 Source = ExtResource("8_7r7ho")
 Adapter = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.037, -1.581)
-Parts = [SubResource("Resource_0savu")]
+Parts = Array[ExtResource("2_80mck")]([SubResource("Resource_0savu")])
 
 [sub_resource type="Resource" id="Resource_1yh77"]
 script = ExtResource("2_80mck")
@@ -84,7 +84,7 @@ script = ExtResource("4_jlofp")
 Piece = 5
 Source = ExtResource("9_bf1c4")
 Adapter = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0.073, 0.096, 0)
-Parts = [SubResource("Resource_1yh77")]
+Parts = Array[ExtResource("2_80mck")]([SubResource("Resource_1yh77")])
 
 [sub_resource type="Resource" id="Resource_n06ak"]
 script = ExtResource("2_80mck")
@@ -95,7 +95,7 @@ script = ExtResource("4_jlofp")
 Piece = 6
 Source = ExtResource("10_sjwti")
 Adapter = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0.073, 0.167, 0)
-Parts = [SubResource("Resource_n06ak")]
+Parts = Array[ExtResource("2_80mck")]([SubResource("Resource_n06ak")])
 
 [sub_resource type="Resource" id="Resource_ffndj"]
 script = ExtResource("2_80mck")
@@ -107,7 +107,7 @@ MaterialOverride = ExtResource("11_2s2v1")
 script = ExtResource("4_jlofp")
 Piece = 7
 Source = ExtResource("12_qbeoc")
-Parts = [SubResource("Resource_ffndj")]
+Parts = Array[ExtResource("2_80mck")]([SubResource("Resource_ffndj")])
 
 [sub_resource type="Resource" id="Resource_ndf0a"]
 script = ExtResource("2_80mck")
@@ -119,10 +119,10 @@ MaterialOverride = ExtResource("11_2s2v1")
 script = ExtResource("4_jlofp")
 Piece = 8
 Source = ExtResource("13_6s6yk")
-Parts = [SubResource("Resource_ndf0a")]
+Parts = Array[ExtResource("2_80mck")]([SubResource("Resource_ndf0a")])
 
 [resource]
 resource_name = "house_piece_catalog"
 script = ExtResource("14_aaq5o")
 PaintMaterial = ExtResource("1_kdt31")
-Pieces = [SubResource("Resource_s24xk"), SubResource("Resource_etlh0"), SubResource("Resource_dt5ei"), SubResource("Resource_ovvmr"), SubResource("Resource_e00yi"), SubResource("Resource_ai0oh"), SubResource("Resource_cpdm7"), SubResource("Resource_1a3jb"), SubResource("Resource_3urtb")]
+Pieces = Array[ExtResource("4_jlofp")]([SubResource("Resource_s24xk"), SubResource("Resource_etlh0"), SubResource("Resource_dt5ei"), SubResource("Resource_ovvmr"), SubResource("Resource_e00yi"), SubResource("Resource_ai0oh"), SubResource("Resource_cpdm7"), SubResource("Resource_1a3jb"), SubResource("Resource_3urtb")])

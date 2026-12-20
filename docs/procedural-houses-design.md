@@ -2,13 +2,13 @@
 
 ## Overview
 
-Each `HillChunk` currently contains 20 hand-placed house instances that look the same on every chunk cycle. This design replaces them with houses generated at designated lot nodes (`BuildingLot`). Each house is assembled from the existing modular pieces in `assets/models/Environment/Buildings/`: massing cube, `single_bay`, `window_1`, `door1`, `garage_with_slope`, the dentil moldings and the fire escapes. A seeded facade grammar produces San Francisco row-house facades: bay windows stacked over garages, raised entries with stoops, dentil cornices and belt courses, parapets, and fire escapes on wide apartment buildings. Houses step with the 17° street grade.
+Before this design, each `HillChunk` contained 20 hand-placed house instances that looked the same on every chunk cycle. This design replaces 18 of them with houses generated at 24 designated lot nodes (`BuildingLot`); the two corner blocks at the intersection stay. Each house is assembled from the existing modular pieces in `assets/models/Environment/Buildings/`: massing cube, `single_bay`, `window_1`, `door1`, `garage_with_slope`, the dentil moldings and the fire escapes. A seeded facade grammar produces San Francisco row-house facades: bay windows stacked over garages, raised entries with stoops, dentil cornices and belt courses, parapets, and fire escapes on wide apartment buildings. Houses step with the 17° street grade.
 
-The generator is plain C# without engine types: a lot and a seed go in, a blueprint (piece placements, collision boxes, paint) comes out. Each chunk draws its blueprints with one `MultiMesh` per piece mesh and keeps a pool of collision boxes per lot. Houses are regenerated in `HillChunk.CycleObstacles()`, in the same frame as the pedestrian navigation rebake that already runs there.
+The generator is plain C# without engine types: a lot and a seed go in, a blueprint (piece placements, collision boxes, paint) comes out. Each chunk draws its blueprints with one `MultiMesh` per piece mesh and keeps a pool of collision boxes per lot. `ChunkCycler` regenerates a chunk's houses at every chunk placement, immediately before `HillChunk.CycleObstacles()`, so the pedestrian navigation rebake requested there includes the new collision boxes.
 
 A JavaScript reference implementation of the grammar is in `tools/house-grammar-prototype/`. It renders the real GLB pieces with three.js and checks the grammar's invariants, and the figures and numbers in this document come from it.
 
-Status: steps 1 to 3 of the [implementation plan](#implementation-plan) are done. The C# generator is in `assets/Scripts/Buildings/Generation/` with unit tests in `tests/HouseGenerator.Tests/`. The piece catalog, the paint shader, the `BuildingLot` node with its editor preview, and `ChunkBuildings` with its collision pool are in `assets/Scripts/Buildings/`, `assets/materials/` and `assets/models/Environment/Buildings/house_piece_catalog.tres`. Two debug scenes use them: `assets/Scenes/Debug/BuildingLotPreview.tscn` previews ten lots, and `assets/Scenes/Debug/ChunkBuildingsTest.tscn` replaces the hand-placed houses of one `HillChunk` with 24 generated houses (see [Runtime Realization](#runtime-realization)). No game scene uses lots yet; that is step 4.
+Status: steps 1 to 4 of the [implementation plan](#implementation-plan) are done; step 5, tuning and art, remains. The C# generator is in `assets/Scripts/Buildings/Generation/` with unit tests in `tests/HouseGenerator.Tests/`. The piece catalog, the paint shader, the `BuildingLot` node with its editor preview, and `ChunkBuildings` with its collision pool are in `assets/Scripts/Buildings/`, `assets/materials/` and `assets/models/Environment/Buildings/house_piece_catalog.tres`. `HillChunk.tscn` holds 24 lots, and `ChunkCycler` gives every chunk it places new houses (see [Chunk cycling integration](#chunk-cycling-integration)). Two debug scenes use the same nodes: `assets/Scenes/Debug/BuildingLotPreview.tscn` previews ten lots, and `assets/Scenes/Debug/ChunkBuildingsTest.tscn` shows one `HillChunk` with camera views and reseeding (see [Runtime Realization](#runtime-realization)).
 
 ![Street preview](images/procedural-houses/street-preview.jpg)
 *Prototype render of the HillChunk layout: 12 lots of 8 m per side on the 17° section, run seed 7. The prototype adds a directional light for legibility. The level has no light nodes (see [Lighting and palette](#lighting-and-palette)).*
@@ -26,7 +26,9 @@ Goals:
 
 Non-goals for this phase: interiors, pitched roofs, corner buildings at the intersection, LOD or impostors, and changes to the GLB files. The art changes this design needs are listed under [Art Requests](#art-requests).
 
-## Current State
+## Baseline
+
+The chunk and the code that the design builds on. [Hand-placed houses](#hand-placed-houses) describes the chunk before step 4; the other subsections describe the current code.
 
 ### Chunk geometry
 
@@ -40,6 +42,8 @@ Non-goals for this phase: interiors, pitched roofs, corner buildings at the inte
 | Intersection | centre (−0.6, −28.9, 109.7); `ChunkBottom` at (0, −29.1, 123.7) | `HillChunk.tscn` |
 
 ### Hand-placed houses
+
+Before step 4 each chunk held the 20 houses below. Step 4 removed all of them except the corner blocks `House3` and `House15`.
 
 | Nodes | Scene | Placement |
 |---|---|---|
@@ -55,9 +59,9 @@ The 20 instances contain 765 mesh surfaces and 83 579 triangles; CSG nodes are n
 
 ### Chunk cycling and navigation
 
-- `ChunkCycler.MoveChunk`, `MoveChunkToPosition` and `ResetChunks` place chunks and call `HillChunk.CycleObstacles()` for every placement (`ChunkCycler.cs:137-167`, `:199-223`). `ChunkCycler._Ready` places nothing.
-- `MoveChunk` runs from `ChunkTrigger.BodyExited`, inside an `Area3D` signal callback (`ChunkTrigger.cs:77`, `HillChunk.cs:79-84`).
-- `CycleObstacles()` returns cars and pedestrians, then requests a navigation rebake (`HillChunk.cs:48-61`). `PedestrianNavigationRegion.Rebake()` defers the bake with `CallDeferred`, so the bake reads the scene as it is at the end of the frame (`PedestrianNavigationRegion.cs:137-154`).
+- `ChunkCycler.MoveChunk`, `MoveChunkToPosition` and `ResetChunks` place chunks and call `HillChunk.CycleObstacles()` for every placement (`ChunkCycler.cs:158-190`, `:221-247`). Before step 4, `ChunkCycler._Ready` placed nothing; it now gives the starting chunks their houses (`ChunkCycler.cs:91-97`, see [Chunk cycling integration](#chunk-cycling-integration)).
+- `MoveChunk` runs from `ChunkTrigger.BodyExited`, inside an `Area3D` signal callback (`ChunkTrigger.cs:77`, `HillChunk.cs:92-97`).
+- `CycleObstacles()` returns cars and pedestrians, then requests a navigation rebake (`HillChunk.cs:61-74`). `PedestrianNavigationRegion.Rebake()` defers the bake with `CallDeferred`, so the bake reads the scene as it is at the end of the frame (`PedestrianNavigationRegion.cs:137-154`).
 - The bake cuts the collision shapes of nodes in group `PedestrianObstacles` below the chunk out of the sidewalk corridor. It skips disabled shapes, shapes under an `Area3D`, and shapes whose bounds miss the corridor. It reads the geometry of each `Shape3D` resource once per bake (`PedestrianNavigationRegion.cs:242-356`).
 
 ### Lighting and palette
@@ -314,7 +318,8 @@ All palette-textured pieces use one `ShaderMaterial`, `assets/materials/house_pa
 ## Determinism and Seeding
 
 - PRNG: xoshiro128**, seeded through splitmix32. `HouseHash.Combine` mixes integers into a seed. Godot's `RandomNumberGenerator` is not used: its class reference states that "the underlying algorithm is an implementation detail and should not be depended upon". A PRNG implemented in the project keeps sequences stable across engine versions and identical between the prototype and the C# code.
-- Chunk seed = `HouseHash.Combine(RunSeed, PlacementIndex)`; lot seed = `HouseHash.Combine(chunk seed, LotIndex, SeedSalt)`. `Combine` takes `uint`; signed values are cast with `unchecked((uint)value)`, which matches the prototype's `v >>> 0`. `RunSeed` is an export on `ChunkCycler`; 0 means random at startup. `PlacementIndex` is a counter in `ChunkCycler`, incremented for every chunk placement: at startup and in `MoveChunk`, `MoveChunkToPosition` and `ResetChunks`. `LotIndex` is the lot's position among the `BuildingLot` children of `ChunkBuildings`. `BuildingLot.ResolveSeed(chunkSeed, lotIndex)` computes the lot seed, or returns `PreviewSeed` when `LockSeed` is set.
+- Chunk seed = `HouseHash.Combine(ActiveRunSeed, PlacementIndex)`; lot seed = `HouseHash.Combine(chunk seed, LotIndex, SeedSalt)`. `Combine` takes `uint`; signed values are cast with `unchecked((uint)value)`, which matches the prototype's `v >>> 0`. `RunSeed` is an export on `ChunkCycler`. `ActiveRunSeed` is `RunSeed`, or a seed drawn with `GD.Randi()` at startup when `RunSeed` is 0; the cycler prints it as `Run seed N`, so setting `RunSeed` to N reproduces the run's houses. `PlacementIndex` is a counter in `ChunkCycler` (`_placementIndex`), incremented for every chunk placement: at startup and in `MoveChunk`, `MoveChunkToPosition` and `ResetChunks`; the first placement has index 1. `LotIndex` is the lot's position among the `BuildingLot` children of `ChunkBuildings`. `BuildingLot.ResolveSeed(chunkSeed, lotIndex)` computes the lot seed, or returns `PreviewSeed` when `LockSeed` is set.
+- The placement order is deterministic: at startup the chunks in Z order, then the order of the chunk cycles and respawns, so the same run seed and the same sequence of cycles give the same houses. With `RunSeed` 4242 the three starting chunks got chunk seeds 2826923964, 1056158018 and 4227442152 (737, 743 and 733 pieces) in every run made for this document, and the seven cycles of a 1000 m run got the same seven chunk seeds with and without pedestrians.
 - A respawn (`ResetChunks`) assigns new placement indices, so it shows new houses. To keep the respawn chunk's houses instead, reuse that chunk's previous index.
 - Reference values for the C# port: `HouseRandom(42)` returns 2837322924, 544945897, 479756282, 3500138142 as its first four outputs; `HouseHash.Combine(1, 2, 3)` = 2120372186 (`check.mjs`).
 - The C# generator draws its random numbers in the prototype's order and uses the same `double` arithmetic. On the test machine (Linux x64, .NET 8) the two agree bit for bit: the aggregate sums over 22 000 houses in the fixture match exactly. The tests allow a relative difference of 1e-9 in the sums, because `Math.Tan` may differ from V8's in the last bit on other platforms.
@@ -356,7 +361,7 @@ Nodes in brackets are created on the first regeneration as internal children (`I
 | `ObstacleGroup` | string | `PedestrianObstacles` | Group of the lots' collision bodies, the default `ObstacleGroup` of `PedestrianNavigationRegion` |
 
 - The first regeneration collects the `BuildingLot` children in tree order and compiles the catalog with `HousePieceCatalog.GetPartSet()`, which caches the result on the resource, so all chunks share it. It creates the `Houses` node with one `MultiMeshInstance3D` per catalog part through `HousePartBatches`, and, outside the editor, one `HouseCollision` per lot. At runtime the lot list is read only then; lots added later are ignored.
-- Outside the editor, `_Ready` calls `Regenerate(ChunkSeed)`. In step 4 `ChunkCycler` calls `Regenerate` for every chunk placement.
+- Outside the editor, `_Ready` calls `Regenerate(ChunkSeed)` unless `Regenerate` has run already. `ChunkCycler` calls `Regenerate` through `HillChunk.RegenerateBuildings` for every chunk placement (see [Chunk cycling integration](#chunk-cycling-integration)).
 - `Regenerate(uint chunkSeed)` generates the blueprint of each lot with the seed `lot.ResolveSeed(chunkSeed, lotIndex)`, queues its pieces with `HousePartBatches.AddHouse(blueprint, lot.Transform)`, fits the lot's collision boxes and merges the house's bounds. It then sets the culling box and uploads the instances with `Commit()`. One `HouseGenerator` with the default style serves all chunks, so `Regenerate` must run on the main thread. Once the part buffers and the collision pools have grown, it creates and frees no nodes.
 - A lot that no archetype fits keeps no house and no active collision box. The generator's message becomes the lot's configuration warning and is printed when it first appears (`BuildingLot.SetHouseError`). `HasHouse(index)` tells whether a lot got a house. An unusable catalog leaves the chunk empty, with the error as the configuration warning of `ChunkBuildings`. Checked in a running game: with `LotR11` 3 m wide, chunk seed 7 gives 727 pieces instead of 760, `HasHouse(23)` is false, the lot has no active box, and its warning reads "No allowed archetype has a facade variant that fits a lot 3 m wide."; back at 8 m, the house and its three boxes return.
 - `LastSeed`, `LastPieceCount` and `LastRegenerationUsec` (from `Time.GetTicksUsec()`) describe the last regeneration; `Lots`, `Blueprints`, `Batches` and `Collision` expose its state for debug scenes and tests.
@@ -392,12 +397,12 @@ An 8 m lot always holds a `RowHouse` with one bay column and one entry, so each 
 Checked in `ChunkBuildingsTest.tscn`:
 
 - Physics point queries at the centres of all 72 active boxes find each box. After a regeneration inside an `Area3D.body_exited` callback, which runs during the physics step (`Engine.IsInPhysicsFrame()` returns true; Jolt Physics), all 72 are found again at their new positions, and no error is printed. `MoveChunk` therefore does not need to be deferred.
-- The navigation bake counts 25 obstructions with the generated houses, 1 when the lots' bodies are left out of the obstacle group, and 10 with the hand-placed houses.
+- The navigation bake counts 25 obstructions with the generated houses, 1 when the lots' bodies are left out of the obstacle group, and 10 with the hand-placed houses that step 4 removed.
 - For each right-hand stoop, the distance D from the box centre to the closest point of the navigation mesh (`NavigationServer3D.MapGetClosestPoint`) exceeds half the box diagonal R by at least 0.348 m, over chunk seeds 1, 7, 4242 and 123456789. The distance to the mesh changes by at most the distance moved, so every point of the box is at least D − R from the mesh: no point of a stoop box lies on it.
 
 ### Chunk cycling integration
 
-Planned changes (step 4):
+`ChunkCycler` gives a chunk new houses at every placement (step 4):
 
 ```csharp
 // ChunkCycler
@@ -406,10 +411,12 @@ public uint RunSeed;
 
 private uint _placementIndex;
 
+public uint ActiveRunSeed { get; private set; }
+
 private void PlaceContent(HillChunk chunk)
 {
 	_placementIndex++;
-	chunk.RegenerateBuildings(HouseHash.Combine(RunSeed, _placementIndex));
+	chunk.RegenerateBuildings(HouseHash.Combine(ActiveRunSeed, _placementIndex));
 }
 
 // HillChunk
@@ -422,9 +429,25 @@ public void RegenerateBuildings(uint chunkSeed)
 }
 ```
 
-- `ChunkCycler._Ready`: after collecting the pool, call `PlaceContent` for each chunk in Z order. Each navigation region's initial bake is deferred to later in the same frame, so it includes the houses.
-- `MoveChunk`, `MoveChunkToPosition` and `ResetChunks`: call `PlaceContent(chunk)` immediately before `chunk.CycleObstacles()`. The rebake requested there then reads the new collision boxes. `ChunkBuildingsTest.Reseed` uses this order already; after `Reseed(7)` the rebake counts 25 obstructions, as for seed 1.
-- `ChunkBuildings._Ready` builds the houses of `ChunkSeed`, so a chunk shows houses without a cycler. Under `ChunkCycler` the first `PlaceContent` then regenerates each chunk a second time at startup, 0.4 to 0.6 ms per chunk (see [Performance](#performance)). An export that skips the build in `_Ready` would avoid it.
+- `ChunkCycler._Ready` sets `ActiveRunSeed` (see [Determinism and Seeding](#determinism-and-seeding)), then calls `PlaceContent` for each chunk of the pool in Z order. Each navigation region's initial bake is deferred to later in the same frame, so it includes the houses.
+- `MoveChunk`, `MoveChunkToPosition` and `ResetChunks` call `PlaceContent(chunk)` immediately before `chunk.CycleObstacles()`, so the rebake requested there reads the new collision boxes. `ChunkBuildingsTest.Reseed` uses the same order. `ResetChunks` places every chunk again, so a respawn shows new houses on all chunks.
+- `HillChunk.tscn` has a `Buildings` node (`ChunkBuildings`) with the 24 lots of the [HillChunk layout](#hillchunk-layout), and the chunk's `Buildings` export points to it. The 18 hand-placed houses that the lots replace, and the resources only they used, are removed. `RegenerateBuildings` does nothing while the export is empty.
+- `ChunkBuildings._Ready` builds the houses of `ChunkSeed` unless `Regenerate` has run already, so a chunk without a cycler shows houses, as in `ChunkBuildingsTest.tscn`. In `level.tscn` the chunks are children of the cycler's node, `HillChunks`, and Godot readies children before their parent: before the `Regenerate` check existed, the three chunks ended with the cycler's chunk seeds, so their own build had run first. Every chunk is therefore built twice at startup, with `ChunkSeed` and by `PlaceContent`; the second build took 0.81 to 1.26 ms per chunk (see [Level startup](#level-startup)). A chunk that becomes ready after the cycler, for example one that follows the cycler's node in tree order, keeps the cycler's houses. Checked by moving the three chunks of `level.tscn` behind the cycler's node, as children of the level root, before adding the level to the tree: with `RunSeed` 4242 they keep chunk seeds 2826923964, 1056158018 and 4227442152; with the `Regenerate` check removed from `_Ready`, all three showed chunk seed 1 instead.
+
+Checked in `level.tscn` with Godot 4.6 .NET, the Compatibility renderer and Mesa llvmpipe. A probe moved the player down the street at 15 m/s, one step per physics frame, with the player's own physics off, so that the chunk triggers cycle the chunks as in a run:
+
+- Houses change on every cycle. Over 1 000 m with `RunSeed` 4242, the three starting placements and the seven cycles gave ten distinct chunk seeds with 733 to 764 pieces per chunk; the cycles: 2473392200, 2344394849, 481396600, 3172579500, 4008672200, 3090007074 and 3336540662.
+- Navigation. With pedestrians and traffic on, the probe waited 30 s, drove 1 000 m and then triggered a respawn. After each of the 13 placements (3 at startup, 7 cycles, 3 at the respawn) the rebake of the placed chunk counted 25 obstructions, as in `ChunkBuildingsTest.tscn`, and each of its 12 right-hand stoops lay off the navigation mesh by D − R ≥ 0.335 m (`RunSeed` 4242) and ≥ 0.339 m (`RunSeed` 99), with D and R as in [Collision and pedestrian navigation](#collision-and-pedestrian-navigation). The respawn gave all three chunks new chunk seeds.
+- Pedestrians walk around the stoops. In the same two runs, the horizontal distance from each walking pedestrian to the footprint of every house collision box that overlaps the 2 m above the pedestrian was recorded every physics frame: 15 pedestrians and 57 166 samples in one run, 15 and 54 594 in the other. No sample lay inside a footprint; the smallest distances, 0.589 m and 0.596 m, were to stoops. The height condition leaves out the bay stacks, which project 1.0 m over the sidewalk from F1 up.
+- Physics errors. Jolt Physics printed `Condition "ref_count <= 0" is true` (`jolt_area_3d.cpp:159`, in `_flush_events`) in 6 of 20 runs before step 4 and in 4 of 20 runs after it (30 s with pedestrians and traffic, then 1 000 m). It did not occur in 900 fast chunk cycles after step 4, 300 each without pedestrians and traffic, with pedestrians only and with traffic only, nor in two 3 000 m runs with 23 cycles each. The error predates the houses; its cause was not investigated.
+- `ball_level.tscn` assigns no `playerController` to its cycler, so `ChunkCycler._Ready` throws a `NullReferenceException` where it subscribes to `PlayerRespawned`, as it did before step 4. `PlaceContent` runs before that line, so its three chunks still get houses (720, 724 and 727 pieces, three chunk seeds).
+- Editor: with `HillChunk.tscn`, `level.tscn` or `ChunkBuildingsTest.tscn` open, each chunk previewed its 24 lots with 10 part nodes and 1 005 instances (749 pieces, `ChunkSeed` 1), without configuration warnings. The committed scenes and the catalog are as the editor saves them: saving them again changed no byte.
+
+![Level before step 4](images/procedural-houses/level-before.jpg)
+*`level.tscn` before step 4, 60 m into the run, HUD hidden: the hand-placed houses.*
+
+![Level after step 4](images/procedural-houses/level-after.jpg)
+*The same view after step 4, `RunSeed` 4242: generated houses on the lots. The corner blocks at the intersection, `House3` and `House15`, are hand-placed in both images.*
 
 ### Editor preview
 
@@ -462,8 +485,10 @@ Checked in the editor with `ChunkBuildingsTest.tscn` open, with a probe that pri
 | Triangles at full detail | 83 579, of which 35 896 in the corner blocks | 83 614 for chunk seed 1; plus 35 896 for the corner blocks |
 | Pieces | — | 749 for seed 1; 705 to 799 over 500 seeds |
 | Collision boxes | not counted | 72 active of 96 |
-| Regeneration | — | 0.41 ms mean, 0.76 ms max (optimized); 0.59 ms mean, 1.0 ms max (Debug) |
+| Regeneration | — | 0.41 ms mean, 0.76 ms max (optimized); 0.59 ms mean, 1.0 ms max (Debug); in the level 0.81 to 2.06 ms, median 1.05 ms (Debug) |
 | Nodes created per regeneration | — | 0 after the first |
+
+Along a 1 000 m run of the level, the mean draw calls of the whole frame fall by about half (see [Along the run](#along-the-run)).
 
 ### Measured in the engine
 
@@ -471,7 +496,7 @@ Setup: `ChunkBuildingsTest.tscn` with pedestrians off, chunk seed 1, 1280 × 720
 
 | Draw calls | View 1 | View 2 | View 3 | View 4 |
 |---|---|---|---|---|
-| Hand-placed houses (the chunk as it is) | 770 | 436 | 807 | 193 |
+| Hand-placed houses (the chunk before step 4) | 770 | 436 | 807 | 193 |
 | Generated houses | 344 | 335 | 344 | 60 |
 | No houses, corner blocks kept | 336 | 327 | 336 | 52 |
 | Hand-placed houses alone | 434 | 109 | 471 | 141 |
@@ -508,7 +533,41 @@ A second run of the Debug configuration gave a mean of 622 µs, a median of 613 
 - Regenerating once per physics frame while the scene renders, the regeneration took a median of 974 µs (Debug) and 714 µs (optimized). The rest of that physics iteration, up to the next process frame, took a median of 93 µs and 84 µs longer than in iterations without a regeneration: 1 030 against 937 µs, and 1 052 against 968 µs.
 - The first regeneration of a chunk, which also creates its nodes and, for the first chunk, compiles the catalog, took 2.5 to 3.9 ms.
 - Over the 500 seeds a chunk had 705 to 799 pieces, 748.8 on average; the prototype gives a mean of 750 and a maximum of 788 over its 500 seeds. From the capacities set by seed 1 (cube 263, bay 75, window sash and glass 320 each, door 30, garage 20, dentil 169, dentil_small 60), three parts grew during the warm-up regenerations or at the first seed of the series, to garage 28, dentil 214 and dentil_small 113, identically in three runs of 2 427 to 3 392 warm-up regenerations. No part grew during the remaining 499 seeds.
-- The target of 2 ms per chunk on the main thread is met: the slowest regeneration took 1.0 ms in the Debug configuration and 0.76 ms in the optimized one.
+- The target of 2 ms per chunk on the main thread is met in this scene: the slowest regeneration took 1.0 ms in the Debug configuration and 0.76 ms in the optimized one. In the level one regeneration took 2.06 ms (see [Along the run](#along-the-run)).
+
+### Along the run
+
+Setup: `level.tscn` at 1280 × 720 on the machine and renderer above, Debug assemblies. The probe of [Chunk cycling integration](#chunk-cycling-integration) moved the player 1 000 m down the street at 15 m/s and read the rendering monitors in every rendered frame (714 to 944 frames per run). "Before" is the commit before step 4, "after" this step with `RunSeed` 4242. `HumanNpcSpawner` and `TrafficSpawner` draw spawn intervals and speeds from a `RandomNumberGenerator` that they do not seed, so the rows with pedestrians and traffic compare runs with different pedestrians and cars.
+
+| Per frame, 1 000 m | Before: mean / median / 95th percentile / max | After: mean / median / 95th percentile / max | Change of the mean |
+|---|---|---|---|
+| Draw calls, no pedestrians or traffic | 1 220 / 1 204 / 1 963 / 2 388 | 597 / 687 / 1 030 / 1 044 | −51% |
+| Objects, no pedestrians or traffic | 1 378 / 1 362 / 2 121 / 2 547 | 755 / 845 / 1 188 / 1 203 | −45% |
+| Primitives, no pedestrians or traffic | 132 686 / 133 058 / 203 377 / 238 503 | 169 892 / 184 574 / 266 150 / 271 852 | +28% |
+| Draw calls, with pedestrians and traffic | 1 287 / 1 289 / 2 057 / 2 388 | 656 / 733 / 1 043 / 1 096 | −49% |
+| Objects, with pedestrians and traffic | 1 445 / 1 447 / 2 215 / 2 547 | 814 / 891 / 1 201 / 1 254 | −44% |
+| Primitives, with pedestrians and traffic | 149 346 / 150 708 / 220 147 / 238 503 | 186 709 / 198 967 / 269 222 / 285 804 | +25% |
+
+- Averaged over each 25 m of the run, draw calls without pedestrians or traffic were 2 327 before and 1 042 after over the first 25 m, and 841 to 1 541 before and 381 to 699 after from 200 m on. With pedestrians and traffic: 2 331 and 1 042 over the first 25 m, 888 to 1 565 and 429 to 752 from 200 m on.
+- Two 3 000 m runs after step 4 at 640 × 360 (`RunSeed` 99, 23 cycles each) kept the same level: draw calls mean 568, 95th percentile 700, max 1 044 without pedestrians or traffic; mean 624, 95th percentile 761, max 1 099 with them.
+- Primitives rise. The generated houses of a chunk have 83 614 triangles at full detail (chunk seed 1) against 47 683 for the 18 hand-placed houses they replace (see [Measured in the engine](#measured-in-the-engine)).
+- In the level a placement's regeneration (`LastRegenerationUsec`), inside the chunk trigger's `BodyExited` callback, took 0.81 to 2.06 ms over the 14 cycles of the two 1 000 m runs, median 1.05 ms. In `ChunkBuildingsTest.tscn` a regeneration in every physics frame of a rendering scene took a median of 0.97 ms with the same assemblies. One regeneration of the 14 exceeded the 2 ms target, by 0.06 ms. The optimized assemblies were not measured in the level.
+
+### Level startup
+
+Startup of `level.tscn` in a probe that loads the scene, instantiates it, adds it to the tree and waits two frames; 1280 × 720, Debug assemblies, four runs each:
+
+| Phase | Before step 4 | After step 4 |
+|---|---|---|
+| Load | 269 to 351 ms | 254 to 337 ms |
+| Instantiate | 53 to 83 ms | 56 to 60 ms |
+| Add to the tree (all `_Ready` calls, house builds included) | 75 to 117 ms | 169 to 210 ms |
+| First two frames | 274 to 334 ms | 338 to 693 ms |
+| Total | 693 to 885 ms, median 731 ms | 862 to 1 180 ms, median 980 ms |
+
+- After step 4 the second build of each chunk, by `PlaceContent`, took 0.81 to 1.26 ms.
+- A second probe split the cost of the houses, three runs: loading the catalog with its source scenes took 88 to 94 ms, and adding one `HillChunk` alone took 92 to 94 ms, of which 36 to 37 ms were its first build: the first use of the generator code, the catalog compile and the creation of the chunk's nodes. Added afterwards, the level took 48 ms to add to the tree. The catalog load and the first use of the generator occur at the first build; chunk cycles and respawns reuse the loaded catalog and the chunks' nodes.
+- The longer first two frames were not broken down further.
 
 ### Prototype statistics
 
@@ -530,7 +589,8 @@ Instances per part over 500 run seeds (`chunkstats.mjs`):
 
 ### Open points
 
-- Step 4 repeats the draw-call comparison in the game, along the run.
+- The level takes longer to start: a median of 980 ms against 731 ms (see [Level startup](#level-startup)). Loading the catalog takes 88 to 94 ms and the first build 36 to 37 ms, both before the first chunk shows houses; the longer first two frames were not broken down.
+- In the level one regeneration of 14 took 2.06 ms with the Debug assemblies, above the 2 ms target; the optimized assemblies, as in an exported game, were not measured there.
 - A MultiMesh is one object for the maximum-lights-per-object limit (class reference). This does not matter while the level has no lights, but must be revisited if street lights are added.
 
 ## Data Types
@@ -625,20 +685,21 @@ Engine-facing types, in namespace `HillBomb3d.Buildings` (`assets/Scripts/Buildi
 
 - Garages follow the grade only at their centre. On a 17° lot each end of the 4.0 m garage is 0.61 m off the sidewalk: above it on the downhill side, below it on the uphill side.
 - On 17° lots the uphill end of the entry threshold is 0.10 m below the sidewalk (2.2 · tan 17° − 0.576 m).
-- The downhill side of each house shows a base of 5.4 to 6.7 m below the first upper storey (table in step 4).
+- The downhill side of each house shows a base of 5.4 to 6.7 m below the first upper storey (table in [4. Ground storey and main floor](#4-ground-storey-and-main-floor)).
 - Side walls above lower neighbours are plain massing without windows. Rear facades are not modelled.
 - Bay cornices are three straight segments with unmitred corners.
 - Paint variety is limited to the 64 palette cells.
 - The garage keeps its authored colours: its surround does not follow the trim colour.
 - All instances of a part in a chunk share one LOD, chosen from the chunk-wide culling box, so the houses of the chunk the camera is in always draw at full detail.
 - At runtime `ChunkBuildings` reads its lots once, on its first regeneration.
+- Under `ChunkCycler` every chunk is built twice at startup: with `ChunkSeed` when it is ready, then by `PlaceContent`, 0.81 to 1.26 ms per chunk (see [Chunk cycling integration](#chunk-cycling-integration)).
 
 ## Verification Plan
 
 Unit tests, without the engine: `dotnet test tests/HouseGenerator.Tests` (311 tests, about 20 s).
 
 1. `HouseRandom` and `HouseHash`: the reference values above, and the prototype's output sequences, helper results and hashes (`HouseRandomTests`).
-2. Invariants 1 to 5 over 5 000 seeds for each lot type in the step 4 table, plus structural checks: one ground module per column; one massing box, one stoop per entry and one stack per bay; bay, fire escape, door and garage counts; columns inside the lot and in layout order; finite values and positive scales. The `HOUSE_TEST_SEEDS` environment variable sets the seed count. Invariant 6 over 1 000 regenerations (`HouseInvariantTests`).
+2. Invariants 1 to 5 over 5 000 seeds for each lot type in the table of [4. Ground storey and main floor](#4-ground-storey-and-main-floor), plus structural checks: one ground module per column; one massing box, one stoop per entry and one stack per bay; bay, fire escape, door and garage counts; columns inside the lot and in layout order; finite values and positive scales. The `HOUSE_TEST_SEEDS` environment variable sets the seed count. Invariant 6 over 1 000 regenerations (`HouseInvariantTests`).
 3. Prototype parity (`PrototypeParityTests`): 55 blueprints (11 lot types × 5 seeds) equal to the prototype's within 1e-6 m, and counts and sums equal over 2 000 seeds for each of the 11 lot types. The fixture `tests/HouseGenerator.Tests/Fixtures/prototype-blueprints.json` is written by `tools/house-grammar-prototype/export_fixtures.mjs`; regenerate it whenever `grammar.js` changes.
 4. Edge cases (`HouseGeneratorTests`): archetype by lot width, lots that no archetype fits, archetype masks, `AllowGarage`, the downhill end, blueprint reuse, no allocation once warm, invalid lots and styles.
 5. Paint encoding (`HousePaintTests`): every cell index survives encoding and storage as a float, a half float and a 16-bit normalized value; the default schemes encode.
@@ -660,10 +721,14 @@ In the engine, done in step 3 with the same setup and `ChunkBuildingsTest.tscn`:
 10. The private transform math of `HousePartBatches` gives bit-identical buffers to `Transform3D` for three chunk seeds, and the step 2 debug scene renders pixel-identical before and after the step 3 changes to `HousePartBatches` (8 screenshots, 0 differing pixels).
 11. Editor: the chunk preview, its rebuilds and errors, and the C# assembly reload (list in [Editor preview](#editor-preview)).
 
-In the engine, step 4:
+In the engine, done in step 4 with the same setup and `level.tscn` (details in [Chunk cycling integration](#chunk-cycling-integration)):
 
-12. Houses change on every chunk cycle, and the draw calls along the run, before and after, from the rendering monitor.
-13. Pedestrians walk around the stoops of the chunks in the game.
+12. Houses change on every chunk cycle: ten placements of a 1 000 m run gave ten distinct chunk seeds, and a respawn gave all chunks new ones. The same run seed gave the same chunk seeds in every run made for this document.
+13. Pedestrians walk around the stoops: after each of 13 placements per run seed the rebake counts 25 obstructions and no stoop box point lies on the navigation mesh (D − R ≥ 0.335 m); over 111 760 samples of 15 pedestrians per run in two runs, none stood inside a house collision box.
+14. Draw calls along the run, before and after, from the rendering monitor: the mean falls from 1 220 to 597 per frame without pedestrians or traffic and from 1 287 to 656 with them ([Along the run](#along-the-run)).
+15. Regeneration in the level: 0.81 to 2.06 ms, median 1.05 ms, over 14 cycles with Debug assemblies; one exceeds the 2 ms target.
+16. Start order: chunks below the cycler's node and chunks after it both keep the cycler's houses; a chunk without a cycler builds `ChunkSeed`.
+17. Editor: the chunk previews in `HillChunk.tscn`, `level.tscn` and `ChunkBuildingsTest.tscn`; a second save changes no byte of the committed scenes and the catalog.
 
 ## Implementation Plan
 
@@ -672,7 +737,7 @@ In the engine, step 4:
 | 1 | Generator port: `HouseRandom`, `HouseHash`, `HouseGenerator`, blueprint and style types; unit tests | reference values and invariants pass; the fixture matches the prototype | done |
 | 2 | Catalog resource, paint shader, editor preview on `BuildingLot` | a lot previews in the editor with paint and shading | done |
 | 3 | `ChunkBuildings`: MultiMesh realization and collision pool | one chunk shows generated houses; draw calls measured | done |
-| 4 | Chunk integration: seeds in `ChunkCycler`, `HillChunk.RegenerateBuildings`, 24 lots in `HillChunk.tscn`, hand-placed houses removed except the corners | houses change on every cycle; pedestrians walk around stoops | |
+| 4 | Chunk integration: seeds in `ChunkCycler`, `HillChunk.RegenerateBuildings`, 24 lots in `HillChunk.tscn`, hand-placed houses removed except the corners | houses change on every cycle; pedestrians walk around stoops | done |
 | 5 | Tuning and art pass: shade values, weights, `HouseStyleResource`, new pieces as they arrive | — | |
 
 ## File Index
@@ -680,7 +745,7 @@ In the engine, step 4:
 | File | Status | Purpose |
 |---|---|---|
 | `docs/procedural-houses-design.md` | new | this document |
-| `docs/images/procedural-houses/*.jpg` | new | prototype renders; `editor-preview.jpg`, `chunk-street.jpg` and `chunk-collision.jpg` from the engine |
+| `docs/images/procedural-houses/*.jpg` | new | prototype renders; `editor-preview.jpg`, `chunk-street.jpg`, `chunk-collision.jpg`, `level-before.jpg` and `level-after.jpg` from the engine |
 | `tools/house-grammar-prototype/` | new | reference grammar, invariant checks, chunk statistics, renderer, asset measurements, test fixture export; see its `README.md` |
 | `assets/Scripts/Buildings/Generation/*.cs` | new | generator, validator and paint encoding, without engine types |
 | `tests/HouseGenerator.Tests/` | new | unit tests and the prototype fixture |
@@ -689,14 +754,15 @@ In the engine, step 4:
 | `assets/Scripts/Buildings/BuildingLot.cs` | new | lot node, outline, editor preview; defers to a `ChunkBuildings` parent |
 | `assets/Scripts/Buildings/HousePieceCatalog.cs`, `HousePieceDef.cs`, `HousePartDef.cs` | new | catalog resources |
 | `assets/Scripts/Buildings/HousePartSet.cs`, `HousePartBatches.cs` | new | compiled catalog; MultiMesh buffer writer shared by `BuildingLot` and `ChunkBuildings` |
-| `assets/Scripts/Buildings/ChunkBuildings.cs`, `HouseCollision.cs` | new | houses of one chunk: MultiMesh realization, collision box pool, chunk preview |
+| `assets/Scripts/Buildings/ChunkBuildings.cs`, `HouseCollision.cs` | new | houses of one chunk: MultiMesh realization, collision box pool, chunk preview; builds `ChunkSeed` when ready unless a cycler placed the chunk first |
 | `assets/Scripts/Buildings/**/*.cs.uid`, `assets/materials/house_paint.gdshader.uid`, `assets/Scenes/Debug/BuildingLotPreview.cs.uid`, `ChunkBuildingsTest.cs.uid` | new | Godot uids |
 | `assets/materials/house_paint.gdshader`, `house_paint.tres` | new | palette remap and shading |
 | `assets/materials/house_palette.png` | new | lossless copy of the palette for the paint shader |
 | `assets/materials/house_fire_escape.tres` | new | dark metal for the fire escapes |
 | `assets/models/Environment/Buildings/house_piece_catalog.tres` | new | piece catalog |
 | `assets/Scenes/Debug/BuildingLotPreview.tscn`, `BuildingLotPreview.cs` | new | debug scene for lot previews |
-| `assets/Scenes/Debug/ChunkBuildingsTest.tscn`, `ChunkBuildingsTest.cs` | new | debug scene: one `HillChunk` with 24 generated houses, camera views, reseeding and rendering counts |
+| `assets/Scenes/Debug/ChunkBuildingsTest.tscn`, `ChunkBuildingsTest.cs` | new | debug scene: one `HillChunk` with its 24 generated houses, camera views, reseeding and rendering counts |
+| `assets/Scripts/ChunkCycler.cs` | changed | `RunSeed`, `ActiveRunSeed`, placement counter; `PlaceContent` at startup and before every `CycleObstacles` |
+| `assets/Scripts/HillChunk.cs` | changed | `Buildings` export and `RegenerateBuildings` |
+| `assets/Scenes/HillChunk.tscn` | changed | `Buildings` node with 24 `BuildingLot` nodes in place of 18 hand-placed houses |
 | `assets/Scripts/Buildings/HouseStyleResource.cs` | planned (step 5) | grammar parameters for inspector tuning |
-| `assets/Scripts/ChunkCycler.cs`, `assets/Scripts/HillChunk.cs` | planned changes | seeding and regeneration calls |
-| `assets/Scenes/HillChunk.tscn` | planned changes | 24 `BuildingLot` nodes replace the hand-placed houses |
