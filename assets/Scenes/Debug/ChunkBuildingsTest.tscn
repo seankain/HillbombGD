@@ -1,0 +1,158 @@
+[gd_scene format=3 uid="uid://dqx4qh8rqmcek"]
+
+[ext_resource type="Script" uid="uid://b7gkh8y8fyu1y" path="res://assets/Scenes/Debug/ChunkBuildingsTest.cs" id="1_test"]
+[ext_resource type="PackedScene" uid="uid://dmiepdhvmkek4" path="res://assets/Scenes/HillChunk.tscn" id="2_chunk"]
+[ext_resource type="Script" uid="uid://bsi3kflk0f66v" path="res://assets/Scripts/Buildings/ChunkBuildings.cs" id="3_buildings"]
+[ext_resource type="Script" uid="uid://b4uwuwc36tl0y" path="res://assets/Scripts/Buildings/BuildingLot.cs" id="4_lot"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_top_color = Color(0.163067, 0.363137, 1, 1)
+sky_horizon_color = Color(1.09738e-05, 0.737746, 0.982431, 1)
+ground_bottom_color = Color(1, 1, 1, 1)
+ground_horizon_color = Color(0.495317, 0.613257, 1, 1)
+sun_angle_max = 90.0
+
+[sub_resource type="Sky" id="Sky_level"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_level"]
+background_mode = 2
+sky = SubResource("Sky_level")
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_sky_contribution = 0.0
+reflected_light_source = 2
+
+[node name="ChunkBuildingsTest" type="Node3D"]
+script = ExtResource("1_test")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_level")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 0.9563048, 0.2923717, 0, 0.2923717, -0.9563048, -3, 2.7, -3)
+current = true
+
+[node name="HillChunk" parent="." instance=ExtResource("2_chunk")]
+
+[node name="Buildings" type="Node3D" parent="HillChunk"]
+script = ExtResource("3_buildings")
+
+[node name="LotL00" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -0.512923, 4)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL01" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -2.958768, 12)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL02" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -5.404614, 20)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL03" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -7.850459, 28)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL04" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -10.296305, 36)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL05" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -12.74215, 44)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL06" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -15.187995, 52)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL07" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -17.633841, 60)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL08" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -20.079686, 68)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL09" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -22.525532, 76)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL10" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -24.971377, 84)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotL11" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12.9, -27.417223, 92)
+script = ExtResource("4_lot")
+GradeDegrees = 17.0
+
+[node name="LotR00" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -0.512923, 4)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR01" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -2.958768, 12)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR02" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -5.404614, 20)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR03" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -7.850459, 28)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR04" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -10.296305, 36)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR05" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -12.74215, 44)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR06" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -15.187995, 52)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR07" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -17.633841, 60)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR08" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -20.079686, 68)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR09" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -22.525532, 76)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR10" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -24.971377, 84)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0
+
+[node name="LotR11" type="Marker3D" parent="HillChunk/Buildings"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 12.9, -27.417223, 92)
+script = ExtResource("4_lot")
+GradeDegrees = -17.0

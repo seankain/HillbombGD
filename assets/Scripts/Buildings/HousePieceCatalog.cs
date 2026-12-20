@@ -51,6 +51,20 @@ namespace HillBomb3d.Buildings
 		/// <exception cref="InvalidOperationException">The catalog is incomplete or invalid.</exception>
 		public HousePartSet GetPartSet() => _partSet ??= HousePartSet.Compile(this);
 
+		/// <summary>
+		/// <paramref name="catalog"/>, or the catalog at <see cref="DefaultPath"/> when it is null;
+		/// null when neither exists.
+		/// </summary>
+		public static HousePieceCatalog OrDefault(HousePieceCatalog catalog)
+		{
+			if ((catalog == null) && ResourceLoader.Exists(DefaultPath))
+			{
+				catalog = ResourceLoader.Load<HousePieceCatalog>(DefaultPath);
+			}
+
+			return catalog;
+		}
+
 		private void OnContentChanged()
 		{
 			_partSet = null;
