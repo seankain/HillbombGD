@@ -1,0 +1,119 @@
+[gd_resource type="Resource" script_class="HouseStyleResource" format=3 uid="uid://7x0e1h36wldh"]
+
+[ext_resource type="Script" uid="uid://cpiqamyaqn2qt" path="res://assets/Scripts/Buildings/ArchetypeStyleResource.cs" id="1_pntsm"]
+[ext_resource type="Script" uid="uid://cl8bo40k3xnv" path="res://assets/Scripts/Buildings/PaintSchemeResource.cs" id="2_aarkh"]
+[ext_resource type="Script" uid="uid://e4j6hv7e3cjt" path="res://assets/Scripts/Buildings/HouseStyleResource.cs" id="3_qsit8"]
+
+[sub_resource type="Resource" id="Resource_kjv1i"]
+script = ExtResource("1_pntsm")
+Variants = PackedStringArray("Bay, Entry")
+GarageChance = 0.75
+MaxParapet = 1.2
+Weight = 6.0
+
+[sub_resource type="Resource" id="Resource_uom6k"]
+script = ExtResource("1_pntsm")
+Archetype = 1
+MaxWidth = 13.0
+Variants = PackedStringArray("Bay, Entry, Bay", "Bay, Bay, Entry")
+GarageChance = 0.6
+MinParapet = 0.3
+MaxParapet = 1.2
+Weight = 3.0
+
+[sub_resource type="Resource" id="Resource_od5ad"]
+script = ExtResource("1_pntsm")
+Archetype = 2
+MaxWidth = 20.0
+MinUpperStoreys = 3
+MaxUpperStoreys = 4
+Variants = PackedStringArray("Bay, Fire, Entry, Bay", "Bay, Fire, Entry, Fire, Bay")
+MinParapet = 0.6
+MaxParapet = 1.5
+Weight = 2.0
+
+[sub_resource type="Resource" id="Resource_prvtm"]
+script = ExtResource("2_aarkh")
+Name = "cream"
+Body = Vector2i(4, 3)
+Weight = 3.0
+
+[sub_resource type="Resource" id="Resource_eurp7"]
+script = ExtResource("2_aarkh")
+Name = "sand"
+Body = Vector2i(2, 4)
+Weight = 2.0
+
+[sub_resource type="Resource" id="Resource_y67x6"]
+script = ExtResource("2_aarkh")
+Name = "peach"
+Body = Vector2i(1, 4)
+Weight = 2.0
+
+[sub_resource type="Resource" id="Resource_a2o4n"]
+script = ExtResource("2_aarkh")
+Name = "butter"
+Body = Vector2i(4, 2)
+Weight = 2.0
+
+[sub_resource type="Resource" id="Resource_c5fat"]
+script = ExtResource("2_aarkh")
+Name = "sky"
+Body = Vector2i(0, 1)
+Weight = 2.0
+
+[sub_resource type="Resource" id="Resource_f5crm"]
+script = ExtResource("2_aarkh")
+Name = "sage"
+Body = Vector2i(4, 1)
+Weight = 2.0
+
+[sub_resource type="Resource" id="Resource_uf0rw"]
+script = ExtResource("2_aarkh")
+Name = "mist"
+Body = Vector2i(0, 7)
+Weight = 2.0
+
+[sub_resource type="Resource" id="Resource_1rlhy"]
+script = ExtResource("2_aarkh")
+Name = "grey"
+Body = Vector2i(2, 0)
+Weight = 2.0
+
+[sub_resource type="Resource" id="Resource_ohea2"]
+script = ExtResource("2_aarkh")
+Name = "lilac"
+Body = Vector2i(4, 5)
+
+[sub_resource type="Resource" id="Resource_833vq"]
+script = ExtResource("2_aarkh")
+Name = "rose"
+Body = Vector2i(0, 2)
+
+[sub_resource type="Resource" id="Resource_pshvl"]
+script = ExtResource("2_aarkh")
+Name = "slate"
+Body = Vector2i(2, 7)
+
+[sub_resource type="Resource" id="Resource_va6k5"]
+script = ExtResource("2_aarkh")
+Name = "navy"
+Body = Vector2i(3, 1)
+
+[sub_resource type="Resource" id="Resource_ylsc1"]
+script = ExtResource("2_aarkh")
+Name = "brick"
+Body = Vector2i(2, 2)
+Trim = Vector2i(1, 0)
+
+[sub_resource type="Resource" id="Resource_df5g2"]
+script = ExtResource("2_aarkh")
+Name = "white"
+Body = Vector2i(0, 0)
+Trim = Vector2i(3, 0)
+
+[resource]
+resource_name = "house_style"
+script = ExtResource("3_qsit8")
+Archetypes = Array[ExtResource("1_pntsm")]([SubResource("Resource_kjv1i"), SubResource("Resource_uom6k"), SubResource("Resource_od5ad")])
+PaintSchemes = Array[ExtResource("2_aarkh")]([SubResource("Resource_prvtm"), SubResource("Resource_eurp7"), SubResource("Resource_y67x6"), SubResource("Resource_a2o4n"), SubResource("Resource_c5fat"), SubResource("Resource_f5crm"), SubResource("Resource_uf0rw"), SubResource("Resource_1rlhy"), SubResource("Resource_ohea2"), SubResource("Resource_833vq"), SubResource("Resource_pshvl"), SubResource("Resource_va6k5"), SubResource("Resource_ylsc1"), SubResource("Resource_df5g2")])

@@ -198,6 +198,35 @@ namespace HillBomb3d.Buildings.Generation
 			};
 		}
 
+		/// <summary>
+		/// Reads a facade variant written as column names separated by commas or white space, for
+		/// example "Bay, Entry"; the names are those of <see cref="ColumnKind"/>, in any letter case.
+		/// </summary>
+		/// <exception cref="ArgumentException">The text names no column, or an unknown one.</exception>
+		public static IReadOnlyList<ColumnKind> ParseColumns(string text)
+		{
+			string[] names = (text ?? string.Empty).Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+			if (names.Length == 0)
+			{
+				throw new ArgumentException("A facade variant needs at least one column.");
+			}
+
+			var columns = new ColumnKind[names.Length];
+			for (int i = 0; i < names.Length; i++)
+			{
+				columns[i] = ParseColumn(names[i]);
+			}
+
+			return columns;
+		}
+
+		/// <summary>Writes a facade variant in the form <see cref="ParseColumns"/> reads, for example "Bay, Entry".</summary>
+		public static string FormatColumns(IReadOnlyList<ColumnKind> columns)
+		{
+			ArgumentNullException.ThrowIfNull(columns);
+			return string.Join(", ", columns);
+		}
+
 		/// <summary>Sum of the column minimum widths, added from the first column.</summary>
 		public double VariantMinWidth(IReadOnlyList<ColumnKind> columns)
 		{
@@ -274,6 +303,20 @@ namespace HillBomb3d.Buildings.Generation
 		private static IReadOnlyList<ColumnKind> Columns(params ColumnKind[] columns)
 		{
 			return columns;
+		}
+
+		// Compares names only: Enum.TryParse would also accept numbers and comma-separated lists.
+		private static ColumnKind ParseColumn(string name)
+		{
+			foreach (ColumnKind kind in Enum.GetValues<ColumnKind>())
+			{
+				if (string.Equals(name, kind.ToString(), StringComparison.OrdinalIgnoreCase))
+				{
+					return kind;
+				}
+			}
+
+			throw new ArgumentException($"Unknown column \"{name}\"; use {string.Join(", ", Enum.GetNames<ColumnKind>())}.");
 		}
 
 		private static PaintScheme Paint(string name, int bodyColumn, int bodyRow, int trimColumn, int trimRow, double weight)

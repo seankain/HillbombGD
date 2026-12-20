@@ -65,30 +65,10 @@ namespace HillBomb3d.Buildings
 			}
 		}
 
-		// Forwards the parts' changed signals. A callable made from an object and a method name
-		// keeps comparing equal after a C# assembly reload, unlike one made from a delegate. The
-		// reload calls the Parts setter again; IsConnected then finds the existing connection,
-		// and no second one is added.
+		// Forwards the parts' changed signals.
 		private void Watch(Array<HousePartDef> parts, bool connect)
 		{
-			Callable emitChanged = new(this, MethodName.EmitChanged);
-			foreach (HousePartDef part in parts)
-			{
-				if (part == null)
-				{
-					continue;
-				}
-
-				bool connected = part.IsConnected(SignalName.Changed, emitChanged);
-				if (connect && !connected)
-				{
-					part.Connect(SignalName.Changed, emitChanged);
-				}
-				else if (!connect && connected)
-				{
-					part.Disconnect(SignalName.Changed, emitChanged);
-				}
-			}
+			ChangedSignal.WatchAll(parts, new Callable(this, MethodName.EmitChanged), connect);
 		}
 	}
 }

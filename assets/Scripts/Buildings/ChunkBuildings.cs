@@ -31,8 +31,6 @@ namespace HillBomb3d.Buildings
 
 		private const string HousesNodeName = "Houses";
 
-		private static HouseGenerator _generator;
-
 		private readonly List<BuildingLot> _lots = [];
 		private readonly List<HouseBlueprint> _blueprints = [];
 		private readonly List<bool> _built = [];
@@ -41,11 +39,14 @@ namespace HillBomb3d.Buildings
 		private int _chunkSeed = 1;
 		private bool _showPreview = true;
 		private HousePieceCatalog _catalog;
+		private HouseStyleResource _style;
 
 		private HousePieceCatalog _watchedCatalog;
+		private HouseStyleResource _watchedStyle;
 		private Node3D _housesRoot;
 		private HousePartBatches _batches;
-		private string _error;
+		private string _catalogError;
+		private string _styleError;
 		private bool _initialized;
 		private bool _previewQueued;
 
@@ -89,6 +90,21 @@ namespace HillBomb3d.Buildings
 		}
 
 		/// <summary>
+		/// Grammar parameters of the houses; <see cref="HouseStyleResource.DefaultPath"/> when
+		/// empty, and <see cref="HouseStyle.CreateDefault"/> when that file does not exist either.
+		/// </summary>
+		[Export]
+		public HouseStyleResource Style
+		{
+			get => _style;
+			set
+			{
+				_style = value;
+				QueuePreview();
+			}
+		}
+
+		/// <summary>
 		/// Group of the lots' collision bodies. PedestrianNavigationRegion cuts the members of its
 		/// ObstacleGroup out of the pedestrian corridor.
 		/// </summary>
@@ -115,8 +131,6 @@ namespace HillBomb3d.Buildings
 		/// <summary>Duration of the last regeneration, from <see cref="Time.GetTicksUsec"/>.</summary>
 		public ulong LastRegenerationUsec { get; private set; }
 
-		private static HouseGenerator Generator => _generator ??= new HouseGenerator(HouseStyle.CreateDefault());
-
 		public override void _EnterTree()
 		{
 			if (Engine.IsEditorHint())
@@ -128,7 +142,8 @@ namespace HillBomb3d.Buildings
 
 		public override void _ExitTree()
 		{
-			WatchCatalog(null);
+			_watchedCatalog = ChangedSignal.Rewatch(_watchedCatalog, null, QueuePreviewCallable);
+			_watchedStyle = ChangedSignal.Rewatch(_watchedStyle, null, QueuePreviewCallable);
 		}
 
 		public override void _Ready()
@@ -173,9 +188,15 @@ namespace HillBomb3d.Buildings
 				warnings.Add("Add BuildingLot children: each holds one house.");
 			}
 
-			if (_error != null)
+			// A C# assembly reload restores null strings as empty ones.
+			if (!string.IsNullOrEmpty(_catalogError))
 			{
-				warnings.Add(_error);
+				warnings.Add(_catalogError);
+			}
+
+			if (!string.IsNullOrEmpty(_styleError))
+			{
+				warnings.Add(_styleError);
 			}
 
 			return warnings.ToArray();
@@ -201,6 +222,7 @@ namespace HillBomb3d.Buildings
 
 			LastSeed = chunkSeed;
 			_batches.Clear();
+			HouseGenerator generator = LoadGenerator();
 			Aabb bounds = new();
 			bool hasBounds = false;
 			int pieceCount = 0;
@@ -209,10 +231,19 @@ namespace HillBomb3d.Buildings
 				BuildingLot lot = _lots[i];
 				HouseBlueprint blueprint = _blueprints[i];
 				HouseCollision collision = (i < _collision.Count) ? _collision[i] : null;
+				if (generator == null)
+				{
+					// An unusable style is reported on this node, not on the lots.
+					lot.SetHouseError(null);
+					_built[i] = false;
+					collision?.Clear();
+					continue;
+				}
+
 				string error = null;
 				try
 				{
-					Generator.Generate(lot.ToLotSpec(), lot.ResolveSeed(chunkSeed, i), blueprint);
+					generator.Generate(lot.ToLotSpec(), lot.ResolveSeed(chunkSeed, i), blueprint);
 				}
 				catch (ArgumentException e)
 				{
@@ -258,6 +289,8 @@ namespace HillBomb3d.Buildings
 			Callable.From(RebuildPreview).CallDeferred();
 		}
 
+		private Callable QueuePreviewCallable => new(this, MethodName.QueuePreview);
+
 		// Runtime setup: the lots, the part batches and one collision pool per lot. On an
 		// unusable catalog the error is reported once and the chunk stays empty.
 		private void Initialize()
@@ -265,7 +298,7 @@ namespace HillBomb3d.Buildings
 			_initialized = true;
 			CollectLots();
 			HousePartSet parts = LoadParts(out string error);
-			SetError(error);
+			SetCatalogError(error);
 			if (parts == null)
 			{
 				return;
@@ -302,7 +335,7 @@ namespace HillBomb3d.Buildings
 				parts = LoadParts(out error);
 			}
 
-			SetError(error);
+			SetCatalogError(error);
 			if (parts == null)
 			{
 				if (_housesRoot != null)
@@ -352,7 +385,7 @@ namespace HillBomb3d.Buildings
 			HousePieceCatalog catalog = HousePieceCatalog.OrDefault(_catalog);
 			if (Engine.IsEditorHint())
 			{
-				WatchCatalog(catalog);
+				_watchedCatalog = ChangedSignal.Rewatch(_watchedCatalog, catalog, QueuePreviewCallable);
 			}
 
 			if (catalog == null)
@@ -408,32 +441,41 @@ namespace HillBomb3d.Buildings
 			}
 		}
 
-		// Connects a callable made from an object and a method name, for the reason given in
-		// HousePieceDef.Watch.
-		private void WatchCatalog(HousePieceCatalog catalog)
+		// The generator of the style in use, or null when the style is unusable; the error is
+		// reported on this node. In the editor a change of the style rebuilds the preview.
+		private HouseGenerator LoadGenerator()
 		{
-			Callable queuePreview = new(this, MethodName.QueuePreview);
-			if ((_watchedCatalog != null) && (_watchedCatalog != catalog)
-				&& _watchedCatalog.IsConnected(Resource.SignalName.Changed, queuePreview))
+			HouseStyleResource style = HouseStyleResource.OrDefault(_style);
+			if (Engine.IsEditorHint())
 			{
-				_watchedCatalog.Disconnect(Resource.SignalName.Changed, queuePreview);
+				_watchedStyle = ChangedSignal.Rewatch(_watchedStyle, style, QueuePreviewCallable);
 			}
 
-			_watchedCatalog = catalog;
-			if ((catalog != null) && !catalog.IsConnected(Resource.SignalName.Changed, queuePreview))
+			HouseGenerator generator = HouseStyleResource.GeneratorFor(style, out string error);
+			SetStyleError(error);
+			return generator;
+		}
+
+		private void SetCatalogError(string error)
+		{
+			if (error != _catalogError)
 			{
-				catalog.Connect(Resource.SignalName.Changed, queuePreview);
+				_catalogError = error;
+				ReportError(error);
 			}
 		}
 
-		private void SetError(string error)
+		private void SetStyleError(string error)
 		{
-			if (error == _error)
+			if (error != _styleError)
 			{
-				return;
+				_styleError = error;
+				ReportError(error);
 			}
+		}
 
-			_error = error;
+		private void ReportError(string error)
+		{
 			UpdateConfigurationWarnings();
 			if (error != null)
 			{

@@ -8,7 +8,7 @@ The generator is plain C# without engine types: a lot and a seed go in, a bluepr
 
 A JavaScript reference implementation of the grammar is in `tools/house-grammar-prototype/`. It renders the real GLB pieces with three.js and checks the grammar's invariants, and the figures and numbers in this document come from it.
 
-Status: steps 1 to 4 of the [implementation plan](#implementation-plan) are done; step 5, tuning and art, remains. The C# generator is in `assets/Scripts/Buildings/Generation/` with unit tests in `tests/HouseGenerator.Tests/`. The piece catalog, the paint shader, the `BuildingLot` node with its editor preview, and `ChunkBuildings` with its collision pool are in `assets/Scripts/Buildings/`, `assets/materials/` and `assets/models/Environment/Buildings/house_piece_catalog.tres`. `HillChunk.tscn` holds 24 lots, and `ChunkCycler` gives every chunk it places new houses (see [Chunk cycling integration](#chunk-cycling-integration)). Two debug scenes use the same nodes: `assets/Scenes/Debug/BuildingLotPreview.tscn` previews ten lots, and `assets/Scenes/Debug/ChunkBuildingsTest.tscn` shows one `HillChunk` with camera views and reseeding (see [Runtime Realization](#runtime-realization)).
+Status: steps 1 to 5 of the [implementation plan](#implementation-plan) are done; step 6, new pieces from the [art requests](#art-requests), waits for the art. The C# generator is in `assets/Scripts/Buildings/Generation/` with unit tests in `tests/HouseGenerator.Tests/`. The piece catalog, the grammar parameters, the paint shader, the `BuildingLot` node with its editor preview, and `ChunkBuildings` with its collision pool are in `assets/Scripts/Buildings/`, `assets/materials/`, and `house_piece_catalog.tres` and `house_style.tres` in `assets/models/Environment/Buildings/`. `HillChunk.tscn` holds 24 lots, and `ChunkCycler` gives every chunk it places new houses (see [Chunk cycling integration](#chunk-cycling-integration)). Two debug scenes use the same nodes: `assets/Scenes/Debug/BuildingLotPreview.tscn` previews ten lots, and `assets/Scenes/Debug/ChunkBuildingsTest.tscn` shows one `HillChunk` with camera views and reseeding (see [Runtime Realization](#runtime-realization)).
 
 ![Street preview](images/procedural-houses/street-preview.jpg)
 *Prototype render of the HillChunk layout: 12 lots of 8 m per side on the 17° section, run seed 7. The prototype adds a directional light for legibility. The level has no light nodes (see [Lighting and palette](#lighting-and-palette)).*
@@ -136,8 +136,9 @@ The lot frame has its origin at the centre of the front lot line, at sidewalk gr
 | `ShowOutline` | bool | true | Draws the lot outline, grade line and facade plane in the editor, and in a running game when `PreviewInGame` is set |
 | `PreviewInGame` | bool | false | Builds the preview house in a running game, for debug scenes |
 | `Catalog` | `HousePieceCatalog` | empty | Catalog of the preview; `house_piece_catalog.tres` when empty |
+| `Style` | `HouseStyleResource` | empty | Grammar parameters of the preview; `house_style.tres` when empty (see [Style resource](#style-resource)) |
 
-The last four exports are in the inspector group "Preview". `ToLotSpec()` returns the lot as the generator reads it and `ResolveSeed(chunkSeed, lotIndex)` the seed of its house (see [Determinism and Seeding](#determinism-and-seeding)). In the editor the node draws its lot outline, grade line and facade plane, and builds a preview house (see [Editor preview](#editor-preview)).
+The last five exports are in the inspector group "Preview"; below a `ChunkBuildings` node the chunk's `Catalog` and `Style` apply. `ToLotSpec()` returns the lot as the generator reads it and `ResolveSeed(chunkSeed, lotIndex)` the seed of its house (see [Determinism and Seeding](#determinism-and-seeding)). In the editor the node draws its lot outline, grade line and facade plane, and builds a preview house (see [Editor preview](#editor-preview)).
 
 ### HillChunk layout
 
@@ -168,6 +169,8 @@ BuildingLot (width, depth, grade, constraints) + lot seed
 ```
 
 Random numbers are drawn in step order. Changing the order or the number of draws changes every house for a given seed.
+
+The parameters in the tables below are those of `HouseStyle.CreateDefault()`. The game reads them from `house_style.tres`, which holds the same values (see [Style resource](#style-resource)).
 
 ![Facade grammar reference lines](images/procedural-houses/facade-diagram.jpg)
 *Reference lines of one generated house: two-bay flats on an 11 m lot, 17° grade, seed 4238501877.*
@@ -302,6 +305,8 @@ Result, in the prototype (`check.mjs`) and in the C# tests (`HouseInvariantTests
 
 Cells are given as (column, row) of the palette; colours are the cell centres.
 
+Step 5 kept the weights. With the facade shade rows of [Shading](#shading), two adjacent houses on one side of the street look alike (ΔE76 < 10 between their facade colours, ΔE76 as defined there) with probability 0.157 on the lit side and 0.081 on the shaded side: 2.62 of the 22 neighbour pairs per chunk. The similar pairs on the lit side are cream–peach (7.69), peach–rose (5.70), butter–sage (9.95), sky–mist (8.09) and mist–grey (6.51); the shaded side has none, so only equal schemes look alike there. Halving the weights of peach and mist gives 2.44 pairs per chunk, uniform weights give 2.13 but raise the share of the dark schemes (slate, navy, brick) from 13% to 21%. Avoiding look-alike neighbours altogether would need a draw that depends on the neighbouring lot, so a lot's house would no longer depend only on its own seed (see [Determinism and Seeding](#determinism-and-seeding)).
+
 ### Shader
 
 All palette-textured pieces use one `ShaderMaterial`, `assets/materials/house_paint.tres` with `house_paint.gdshader`, and one shared copy of the palette texture, `assets/materials/house_palette.png`.
@@ -310,10 +315,48 @@ All palette-textured pieces use one `ShaderMaterial`, `assets/materials/house_pa
 - Per-instance paint goes in `INSTANCE_CUSTOM`: x = body cell, y = trim cell; z and w are reserved, for example for a per-house shade offset. This requires `use_custom_data`. The class reference states that the Compatibility renderer packs each component into 16 bits but does not name the format, so a cell index i is stored as (i + 0.5) / 64 and decoded with floor(value · 64); this stays exact under both half-float and 16-bit normalized storage (`HousePaint`, unit-tested for all 64 cells). `INSTANCE_CUSTOM` is a vertex built-in; it is passed to the fragment stage in a `flat` varying.
 - In the fragment stage, the source cell is floor(UV · 8), modulo 8 as the sampler repeats. The uniform bit masks `body_cells` and `trim_cells` select the source cells replaced by the body and the trim cell: bit row · 8 + column, in x for cells 0 to 31 and in y for cells 32 to 63. Defaults: (3,4) → body, (0,0) → trim. Both cells have the same role in every current piece, so one material serves all palette-textured parts. A part that needs other roles gets a `ShaderMaterial` of its own with the same shader, through its catalog material override. All other cells keep their authored texels: door panels, steps, the garage surround and door ((2,4), (5,3), (6,3)).
 - Replaced cells are sampled at the cell's horizontal centre and at a shade row, with `textureLod(…, 0.0)`, so texels of neighbouring cells are never mixed in, at any distance. The authored texels are sampled with `texture()` outside any branch, which keeps its implicit derivatives defined.
-- The shade row is v = mix(v_lit, v_dark, 0.5 − 0.5 · dot(N, L)), where N is the world normal and L the uniform `light_direction`. Under ambient-only lighting this gives facades, side walls and bay faces different tones, and shades the two sides of the street differently, as a sun would. Starting values: L = (0.6, 0.7, 0.4), v_lit = 0.35, v_dark = 0.75, to be tuned in step 5.
+- The shade row is v = mix(v_lit, v_dark, 0.5 − 0.5 · dot(N, normalize(L))), where N is the world normal, L the uniform `light_direction`, and v_lit and v_dark the uniforms `shade_lit` and `shade_dark`. Under ambient-only lighting this gives facades, side walls and bay faces different tones, and shades the two sides of the street differently, as a sun would. The shader defaults, which `house_paint.tres` does not override, are L = (0.416, 0.174, 0.893), v_lit = 0.30 and v_dark = 0.80 since step 5 (see [Shading](#shading)); step 2 started with L = (0.6, 0.7, 0.4), v_lit = 0.35 and v_dark = 0.75.
 - Render values match the imported materials: double-sided (`cull_disabled`), roughness 0.4, specular 0.5, metallic 0. `door1` has roughness 0.5 in its GLB; the shared material uses 0.4 for it too.
 - The window `Glass` part keeps its imported material: albedo 0.906 grey, metallic 1.0, roughness 0.08, which reflects the sky. The fire escapes use `assets/materials/house_fire_escape.tres` (albedo (0.16, 0.165, 0.17), metallic 0.5, roughness 0.6) in place of their GLB material, which is white and untextured, with metallic 1.0 and roughness 1.0.
-- Check in the engine: flat test quads with UVs in cell (3,4), (0,0) and the authored cell (5,3), drawn for all 14 schemes with specular 0 under white ambient light, match the palette texel at the expected shade row within 2.9 of 255 per channel (42 quads, Compatibility renderer on Mesa llvmpipe).
+- Check in the engine: flat test quads with UVs in cell (3,4), (0,0) and the authored cell (5,3), drawn for all 14 schemes with specular 0 under white ambient light, match the palette texel at the expected shade row within 2.9 of 255 per channel with the step 2 values, and within 2.1 with the step 5 values (42 quads, Compatibility renderer on Mesa llvmpipe).
+
+### Shading
+
+Step 5 set the three shading uniforms from measurements. The play camera looks downhill (+Z). On each side of the street it sees the facades and, of each bay, the front and the angled face that looks uphill. The angled faces that look downhill face away from the camera, except on bays that are less far ahead of it than to its side. The bay front is parallel to the facade and gets the same shade row, so a bay stands out from its facade through the uphill angled face:
+
+| Street side | Facade normal | Visible angled bay face, normal |
+|---|---|---|
+| x < 0 | +X | (0.707, 0, −0.707) |
+| x > 0 | −X | (−0.707, 0, −0.707) |
+
+Colour differences are ΔE76, the Euclidean distance in CIELAB, between palette colours sampled as the shader samples them: at the cell's horizontal centre and the face's shade row, interpolated between texel rows in linear colour space, as the GPU filters the sRGB texture. Criteria:
+
+1. Bay contrast: the facade and the visible angled bay face differ by at least 5, for the 13 coloured schemes on both sides (26 cases). White is reported apart: its cell runs only from L* 100 to 93.
+2. Neighbours: the probability that adjacent houses look alike (see [Schemes](#schemes)) does not increase on either side.
+3. Street sides: the median difference between a scheme's facades on the two sides stays at least 20, so one side still reads as lit and the other as shaded.
+4. 0.2 ≤ v_lit < v_dark ≤ 0.8, away from the ends of the cell gradients: the top row is white (L* 100) in 11 of the 14 body cells, and the bottom row is black (L* 0) in the slate and navy cells.
+
+The search covered azimuths of 30 to 90° from +X toward +Z in steps of 5°, elevations of 0 to 60° in steps of 10°, v_lit from 0.20 to 0.50 and v_dark from 0.55 to 0.80 in steps of 0.05. Of the combinations that meet criteria 2 to 4, azimuth 65°, elevation 0° and 0.30 to 0.80 gave the largest smallest bay contrast, 5.48. The chosen elevation of 10° gives 5.42: at 0° faces pointing up and down, such as the tops and undersides of bays, get the same row (0.55); at 10° the upward faces get 0.507 and the downward faces 0.593. Keeping the median street-side difference at 24, the starting value, would cap the smallest bay contrast at 3.80. Without criterion 2 the best combination is azimuth 70°, elevation 0° and 0.20 to 0.80, with a smallest bay contrast of 7.15, but its look-alike probabilities are 0.195 on the lit side and 0.089 on the shaded side, against 0.157 and 0.081.
+
+| | Step 2 start | Step 5 |
+|---|---|---|
+| L | (0.6, 0.7, 0.4): azimuth 33.7°, elevation 44.1° | (0.416, 0.174, 0.893): azimuth 65°, elevation 10° |
+| v_lit, v_dark | 0.35, 0.75 | 0.30, 0.80 |
+| Shade rows, facade / visible bay face, x < 0 | 0.431 / 0.522 | 0.446 / 0.634 |
+| Shade rows, facade / visible bay face, x > 0 | 0.669 / 0.691 | 0.654 / 0.781 |
+| Bay contrast, smallest / median of 26 | 0.81 (grey, x > 0) / 3.36 | 5.42 (mist, x > 0) / 14.67 |
+| Bay contrast below 5 | 16 of 26 cases, 13 of them on the x > 0 side | none |
+| Bay contrast of white, smallest | 0.24 | 1.07 |
+| Street sides, median difference | 24.02 | 20.78 |
+| Look-alike neighbour pairs per chunk | 2.62 | 2.62 |
+| Rendered: bay contrast smallest / median; street sides median | 0.69 / 3.36; 23.67 | 5.61 / 14.94; 20.87 |
+
+Other faces: side walls facing uphill (−Z) get row 0.773 and those facing downhill 0.327 (were 0.630 and 0.470), roofs 0.507 (were 0.411).
+
+The rendered values come from flat quads drawn with the paint shader for the 14 schemes and the four faces listed at the start of this section, with specular 0 under white ambient light (Compatibility renderer, Mesa llvmpipe). With the step 5 values, of their 168 channel values, the 163 whose computed value is at least 20 of 255 differ from it by at most 4.08, the 5 darker ones by up to 7.50; the mean difference is 0.56.
+
+![Shading before and after](images/procedural-houses/shading-before-after.jpg)
+*`ChunkBuildingsTest.tscn`, chunk seed 1, with the step 2 values (left) and the step 5 values (right). Each side is seen across the street from 1.6 m above the opposite sidewalk, at z = 40. Top: the x > 0 side, in the shade; bottom: the x < 0 side, lit. With the step 2 values, the bays on the x > 0 side differ little from their facades.*
 
 ## Determinism and Seeding
 
@@ -358,12 +401,13 @@ Nodes in brackets are created on the first regeneration as internal children (`I
 | `ChunkSeed` | int | 1 | Seed of the houses built when the node is ready, and of the editor preview |
 | `ShowPreview` | bool | true | Previews the houses in the editor |
 | `Catalog` | `HousePieceCatalog` | empty | Catalog of the pieces; `house_piece_catalog.tres` when empty |
+| `Style` | `HouseStyleResource` | empty | Grammar parameters; `house_style.tres` when empty, and `HouseStyle.CreateDefault()` when that file does not exist either (see [Style resource](#style-resource)) |
 | `ObstacleGroup` | string | `PedestrianObstacles` | Group of the lots' collision bodies, the default `ObstacleGroup` of `PedestrianNavigationRegion` |
 
 - The first regeneration collects the `BuildingLot` children in tree order and compiles the catalog with `HousePieceCatalog.GetPartSet()`, which caches the result on the resource, so all chunks share it. It creates the `Houses` node with one `MultiMeshInstance3D` per catalog part through `HousePartBatches`, and, outside the editor, one `HouseCollision` per lot. At runtime the lot list is read only then; lots added later are ignored.
 - Outside the editor, `_Ready` calls `Regenerate(ChunkSeed)` unless `Regenerate` has run already. `ChunkCycler` calls `Regenerate` through `HillChunk.RegenerateBuildings` for every chunk placement (see [Chunk cycling integration](#chunk-cycling-integration)).
-- `Regenerate(uint chunkSeed)` generates the blueprint of each lot with the seed `lot.ResolveSeed(chunkSeed, lotIndex)`, queues its pieces with `HousePartBatches.AddHouse(blueprint, lot.Transform)`, fits the lot's collision boxes and merges the house's bounds. It then sets the culling box and uploads the instances with `Commit()`. One `HouseGenerator` with the default style serves all chunks, so `Regenerate` must run on the main thread. Once the part buffers and the collision pools have grown, it creates and frees no nodes.
-- A lot that no archetype fits keeps no house and no active collision box. The generator's message becomes the lot's configuration warning and is printed when it first appears (`BuildingLot.SetHouseError`). `HasHouse(index)` tells whether a lot got a house. An unusable catalog leaves the chunk empty, with the error as the configuration warning of `ChunkBuildings`. Checked in a running game: with `LotR11` 3 m wide, chunk seed 7 gives 727 pieces instead of 760, `HasHouse(23)` is false, the lot has no active box, and its warning reads "No allowed archetype has a facade variant that fits a lot 3 m wide."; back at 8 m, the house and its three boxes return.
+- `Regenerate(uint chunkSeed)` generates the blueprint of each lot with the seed `lot.ResolveSeed(chunkSeed, lotIndex)`, queues its pieces with `HousePartBatches.AddHouse(blueprint, lot.Transform)`, fits the lot's collision boxes and merges the house's bounds. It then sets the culling box and uploads the instances with `Commit()`. The style resource holds one `HouseGenerator`, which serves all chunks that use the style (without `house_style.tres`, one static generator serves the built-in style), so `Regenerate` must run on the main thread. Once the part buffers and the collision pools have grown, it creates and frees no nodes.
+- A lot that no archetype fits keeps no house and no active collision box. The generator's message becomes the lot's configuration warning and is printed when it first appears (`BuildingLot.SetHouseError`). `HasHouse(index)` tells whether a lot got a house. An unusable catalog or style leaves the chunk empty, with the error as a configuration warning of `ChunkBuildings`. Checked in a running game: with `LotR11` 3 m wide, chunk seed 7 gives 727 pieces instead of 760, `HasHouse(23)` is false, the lot has no active box, and its warning reads "No allowed archetype has a facade variant that fits a lot 3 m wide."; back at 8 m, the house and its three boxes return.
 - `LastSeed`, `LastPieceCount` and `LastRegenerationUsec` (from `Time.GetTicksUsec()`) describe the last regeneration; `Lots`, `Blueprints`, `Batches` and `Collision` expose its state for debug scenes and tests.
 
 ### Instance buffers
@@ -456,10 +500,10 @@ Checked in `level.tscn` with Godot 4.6 .NET, the Compatibility renderer and Mesa
 - `HousePieceCatalog.GetPartSet()` instantiates each source scene once and returns a `HousePartSet`: per part, the mesh, the transform adapter · node transform and the material. The set stays cached until the catalog, one of its pieces or one of their parts emits `changed`.
 - `HousePartBatches` creates one `MultiMeshInstance3D` per part. Parts whose material is a `ShaderMaterial`, such as the paint material, get custom data (`HousePart.UsesPaint`). `AddHouse(blueprint, lotTransform)` queues the placements; `Commit()` uploads them, one buffer per part (see [Instance buffers](#instance-buffers)). The preview therefore takes paint from `INSTANCE_CUSTOM`, as the runtime does. This replaces the shader variant with per-instance uniforms planned before step 2, which would have needed a second paint path.
 - The preview nodes are internal children of the lot (`InternalMode.Back`) without owner. The scene tree dock does not list them, `GetChildren()` does not return them, and `PackedScene.Pack` leaves them out, so they are never saved.
-- A change to an export that the preview reads (all but `SeedSalt` and `LockSeed`), and a `changed` signal of the catalog, queue a deferred rebuild; changes made before it runs share one rebuild. Entering the tree also queues one.
-- The editor reloads the C# assembly when it is rebuilt, also by `dotnet build` outside the editor. The serialization code that Godot's source generators emit restores the script's fields of Godot types, such as `_previewRoot` and `_outline`, but not the others, such as `_batches`, and it calls the export setters, which queue a rebuild. That rebuild therefore frees the children of the preview root, not the nodes listed in `_batches`. The `changed` connections between catalog, pieces, parts and lots use callables made from an object and a method name. These compare equal across a reload, unlike callables made from delegates, so the setters that the reload calls find the connection and do not add a second one.
-- The house seed is `PreviewSeed`, the seed `ResolveSeed` returns at runtime when `LockSeed` is set. The style is `HouseStyle.CreateDefault()`; a `HouseStyleResource` for inspector tuning is deferred to step 5.
-- Errors appear as a configuration warning on the node and, when an error first appears or changes, as a warning in the output: a lot that no archetype fits, an invalid lot, a missing catalog, or a catalog entry that names a missing node or material. The house is hidden while the error lasts; the outline stays.
+- A change to an export that the preview reads (all but `SeedSalt` and `LockSeed`), and a `changed` signal of the catalog or the style, queue a deferred rebuild; changes made before it runs share one rebuild. Entering the tree also queues one.
+- The editor reloads the C# assembly when it is rebuilt, also by `dotnet build` outside the editor. The serialization code that Godot's source generators emit restores the script's fields of Godot types, such as `_previewRoot` and `_outline`, but not the others, such as `_batches`, and it calls the export setters, which queue a rebuild. That rebuild therefore frees the children of the preview root, not the nodes listed in `_batches`. The `changed` connections between catalog, pieces, parts and lots use callables made from an object and a method name. These compare equal across a reload, unlike callables made from delegates, so the setters that the reload calls find the connection and do not add a second one. The reload restores string fields that were null as empty strings, because a Variant string cannot be null; the error fields of `BuildingLot` and `ChunkBuildings` therefore count an empty string as no error. The checks compared with null until step 5, whose editor check found `ChunkBuildings` and each of its lots showing empty configuration warnings after a reload.
+- The house seed is `PreviewSeed`, the seed `ResolveSeed` returns at runtime when `LockSeed` is set. The style is `Style`, or `house_style.tres` when it is empty (see [Style resource](#style-resource)).
+- Errors appear as a configuration warning on the node and, when an error first appears or changes, as a warning in the output: a lot that no archetype fits, an invalid lot, a missing catalog, a catalog entry that names a missing node or material, or an unusable style. The house is hidden while the error lasts; the outline stays.
 - The outline is an `ImmediateMesh` drawn with the depth test: the lot outline at grade (yellow), the grade line (red) and a facade frame three storeys high (blue). It is lifted 0.03 m off the ground and moved 0.05 m off the facade and the back wall, so the house does not hide it where they coincide.
 
 The debug scene `assets/Scenes/Debug/BuildingLotPreview.tscn` has flat lots of 8, 11, 16 and 18 m and six 8 m lots on a 17° slope, under the level's environment. Its lots set `PreviewInGame`; while it runs, Space draws new seeds.
@@ -467,7 +511,7 @@ The debug scene `assets/Scenes/Debug/BuildingLotPreview.tscn` has flat lots of 8
 ![Editor preview](images/procedural-houses/editor-preview.jpg)
 *The debug scene in the Godot 4.6 editor with the Compatibility renderer: flat lots of 8, 11, 16 and 18 m, preview seeds 1 to 4.*
 
-`ChunkBuildings` is also a `[Tool]` script and previews its whole chunk: in the editor it builds the houses of `ChunkSeed` into its `Houses` node with `Regenerate`, without collision bodies. A lot below a `ChunkBuildings` node builds no preview of its own and only draws its outline. A rebuild of the chunk preview is queued, deferred as for the lots, by a change of `ChunkSeed`, `ShowPreview` or `Catalog`, a `changed` signal of the catalog, a change of a lot's exports or transform, a lot entering or leaving the tree, and a change of the lots' order, which enters their seeds. Lot errors appear on the lot, catalog errors on `ChunkBuildings`. The C# assembly reload is handled as for the lots: `CreateBatches` frees the children of the restored `Houses` node, and a `Houses` node left without a reference by an earlier script instance is freed.
+`ChunkBuildings` is also a `[Tool]` script and previews its whole chunk: in the editor it builds the houses of `ChunkSeed` into its `Houses` node with `Regenerate`, without collision bodies. A lot below a `ChunkBuildings` node builds no preview of its own and only draws its outline. A rebuild of the chunk preview is queued, deferred as for the lots, by a change of `ChunkSeed`, `ShowPreview`, `Catalog` or `Style`, a `changed` signal of the catalog or the style, a change of a lot's exports or transform, a lot entering or leaving the tree, and a change of the lots' order, which enters their seeds. Lot errors appear on the lot, catalog and style errors on `ChunkBuildings`. The C# assembly reload is handled as for the lots: `CreateBatches` frees the children of the restored `Houses` node, and a `Houses` node left without a reference by an earlier script instance is freed.
 
 Checked in the editor with `ChunkBuildingsTest.tscn` open, with a probe that printed the preview state every second:
 
@@ -476,6 +520,34 @@ Checked in the editor with `ChunkBuildingsTest.tscn` open, with a probe that pri
 - Removing `LotL00` rebuilt the preview for 23 lots, and adding it back at index 0 restored the 1 012 instances. Moving `LotR00` to index 0 changed the cube buffer (compared by hash), and moving it back restored it.
 - A catalog part naming a missing mesh node hid the houses with the warning "Piece Cube: res://assets/models/default_cube.glb has no MeshInstance3D with a mesh at "Missing"." on `ChunkBuildings`; correcting it showed them again.
 - After a rebuild of the C# assembly while the editor was open, the chunk held one `Houses` node with 10 part nodes and one connection to the catalog's `changed` signal, and `ChunkSeed` = 9 rebuilt the preview (1 014 instances).
+
+### Style resource
+
+`HouseStyleResource : Resource`, `[Tool]`, `[GlobalClass]`, holds the grammar parameters of `HouseStyle` for tuning in the inspector (step 5). `assets/models/Environment/Buildings/house_style.tres` holds the values of `HouseStyle.CreateDefault()`, as listed in [Facade Grammar](#facade-grammar) and [Paint](#paint).
+
+| Property | Inspector group | Content |
+|---|---|---|
+| `Archetypes` | — | `ArchetypeStyleResource` entries: `Archetype`, `MaxWidth`, `MinUpperStoreys`, `MaxUpperStoreys`, `Variants`, `GarageChance`, `MinParapet`, `MaxParapet`, `Weight` |
+| `BayColumnWidth`, `EntryColumnWidth`, `FireColumnWidth`, `MinPierShare`, `MaxPierShare` | Columns | column minimum widths and the range of the pier shares ([2. Column layout](#2-column-layout)) |
+| `NoParapetChance`, `SmallDentilChance`, `BeltCourseChance`, `PairedWindowsChance`, `CorniceScales` | Details | the chances and cornice scales of [3. House parameters](#3-house-parameters) |
+| `PaintSchemes` | Paint | `PaintSchemeResource` entries: `Name`, `Body` and `Trim` (palette cells as (column, row)), `Weight` |
+
+- A facade variant is text: column names separated by commas or white space, such as "Bay, Entry, Bay". The names are those of `ColumnKind` (`Bay`, `Entry`, `Fire`), in any letter case (`HouseStyle.ParseColumns` and `FormatColumns`).
+- The order of the entries matters: the weighted draws walk the lists in order, so reordering archetypes or paint schemes changes the houses of a seed.
+- `ChunkBuildings.Style` and, for a lot outside a chunk, `BuildingLot.Style` select the style. When the export is empty, `HouseStyleResource.OrDefault` loads `house_style.tres` (`DefaultPath`); when that file does not exist either, `GeneratorFor` returns a generator for `HouseStyle.CreateDefault()`.
+- `GetGenerator` builds a `HouseStyle` from the properties (`ToStyle()`) and a `HouseGenerator`, whose constructor validates the style (`HouseStyle.Validate()`), and caches the generator on the resource. The setters emit `changed`, the style forwards the `changed` signals of its entries, and each `changed` drops the cached generator. In the editor the chunks and lots that use the style rebuild their previews, as for the catalog.
+- A style that cannot drive the generator, because of an empty entry, an unknown column name or values that `Validate()` rejects, leaves the chunk without houses and active collision boxes. The message, prefixed with the style's path, is a configuration warning of `ChunkBuildings`, for example `House style res://assets/models/Environment/Buildings/house_style.tres: RowHouse, variant 0: Unknown column "Door"; use Bay, Entry, Fire.`; a lot outside a chunk shows it on the lot. The style caches only its generator, which an assembly reload drops, and not the message, which the reload would turn from null into an empty string.
+- Archetype weights and detail chances keep the prototype's values. All 24 lots of `HillChunk` are 8 m wide, where only `RowHouse` fits (two-bay flats need 10.4 m), so the archetype weights do not affect the game. Step 5 defined no criterion for the detail chances. For the paint weights see [Schemes](#schemes).
+
+Property defaults: the editor takes the default value of a C# script property from the initializer of its field or property; a value assigned in a constructor is invisible to it. When saving, the editor leaves out every property whose value equals that default. The first version of `HouseStyleResource` assigned its scalars in the constructor, so the editor took 0 and an empty array as their defaults: a style saved with `NoParapetChance` = 0 had no `NoParapetChance` line and loaded back with 0.25. The fields are now initialized from a `HouseStyle` with its default values. `house_style.tres`, as the editor saves it, therefore lists only the archetypes and paint schemes, and a value of 0 saves and loads back as 0. For all 53 exported properties of the eight scripts with exports in `assets/Scripts/Buildings/`, the editor's default equals the value of a new instance.
+
+Checked with Godot 4.6 .NET, the Compatibility renderer and Mesa llvmpipe:
+
+- Parity: two chunks were regenerated for 200 chunk seeds each, the `HillChunk` lots (24 lots of 8 m) and a test chunk of 16 lots of 5 to 22 m, flat and sloped, with different archetype masks and garage flags, on which every archetype and facade variant is eligible. A SHA-256 digest covered the visible instance data of every part, the lot warnings, the house flags and the collision boxes. The digests are the same with `house_style.tres` and with the file removed, that is with `HouseStyle.CreateDefault()`: 150 095 pieces in 4 800 houses for the `HillChunk` lots, 152 470 pieces in 2 800 houses for the test chunk, whose 5 m and 22 m lots fit no archetype. With one paint scheme's weight raised to 40, both digests change and the piece counts stay. The 95 properties of the saved style and its entries equal those of a new resource after `ResetToDefault()`.
+- Editor, `ChunkBuildingsTest.tscn`: the chunk preview held 1 005 instances (749 pieces). The style's `changed` signal had one connection, to the chunk, and the first archetype and first paint scheme one each, to the style. Raising the first paint scheme's weight to 40, or `BayColumnWidth` by 0.25 m, rebuilt the preview with a different instance buffer (compared by hash); restoring the value restored the hash. The variant "Bay, Door", and `MinPierShare` = 2 above `MaxPierShare`, removed all houses and showed the error on `ChunkBuildings` and none on the lots; restoring the value restored the houses. After a rebuild of the C# assembly the chunk showed the same hash without configuration warnings, each connection existed once, and a weight change rebuilt the preview.
+- Editor, `BuildingLotPreview.tscn`: the ten lots outside a chunk held 593 instances, and the style's `changed` signal had ten connections, one per lot. The same edits rebuilt all ten previews; the two errors hid all ten houses and showed the error on each lot.
+- Saving the style from the editor twice gave the same bytes; `house_style.tres` is that file.
+- `level.tscn` with `RunSeed` 4242 gives the three starting chunks the chunk seeds and piece counts of step 4 (see [Determinism and Seeding](#determinism-and-seeding)).
 
 ## Performance
 
@@ -602,7 +674,7 @@ Generator code without engine types, in namespace `HillBomb3d.Buildings.Generati
 | `HouseHash` | static class | `Combine` for 1 to 4 values or a span; `SplitMix32` |
 | `HouseRandom` | struct | xoshiro128** state; `NextUInt`, `NextDouble`, `Range`, `RangeInt`, `Chance`, `Index` and `WeightedIndex`, each with the draws of its prototype counterpart. A mutable struct: pass it by reference |
 | `HouseModules` | static class | measured module dimensions |
-| `HouseStyle`, `ArchetypeStyle`, `PaintScheme`, `PaletteCell` | classes, struct | grammar parameters as plain data. `HouseStyle.CreateDefault()` returns the prototype's values; `Validate()` rejects data the generator cannot use |
+| `HouseStyle`, `ArchetypeStyle`, `PaintScheme`, `PaletteCell` | classes, struct | grammar parameters as plain data. `HouseStyle.CreateDefault()` returns the prototype's values; `Validate()` rejects data the generator cannot use; `ParseColumns` and `FormatColumns` convert a facade variant from and to text |
 | `LotSpec` | readonly struct | width, depth, grade, `ArchetypeMask`, `AllowGarage`; `GroundAt(x)` |
 | `HouseGenerator` | class | holds a style and scratch buffers; one instance per thread |
 | `HouseBlueprint` | class | the drawn parameters, F1, roof line, top and bottom; lists of columns, ground modules, openings, pieces and colliders |
@@ -650,7 +722,7 @@ public readonly struct BoxCollider
 - A blueprint is reused: `Generate` clears and refills its lists. Generation allocates nothing once the lists and the generator's buffers have grown (test `GenerationAllocatesNothingOnceWarm`).
 - `LotSpec` holds the `BuildingLot` exports the grammar reads. `SeedSalt`, `LockSeed` and `PreviewSeed` only select the seed and stay outside the generator.
 
-Engine-facing types, in namespace `HillBomb3d.Buildings` (`assets/Scripts/Buildings/`), steps 2 and 3:
+Engine-facing types, in namespace `HillBomb3d.Buildings` (`assets/Scripts/Buildings/`), steps 2, 3 and 5:
 
 | Type | Kind | Content |
 |---|---|---|
@@ -660,12 +732,15 @@ Engine-facing types, in namespace `HillBomb3d.Buildings` (`assets/Scripts/Buildi
 | `HousePartSet`, `HousePart` | classes | the compiled catalog: mesh, adapter · node transform, material and `UsesPaint` per part; `PartsOf(PieceId)`. `Compile` requires one entry with at least one part per `PieceId`, distinct part names, and nodes and materials that exist |
 | `HousePartBatches` | class | one `MultiMeshInstance3D` per part, with custom data for the parts with paint; `Clear`, `AddHouse`, `SetCustomAabb`, `Commit`, `CountOf`, `CapacityOf`, `Nodes`, `FreeNodes`. Writes `MultiMesh.Buffer` (see [Instance buffers](#instance-buffers)) |
 | `BuildingLot` | `Marker3D`, `[Tool]`, `[GlobalClass]` | lot exports, `ToLotSpec()`, `ResolveSeed(chunkSeed, lotIndex)`, outline and preview; below a `ChunkBuildings` node the chunk builds its house |
-| `ChunkBuildings` | `Node3D`, `[Tool]`, `[GlobalClass]` | `ChunkSeed`, `ShowPreview`, `Catalog`, `ObstacleGroup`; `Regenerate(chunkSeed)`, `HasHouse(index)`; `Lots`, `Blueprints`, `Batches`, `Collision`, `LastSeed`, `LastPieceCount`, `LastRegenerationUsec`; chunk preview |
+| `ChunkBuildings` | `Node3D`, `[Tool]`, `[GlobalClass]` | `ChunkSeed`, `ShowPreview`, `Catalog`, `Style`, `ObstacleGroup`; `Regenerate(chunkSeed)`, `HasHouse(index)`; `Lots`, `Blueprints`, `Batches`, `Collision`, `LastSeed`, `LastPieceCount`, `LastRegenerationUsec`; chunk preview |
 | `HouseCollision` | class | the collision of one lot: an internal `StaticBody3D` with a pool of boxes that grows on demand; `Apply(blueprint)`, `Clear()`, `Body`, `PoolSize`, `ActiveCount` |
+| `HouseStyleResource` | `Resource`, `[Tool]`, `[GlobalClass]` | the properties of `HouseStyle`; `DefaultPath`, `OrDefault(style)`, `GeneratorFor(style, out error)`, `GetGenerator(out error)`, `ToStyle()`, `CopyFrom(style)`, `ResetToDefault()` (see [Style resource](#style-resource)) |
+| `ArchetypeStyleResource` | `Resource`, `[Tool]`, `[GlobalClass]` | the properties of `ArchetypeStyle`, with the facade variants as text; `ToArchetypeStyle()`, `CopyFrom(style)` |
+| `PaintSchemeResource` | `Resource`, `[Tool]`, `[GlobalClass]` | `Name`, `Body`, `Trim` (`Vector2I` palette cells), `Weight`; `ToPaintScheme()`, `CopyFrom(scheme)` |
+| `ChangedSignal` | internal static class | `Rewatch` and `WatchAll`: connections to the `changed` signal of resources that a C# assembly reload does not duplicate |
 
-- `assets/models/Environment/Buildings/house_piece_catalog.tres` holds the nine pieces of the [catalog table](#convention-and-adapters) as ten parts: the window has `Sash` (paint) and `Glass` (imported material); the fire escapes use the material override.
-- Setters of the three resource types emit `changed`, and each resource forwards the `changed` signals of the resources in its arrays, so an edit anywhere in the catalog reaches the lots and chunks that preview with it. The connections survive C# assembly reloads without duplicates (see [Editor preview](#editor-preview)).
-- `HouseStyleResource`, the grammar parameters as a resource for inspector tuning, is deferred to step 5.
+- `assets/models/Environment/Buildings/house_piece_catalog.tres` holds the nine pieces of the [catalog table](#convention-and-adapters) as ten parts: the window has `Sash` (paint) and `Glass` (imported material); the fire escapes use the material override. `house_style.tres` in the same folder holds the default style.
+- Setters of the six resource types emit `changed`, and the catalog, its pieces and the style forward the `changed` signals of the resources in their arrays, so an edit anywhere in the catalog or the style reaches the lots and chunks that use it. The connections survive C# assembly reloads without duplicates (see [Editor preview](#editor-preview)).
 - Unit tests: `tests/HouseGenerator.Tests/` (xUnit, net8.0) compiles the generator sources directly. Neither `HillBomb3d.sln` nor `HillBomb3d.csproj` references it, so Godot builds do not build it. The SDK's default compile items include every `.cs` file below the project directory, so `HillBomb3d.csproj` has `<Compile Remove="tests/**" />`, and `tests/` has a `.gdignore`.
 
 ## Art Requests
@@ -689,6 +764,7 @@ Engine-facing types, in namespace `HillBomb3d.Buildings` (`assets/Scripts/Buildi
 - Side walls above lower neighbours are plain massing without windows. Rear facades are not modelled.
 - Bay cornices are three straight segments with unmitred corners.
 - Paint variety is limited to the 64 palette cells.
+- Paint schemes are drawn independently per lot, so neighbours can look alike: 2.62 of the 22 neighbour pairs per chunk on average (see [Schemes](#schemes)).
 - The garage keeps its authored colours: its surround does not follow the trim colour.
 - All instances of a part in a chunk share one LOD, chosen from the chunk-wide culling box, so the houses of the chunk the camera is in always draw at full detail.
 - At runtime `ChunkBuildings` reads its lots once, on its first regeneration.
@@ -696,13 +772,14 @@ Engine-facing types, in namespace `HillBomb3d.Buildings` (`assets/Scripts/Buildi
 
 ## Verification Plan
 
-Unit tests, without the engine: `dotnet test tests/HouseGenerator.Tests` (311 tests, about 20 s).
+Unit tests, without the engine: `dotnet test tests/HouseGenerator.Tests` (323 tests, about 20 s).
 
 1. `HouseRandom` and `HouseHash`: the reference values above, and the prototype's output sequences, helper results and hashes (`HouseRandomTests`).
 2. Invariants 1 to 5 over 5 000 seeds for each lot type in the table of [4. Ground storey and main floor](#4-ground-storey-and-main-floor), plus structural checks: one ground module per column; one massing box, one stoop per entry and one stack per bay; bay, fire escape, door and garage counts; columns inside the lot and in layout order; finite values and positive scales. The `HOUSE_TEST_SEEDS` environment variable sets the seed count. Invariant 6 over 1 000 regenerations (`HouseInvariantTests`).
 3. Prototype parity (`PrototypeParityTests`): 55 blueprints (11 lot types × 5 seeds) equal to the prototype's within 1e-6 m, and counts and sums equal over 2 000 seeds for each of the 11 lot types. The fixture `tests/HouseGenerator.Tests/Fixtures/prototype-blueprints.json` is written by `tools/house-grammar-prototype/export_fixtures.mjs`; regenerate it whenever `grammar.js` changes.
 4. Edge cases (`HouseGeneratorTests`): archetype by lot width, lots that no archetype fits, archetype masks, `AllowGarage`, the downhill end, blueprint reuse, no allocation once warm, invalid lots and styles.
 5. Paint encoding (`HousePaintTests`): every cell index survives encoding and storage as a float, a half float and a 16-bit normalized value; the default schemes encode.
+6. Facade variant text (`HouseStyleTests`): `ParseColumns` reads column names in any letter case, separated by commas, spaces or tabs; it rejects null, empty text, separators only, unknown names, numbers and other separators, and names the unknown column in its message; the variants of the default style survive `FormatColumns` and `ParseColumns`.
 
 In the engine, done in step 2 with Godot 4.6 .NET, the Compatibility renderer and Mesa llvmpipe under Xvfb:
 
@@ -730,6 +807,14 @@ In the engine, done in step 4 with the same setup and `level.tscn` (details in [
 16. Start order: chunks below the cycler's node and chunks after it both keep the cycler's houses; a chunk without a cycler builds `ChunkSeed`.
 17. Editor: the chunk previews in `HillChunk.tscn`, `level.tscn` and `ChunkBuildingsTest.tscn`; a second save changes no byte of the committed scenes and the catalog.
 
+In the engine, done in step 5 with the same setup (details in [Style resource](#style-resource) and [Shading](#shading)):
+
+18. Style parity: over 200 chunk seeds, the `HillChunk` lots and a test chunk on which every archetype and facade variant is eligible give the same digest of instance data, warnings, house flags and collision boxes with `house_style.tres` as with `HouseStyle.CreateDefault()`; a changed paint weight changes both digests. The saved style equals `ResetToDefault()` in all 95 properties.
+19. Editor: style edits rebuild the chunk preview and the previews of lots outside a chunk; an unknown column and an invalid pier range hide the houses with a configuration warning until corrected; after a C# assembly reload there are no empty warnings and no duplicate connections. Two saves of the style from the editor give the same bytes.
+20. Property defaults: for the 53 exported properties of the building scripts, the editor's default equals the value of a new instance; a style with zero chances saves and loads back with zeros.
+21. Shading: rendered quads give a smallest facade to bay-face difference of 5.61 ΔE76 with the step 5 values, against 0.69 with the step 2 values; the 42 paint quads of [Shader](#shader) match the palette within 2.1 of 255.
+22. Level: with `RunSeed` 4242 the three starting chunks keep the chunk seeds and piece counts of step 4, with the chunks below and after the cycler's node.
+
 ## Implementation Plan
 
 | Step | Content | Done when | Status |
@@ -738,14 +823,15 @@ In the engine, done in step 4 with the same setup and `level.tscn` (details in [
 | 2 | Catalog resource, paint shader, editor preview on `BuildingLot` | a lot previews in the editor with paint and shading | done |
 | 3 | `ChunkBuildings`: MultiMesh realization and collision pool | one chunk shows generated houses; draw calls measured | done |
 | 4 | Chunk integration: seeds in `ChunkCycler`, `HillChunk.RegenerateBuildings`, 24 lots in `HillChunk.tscn`, hand-placed houses removed except the corners | houses change on every cycle; pedestrians walk around stoops | done |
-| 5 | Tuning and art pass: shade values, weights, `HouseStyleResource`, new pieces as they arrive | — | |
+| 5 | Tuning: `HouseStyleResource`, shade values, weights | the style resource gives the same houses as `HouseStyle.CreateDefault()`, and editing it rebuilds the editor previews; every visible angled bay face differs from its facade by at least 5 ΔE76, without more look-alike neighbours; the weights are decided by measurement | done |
+| 6 | Art pass: new pieces from the [art requests](#art-requests) as they arrive | each new piece has a catalog entry, a measured adapter, grammar rules, invariant checks and an engine check | waits for the art |
 
 ## File Index
 
 | File | Status | Purpose |
 |---|---|---|
 | `docs/procedural-houses-design.md` | new | this document |
-| `docs/images/procedural-houses/*.jpg` | new | prototype renders; `editor-preview.jpg`, `chunk-street.jpg`, `chunk-collision.jpg`, `level-before.jpg` and `level-after.jpg` from the engine |
+| `docs/images/procedural-houses/*.jpg` | new | prototype renders; `editor-preview.jpg`, `chunk-street.jpg`, `chunk-collision.jpg`, `level-before.jpg`, `level-after.jpg` and `shading-before-after.jpg` from the engine |
 | `tools/house-grammar-prototype/` | new | reference grammar, invariant checks, chunk statistics, renderer, asset measurements, test fixture export; see its `README.md` |
 | `assets/Scripts/Buildings/Generation/*.cs` | new | generator, validator and paint encoding, without engine types |
 | `tests/HouseGenerator.Tests/` | new | unit tests and the prototype fixture |
@@ -765,4 +851,6 @@ In the engine, done in step 4 with the same setup and `level.tscn` (details in [
 | `assets/Scripts/ChunkCycler.cs` | changed | `RunSeed`, `ActiveRunSeed`, placement counter; `PlaceContent` at startup and before every `CycleObstacles` |
 | `assets/Scripts/HillChunk.cs` | changed | `Buildings` export and `RegenerateBuildings` |
 | `assets/Scenes/HillChunk.tscn` | changed | `Buildings` node with 24 `BuildingLot` nodes in place of 18 hand-placed houses |
-| `assets/Scripts/Buildings/HouseStyleResource.cs` | planned (step 5) | grammar parameters for inspector tuning |
+| `assets/Scripts/Buildings/HouseStyleResource.cs`, `ArchetypeStyleResource.cs`, `PaintSchemeResource.cs` | new | grammar parameters as resources, for tuning in the inspector |
+| `assets/Scripts/Buildings/ChangedSignal.cs` | new | `changed` connections shared by the catalog, the style, the lots and the chunks |
+| `assets/models/Environment/Buildings/house_style.tres` | new | the default style |

@@ -28,7 +28,6 @@ namespace HillBomb3d.Buildings
 		private static readonly Color _gradeColor = new(1f, 0.3f, 0.2f);
 		private static readonly Color _facadeColor = new(0.3f, 0.8f, 1f);
 
-		private static HouseGenerator _previewGenerator;
 		private static StandardMaterial3D _outlineMaterial;
 
 		private float _lotWidth = 8f;
@@ -41,8 +40,10 @@ namespace HillBomb3d.Buildings
 		private bool _showOutline = true;
 		private bool _previewInGame;
 		private HousePieceCatalog _catalog;
+		private HouseStyleResource _style;
 
 		private HousePieceCatalog _watchedCatalog;
+		private HouseStyleResource _watchedStyle;
 		private HouseBlueprint _blueprint;
 		private Node3D _previewRoot;
 		private HousePartBatches _batches;
@@ -178,7 +179,20 @@ namespace HillBomb3d.Buildings
 			}
 		}
 
-		private static HouseGenerator PreviewGenerator => _previewGenerator ??= new HouseGenerator(HouseStyle.CreateDefault());
+		/// <summary>
+		/// Style of the preview; <see cref="HouseStyleResource.DefaultPath"/> when empty. Below a
+		/// <see cref="ChunkBuildings"/> node the chunk's style applies.
+		/// </summary>
+		[Export]
+		public HouseStyleResource Style
+		{
+			get => _style;
+			set
+			{
+				_style = value;
+				QueuePreview();
+			}
+		}
 
 		private static StandardMaterial3D OutlineMaterial => _outlineMaterial ??= new StandardMaterial3D
 		{
@@ -220,7 +234,7 @@ namespace HillBomb3d.Buildings
 
 		public override void _ExitTree()
 		{
-			WatchCatalog(null);
+			Watch(null, null);
 
 			// The chunk drops this lot from its preview.
 			Chunk?.QueuePreview();
@@ -243,7 +257,8 @@ namespace HillBomb3d.Buildings
 				warnings.Add("Scale must be 1: LotWidth and LotDepth give the lot size.");
 			}
 
-			if (_previewError != null)
+			// A C# assembly reload restores a null string as an empty one.
+			if (!string.IsNullOrEmpty(_previewError))
 			{
 				warnings.Add(_previewError);
 			}
@@ -251,22 +266,12 @@ namespace HillBomb3d.Buildings
 			return warnings.ToArray();
 		}
 
-		// Connects a callable made from an object and a method name, for the reason given in
-		// HousePieceDef.Watch.
-		private void WatchCatalog(HousePieceCatalog catalog)
+		// Rebuilds the preview when the catalog or the style in use changes.
+		private void Watch(HousePieceCatalog catalog, HouseStyleResource style)
 		{
 			Callable queuePreview = new(this, MethodName.QueuePreview);
-			if ((_watchedCatalog != null) && (_watchedCatalog != catalog)
-				&& _watchedCatalog.IsConnected(Resource.SignalName.Changed, queuePreview))
-			{
-				_watchedCatalog.Disconnect(Resource.SignalName.Changed, queuePreview);
-			}
-
-			_watchedCatalog = catalog;
-			if ((catalog != null) && !catalog.IsConnected(Resource.SignalName.Changed, queuePreview))
-			{
-				catalog.Connect(Resource.SignalName.Changed, queuePreview);
-			}
+			_watchedCatalog = ChangedSignal.Rewatch(_watchedCatalog, catalog, queuePreview);
+			_watchedStyle = ChangedSignal.Rewatch(_watchedStyle, style, queuePreview);
 		}
 
 		private void QueuePreview()
@@ -299,7 +304,7 @@ namespace HillBomb3d.Buildings
 			{
 				// The chunk builds, draws and reports the house of every lot below it.
 				HideHouse();
-				WatchCatalog(null);
+				Watch(null, null);
 				chunk.QueuePreview();
 				return;
 			}
@@ -340,11 +345,19 @@ namespace HillBomb3d.Buildings
 		private string BuildHouse()
 		{
 			HousePieceCatalog catalog = HousePieceCatalog.OrDefault(_catalog);
-			WatchCatalog(catalog);
+			HouseStyleResource style = HouseStyleResource.OrDefault(_style);
+			Watch(catalog, style);
 			if (catalog == null)
 			{
 				HideHouse();
 				return $"No house piece catalog: set Catalog or provide {HousePieceCatalog.DefaultPath}.";
+			}
+
+			HouseGenerator generator = HouseStyleResource.GeneratorFor(style, out string styleError);
+			if (generator == null)
+			{
+				HideHouse();
+				return styleError;
 			}
 
 			HousePartSet parts;
@@ -361,7 +374,7 @@ namespace HillBomb3d.Buildings
 			_blueprint ??= new HouseBlueprint();
 			try
 			{
-				PreviewGenerator.Generate(ToLotSpec(), unchecked((uint)_previewSeed), _blueprint);
+				generator.Generate(ToLotSpec(), unchecked((uint)_previewSeed), _blueprint);
 			}
 			catch (ArgumentException e)
 			{
