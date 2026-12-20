@@ -79,16 +79,15 @@ autoplay = &"Ride"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.90000004, 0)
 shape = SubResource("CapsuleShape3D_eswmq")
 
-[node name="CameraController" type="Node3D" parent="." unique_id=974130601 node_paths=PackedStringArray("TrackedNode")]
+[node name="CameraController" type="Node3D" parent="." unique_id=974130601 node_paths=PackedStringArray("TrackedNode", "Camera")]
 top_level = true
 script = ExtResource("3_q0hk0")
 TrackedNode = NodePath("..")
+Camera = NodePath("Camera3D")
 
-[node name="CameraTarget" type="Node3D" parent="CameraController" unique_id=1643909401]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -3)
-
-[node name="Camera3D" type="Camera3D" parent="CameraController/CameraTarget" unique_id=810502420]
-transform = Transform3D(-1, 0, -8.74228e-08, 0, 1, 0, 8.74228e-08, 0, -1, 0, 0, 0)
+[node name="Camera3D" type="Camera3D" parent="CameraController" unique_id=810502420]
+transform = Transform3D(-1, 0, -8.74228e-08, 0, 1, 0, 8.74228e-08, 0, -1, 0, 1.7, -3.4)
+fov = 68.0
 
 [node name="DeckCollisionShape" type="CollisionShape3D" parent="." unique_id=1621313694]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
