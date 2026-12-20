@@ -18,11 +18,12 @@ uniform uvec2 body_cells = uvec2(0u, 8u);
 uniform uvec2 trim_cells = uvec2(1u, 0u);
 
 // Direction toward a virtual sun, in world space. The level has no light nodes; this only
-// selects the shade row of replaced cells.
-uniform vec3 light_direction = vec3(0.6, 0.7, 0.4);
+// selects the shade row of replaced cells. Default: azimuth 65 degrees from +X toward +Z (down
+// the hill), elevation 10 degrees; see the design document, "Shading".
+uniform vec3 light_direction = vec3(0.416, 0.174, 0.893);
 // Shade rows within a cell, 0 at its top edge, for faces toward and away from light_direction.
-uniform float shade_lit : hint_range(0.0, 1.0) = 0.35;
-uniform float shade_dark : hint_range(0.0, 1.0) = 0.75;
+uniform float shade_lit : hint_range(0.0, 1.0) = 0.3;
+uniform float shade_dark : hint_range(0.0, 1.0) = 0.8;
 
 // Surface values of the imported piece materials.
 uniform float roughness : hint_range(0.0, 1.0) = 0.4;

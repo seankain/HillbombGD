@@ -71,28 +71,10 @@ namespace HillBomb3d.Buildings
 			EmitChanged();
 		}
 
-		// Watches the entries' changed signals. Connects a callable made from an object and a
-		// method name, for the reason given in HousePieceDef.Watch.
+		// Watches the entries' changed signals.
 		private void Watch(Array<HousePieceDef> pieces, bool connect)
 		{
-			Callable onContentChanged = new(this, MethodName.OnContentChanged);
-			foreach (HousePieceDef piece in pieces)
-			{
-				if (piece == null)
-				{
-					continue;
-				}
-
-				bool connected = piece.IsConnected(SignalName.Changed, onContentChanged);
-				if (connect && !connected)
-				{
-					piece.Connect(SignalName.Changed, onContentChanged);
-				}
-				else if (!connect && connected)
-				{
-					piece.Disconnect(SignalName.Changed, onContentChanged);
-				}
-			}
+			ChangedSignal.WatchAll(pieces, new Callable(this, MethodName.OnContentChanged), connect);
 		}
 	}
 }
