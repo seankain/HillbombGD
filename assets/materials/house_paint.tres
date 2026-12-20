@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://b7yhdqqwe4tfo"]
+
+[ext_resource type="Shader" uid="uid://q1lr3ddagrdf" path="res://assets/materials/house_paint.gdshader" id="1_x78k1"]
+[ext_resource type="Texture2D" uid="uid://qdwjhorxgah7" path="res://assets/materials/house_palette.png" id="2_cslic"]
+
+[resource]
+resource_name = "house_paint"
+render_priority = 0
+shader = ExtResource("1_x78k1")
+shader_parameter/palette = ExtResource("2_cslic")
