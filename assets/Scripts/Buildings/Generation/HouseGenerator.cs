@@ -115,7 +115,9 @@ namespace HillBomb3d.Buildings.Generation
 
 			if (_allowedArchetypes.Count == 0)
 			{
-				throw new ArgumentException($"No allowed archetype has a facade variant that fits a lot {width} m wide.", nameof(lot));
+				// Without a parameter name, which .NET would append to the message that BuildingLot
+				// and ChunkBuildings show as a configuration warning.
+				throw new ArgumentException($"No allowed archetype has a facade variant that fits a lot {width} m wide.");
 			}
 
 			EnsureCapacity(ref _weights, _allowedArchetypes.Count);

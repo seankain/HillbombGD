@@ -188,6 +188,9 @@ namespace HillBomb3d.Buildings
 
 		private bool IsPreviewEnabled => Engine.IsEditorHint() ? _showPreview : _previewInGame;
 
+		// The chunk whose houses include this lot's, if any.
+		private ChunkBuildings Chunk => GetParent() as ChunkBuildings;
+
 		private bool IsOutlineEnabled => _showOutline && (Engine.IsEditorHint() || _previewInGame);
 
 		/// <summary>The lot as the generator reads it.</summary>
@@ -218,6 +221,9 @@ namespace HillBomb3d.Buildings
 		public override void _ExitTree()
 		{
 			WatchCatalog(null);
+
+			// The chunk drops this lot from its preview.
+			Chunk?.QueuePreview();
 		}
 
 		public override void _Notification(int what)
@@ -225,6 +231,7 @@ namespace HillBomb3d.Buildings
 			if (what == NotificationLocalTransformChanged)
 			{
 				UpdateConfigurationWarnings();
+				Chunk?.QueuePreview();
 			}
 		}
 
@@ -287,6 +294,16 @@ namespace HillBomb3d.Buildings
 			}
 
 			UpdateOutline();
+			ChunkBuildings chunk = Chunk;
+			if (chunk != null)
+			{
+				// The chunk builds, draws and reports the house of every lot below it.
+				HideHouse();
+				WatchCatalog(null);
+				chunk.QueuePreview();
+				return;
+			}
+
 			string error = null;
 			if (IsPreviewEnabled)
 			{
@@ -297,26 +314,32 @@ namespace HillBomb3d.Buildings
 				HideHouse();
 			}
 
-			if (error != _previewError)
+			SetHouseError(error);
+		}
+
+		/// <summary>
+		/// Records why the lot has no house, or null when it has one: shown as a configuration
+		/// warning, and printed as a warning when it changes.
+		/// </summary>
+		internal void SetHouseError(string error)
+		{
+			if (error == _previewError)
 			{
-				_previewError = error;
-				UpdateConfigurationWarnings();
-				if (error != null)
-				{
-					GD.PushWarning($"{Name}: {error}");
-				}
+				return;
+			}
+
+			_previewError = error;
+			UpdateConfigurationWarnings();
+			if (error != null)
+			{
+				GD.PushWarning($"{Name}: {error}");
 			}
 		}
 
 		// Returns an error message, or null when the house was built.
 		private string BuildHouse()
 		{
-			HousePieceCatalog catalog = _catalog;
-			if ((catalog == null) && ResourceLoader.Exists(HousePieceCatalog.DefaultPath))
-			{
-				catalog = ResourceLoader.Load<HousePieceCatalog>(HousePieceCatalog.DefaultPath);
-			}
-
+			HousePieceCatalog catalog = HousePieceCatalog.OrDefault(_catalog);
 			WatchCatalog(catalog);
 			if (catalog == null)
 			{

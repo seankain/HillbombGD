@@ -4,11 +4,11 @@
 
 Each `HillChunk` currently contains 20 hand-placed house instances that look the same on every chunk cycle. This design replaces them with houses generated at designated lot nodes (`BuildingLot`). Each house is assembled from the existing modular pieces in `assets/models/Environment/Buildings/`: massing cube, `single_bay`, `window_1`, `door1`, `garage_with_slope`, the dentil moldings and the fire escapes. A seeded facade grammar produces San Francisco row-house facades: bay windows stacked over garages, raised entries with stoops, dentil cornices and belt courses, parapets, and fire escapes on wide apartment buildings. Houses step with the 17° street grade.
 
-The generator is plain C# without engine types: a lot and a seed go in, a blueprint (piece placements, collision boxes, paint) comes out. Each chunk draws its blueprints with one `MultiMesh` per piece mesh and keeps a fixed pool of collision boxes per lot. Houses are regenerated in `HillChunk.CycleObstacles()`, in the same frame as the pedestrian navigation rebake that already runs there.
+The generator is plain C# without engine types: a lot and a seed go in, a blueprint (piece placements, collision boxes, paint) comes out. Each chunk draws its blueprints with one `MultiMesh` per piece mesh and keeps a pool of collision boxes per lot. Houses are regenerated in `HillChunk.CycleObstacles()`, in the same frame as the pedestrian navigation rebake that already runs there.
 
 A JavaScript reference implementation of the grammar is in `tools/house-grammar-prototype/`. It renders the real GLB pieces with three.js and checks the grammar's invariants, and the figures and numbers in this document come from it.
 
-Status: steps 1 and 2 of the [implementation plan](#implementation-plan) are done. The C# generator is in `assets/Scripts/Buildings/Generation/` with unit tests in `tests/HouseGenerator.Tests/`. The piece catalog, the paint shader and the `BuildingLot` node with its editor preview are in `assets/Scripts/Buildings/`, `assets/materials/` and `assets/models/Environment/Buildings/house_piece_catalog.tres`. The debug scene `assets/Scenes/Debug/BuildingLotPreview.tscn` previews ten lots; no game scene uses lots yet.
+Status: steps 1 to 3 of the [implementation plan](#implementation-plan) are done. The C# generator is in `assets/Scripts/Buildings/Generation/` with unit tests in `tests/HouseGenerator.Tests/`. The piece catalog, the paint shader, the `BuildingLot` node with its editor preview, and `ChunkBuildings` with its collision pool are in `assets/Scripts/Buildings/`, `assets/materials/` and `assets/models/Environment/Buildings/house_piece_catalog.tres`. Two debug scenes use them: `assets/Scenes/Debug/BuildingLotPreview.tscn` previews ten lots, and `assets/Scenes/Debug/ChunkBuildingsTest.tscn` replaces the hand-placed houses of one `HillChunk` with 24 generated houses (see [Runtime Realization](#runtime-realization)). No game scene uses lots yet; that is step 4.
 
 ![Street preview](images/procedural-houses/street-preview.jpg)
 *Prototype render of the HillChunk layout: 12 lots of 8 m per side on the 17° section, run seed 7. The prototype adds a directional light for legibility. The level has no light nodes (see [Lighting and palette](#lighting-and-palette)).*
@@ -326,29 +326,53 @@ All palette-textured pieces use one `ShaderMaterial`, `assets/materials/house_pa
 ```
 HillChunk (HillChunk)
 ├── Buildings (ChunkBuildings)
-│   ├── Cube, Bay, WindowSash, WindowGlass, Door, Garage,
-│   │   Dentil, DentilSmall, FireEscape, FireEscapeTop
-│   │                     (MultiMeshInstance3D, one per catalog part, created in _Ready)
-│   ├── LotL00 … LotL11   (BuildingLot)
-│   │   └── Collision     (StaticBody3D, group PedestrianObstacles)
-│   │       └── Box0 … BoxN (CollisionShape3D, each with its own BoxShape3D)
-│   └── LotR00 … LotR11   (BuildingLot)
-├── NavigationRegion3D    (PedestrianNavigationRegion)
+│   ├── [Houses]           (Node3D)
+│   │   └── Cube, Bay, WindowSash, WindowGlass, Door, Garage,
+│   │       Dentil, DentilSmall, FireEscape, FireEscapeTop
+│   │                      (MultiMeshInstance3D, one per catalog part)
+│   ├── LotL00 … LotL11    (BuildingLot)
+│   │   └── [Collision]    (StaticBody3D, group PedestrianObstacles)
+│   │       └── Box0 … Box3 (CollisionShape3D, each with its own BoxShape3D)
+│   └── LotR00 … LotR11    (BuildingLot)
 ├── HumanNpcSpawner
+│   └── NavigationRegion3D (PedestrianNavigationRegion)
 └── ...
 ```
 
+Nodes in brackets are created on the first regeneration as internal children (`InternalMode.Back`) without owner. The scene tree dock does not list them, `GetChildren()` does not return them, and they are never saved; `ChunkBuildings` collects its lots with `GetChildren()` without seeing its `Houses` node.
+
+![Generated chunk](images/procedural-houses/chunk-street.jpg)
+*`ChunkBuildingsTest.tscn` in a running game: 24 generated houses on the `HillChunk` lot layout, chunk seed 1, seen from 1.5 m above the road, 1 m into the chunk. The corner blocks at the intersection are the hand-placed `House3` and `House15`.*
+
 ### ChunkBuildings
 
-- `_Ready` collects the `BuildingLot` children in tree order and loads the catalog resource. For each catalog part it creates a `MultiMeshInstance3D` (with `HousePartBatches` from step 2, extended by a capacity reservation and `custom_aabb`) whose `MultiMesh` has a 3D transform format and, for the parts with paint, `use_custom_data = true` (set while `instance_count` is 0, as the class reference requires). `instance_count` is set to the part's capacity, `visible_instance_count` to 0, and `custom_aabb` to the union of the lot bounds, which avoids recomputing the AABB after each change.
-- `Regenerate(uint chunkSeed)` generates the blueprint of each lot and writes every part instance with `SetInstanceTransform` and, for the parts with paint, `SetInstanceCustomData`. The transform is the lot transform relative to `ChunkBuildings` · placement · adapter · part transform. It then updates the lot's collision boxes and sets `visible_instance_count` per part. It creates and frees no nodes.
-- Initial capacity per part is the maximum measured for the chunk's lot set (see [Performance](#performance)) plus 25%. If a regeneration needs more, the part's `instance_count` is raised, which reallocates that buffer once.
-- Moving a chunk needs no update, because instance transforms are relative to the `MultiMeshInstance3D`.
-- Culling works per chunk, because a MultiMesh is culled as a single object.
+`ChunkBuildings : Node3D`, `[Tool]`, `[GlobalClass]`, holds the houses of one chunk. Its `BuildingLot` children are the lots.
+
+| Export | Type | Default | Meaning |
+|---|---|---|---|
+| `ChunkSeed` | int | 1 | Seed of the houses built when the node is ready, and of the editor preview |
+| `ShowPreview` | bool | true | Previews the houses in the editor |
+| `Catalog` | `HousePieceCatalog` | empty | Catalog of the pieces; `house_piece_catalog.tres` when empty |
+| `ObstacleGroup` | string | `PedestrianObstacles` | Group of the lots' collision bodies, the default `ObstacleGroup` of `PedestrianNavigationRegion` |
+
+- The first regeneration collects the `BuildingLot` children in tree order and compiles the catalog with `HousePieceCatalog.GetPartSet()`, which caches the result on the resource, so all chunks share it. It creates the `Houses` node with one `MultiMeshInstance3D` per catalog part through `HousePartBatches`, and, outside the editor, one `HouseCollision` per lot. At runtime the lot list is read only then; lots added later are ignored.
+- Outside the editor, `_Ready` calls `Regenerate(ChunkSeed)`. In step 4 `ChunkCycler` calls `Regenerate` for every chunk placement.
+- `Regenerate(uint chunkSeed)` generates the blueprint of each lot with the seed `lot.ResolveSeed(chunkSeed, lotIndex)`, queues its pieces with `HousePartBatches.AddHouse(blueprint, lot.Transform)`, fits the lot's collision boxes and merges the house's bounds. It then sets the culling box and uploads the instances with `Commit()`. One `HouseGenerator` with the default style serves all chunks, so `Regenerate` must run on the main thread. Once the part buffers and the collision pools have grown, it creates and frees no nodes.
+- A lot that no archetype fits keeps no house and no active collision box. The generator's message becomes the lot's configuration warning and is printed when it first appears (`BuildingLot.SetHouseError`). `HasHouse(index)` tells whether a lot got a house. An unusable catalog leaves the chunk empty, with the error as the configuration warning of `ChunkBuildings`. Checked in a running game: with `LotR11` 3 m wide, chunk seed 7 gives 727 pieces instead of 760, `HasHouse(23)` is false, the lot has no active box, and its warning reads "No allowed archetype has a facade variant that fits a lot 3 m wide."; back at 8 m, the house and its three boxes return.
+- `LastSeed`, `LastPieceCount` and `LastRegenerationUsec` (from `Time.GetTicksUsec()`) describe the last regeneration; `Lots`, `Blueprints`, `Batches` and `Collision` expose its state for debug scenes and tests.
+
+### Instance buffers
+
+- `HousePartBatches` writes the instances of each part into a float array in the layout of `MultiMesh.Buffer`. `Commit()` uploads each part's array with one `Buffer` assignment and sets `visible_instance_count`. This replaces the `SetInstanceTransform` and `SetInstanceCustomData` calls of step 2, about 1 750 interop calls per chunk.
+- Layout, checked by reading the buffer back after `SetInstanceTransform` and `SetInstanceCustomData`: per instance, 12 floats for the transform as a row-major 3 × 4 matrix (X.x, Y.x, Z.x, origin.x, X.y, Y.y, Z.y, origin.y, X.z, Y.z, Z.z, origin.z), then 4 floats of custom data when `use_custom_data` is set. The array must hold exactly `instance_count` instances. The class reference does not document the layout.
+- An instance transform is lot transform · placement · adapter · part transform, all relative to the `Houses` node. The products use a private 3 × 4 float type instead of `Transform3D`. In a game started from the editor, GodotSharp loads from `GodotSharp/Api/Debug/`, whose `DebuggableAttribute` disables the JIT optimizer, and a `Transform3D` product took 283 ns there against 8 to 15 ns with the Release assembly. With `Transform3D`, writing the instances of a chunk took 930 µs in that configuration; with the private type it takes 146 µs (see [Performance](#performance)). The private type multiplies in the operation order of `Transform3D` and `Basis`: for chunk seeds 1, 2499 and 7, all 15 056, 14 560 and 15 184 buffer floats are bit-identical to the `Transform3D` results, with either GodotSharp assembly.
+- Capacity: a part's `instance_count` starts at 0. When a regeneration needs more instances, it grows to 1.25 times the need, which reallocates that buffer. Instances past `visible_instance_count` keep stale data. A part without instances is hidden: a MultiMesh without visible instances still passes culling and counts as a rendered object.
+- The culling box (`custom_aabb`) of every part is the union of the house boxes in chunk space: the lot width, from the bottom of the massing collider to 1 m above the parapet top, and from the back of the massing to 2 m in front of the facade (stoops project 1.546 m, cornices rise up to 0.18 m above the roof line). It is set before the upload, so the engine never computes it from the instances. Each part is culled as one object, so culling works per chunk and part.
+- Moving a chunk needs no update, because instance transforms are relative to the `Houses` node.
 
 ### Collision and pedestrian navigation
 
-Each lot has a `StaticBody3D` in group `PedestrianObstacles` with a fixed pool of `CollisionShape3D` nodes, each with its own `BoxShape3D`:
+Each lot gets a `HouseCollision`: an internal `StaticBody3D` named `Collision` in `ObstacleGroup`, with a pool of `CollisionShape3D` nodes, each with its own `BoxShape3D`. The pool starts with four boxes, the most a house of the default style needs (massing, stoop and two bay stacks), and grows when a blueprint has more colliders. The boxes:
 
 | Box | Extent in lot space |
 |---|---|
@@ -356,15 +380,24 @@ Each lot has a `StaticBody3D` in group `PedestrianObstacles` with a fixed pool o
 | Stoop, one per entry | 2.0 m wide; from the plinth bottom up to the landing; z from 0 to 1.546 |
 | Bay stack, one per bay column | 4.0 m wide; from F1 up to the roof line; z from 0 to 1.0 |
 
-That makes 72 boxes per chunk: 24 massing boxes, 24 stoops and 24 bay stacks.
+An 8 m lot always holds a `RowHouse` with one bay column and one entry, so each house uses three boxes: 72 active boxes of 96 per chunk, 24 massing boxes, 24 stoops and 24 bay stacks.
 
 - Box sizes are set through `BoxShape3D.Size`, never through node scale. The `CollisionShape3D` reference warns: "A non-uniformly scaled CollisionShape3D will likely not behave as expected."
 - Unused pool boxes are parked rather than disabled: size 0.01 m, 500 m below the lot. The class reference says `disabled` "should be changed with set_deferred", and regeneration runs inside the `BodyExited` callback. A deferred change could also land after the deferred navigation bake. Parked boxes lie outside every corridor, so the bake skips them.
-- Stoops project 1.546 m into the 5 m sidewalk and are cut out of the pedestrian corridor. Massing boxes end at the building line. Bay boxes start at F1, above the agent-height band, so they do not change the corridor.
+- Stoops project 1.546 m into the 5 m sidewalk and are cut out of the pedestrian corridor. Massing boxes end at the building line. Bay boxes start at F1, above the agent-height band, so they do not change the corridor. The corridor of `HillChunk` covers only the right-hand sidewalk (x > 0), so the left-hand stoops do not change it either.
+
+![Collision boxes](images/procedural-houses/chunk-collision.jpg)
+*The right-hand houses of chunk seed 1 seen from the left sidewalk, with Godot's visible collision shapes (cyan outlines): one massing box, one stoop and one bay stack per house.*
+
+Checked in `ChunkBuildingsTest.tscn`:
+
+- Physics point queries at the centres of all 72 active boxes find each box. After a regeneration inside an `Area3D.body_exited` callback, which runs during the physics step (`Engine.IsInPhysicsFrame()` returns true; Jolt Physics), all 72 are found again at their new positions, and no error is printed. `MoveChunk` therefore does not need to be deferred.
+- The navigation bake counts 25 obstructions with the generated houses, 1 when the lots' bodies are left out of the obstacle group, and 10 with the hand-placed houses.
+- For each right-hand stoop, the distance D from the box centre to the closest point of the navigation mesh (`NavigationServer3D.MapGetClosestPoint`) exceeds half the box diagonal R by at least 0.348 m, over chunk seeds 1, 7, 4242 and 123456789. The distance to the mesh changes by at most the distance moved, so every point of the box is at least D − R from the mesh: no point of a stoop box lies on it.
 
 ### Chunk cycling integration
 
-Planned changes:
+Planned changes (step 4):
 
 ```csharp
 // ChunkCycler
@@ -390,14 +423,15 @@ public void RegenerateBuildings(uint chunkSeed)
 ```
 
 - `ChunkCycler._Ready`: after collecting the pool, call `PlaceContent` for each chunk in Z order. Each navigation region's initial bake is deferred to later in the same frame, so it includes the houses.
-- `MoveChunk`, `MoveChunkToPosition` and `ResetChunks`: call `PlaceContent(chunk)` immediately before `chunk.CycleObstacles()`. The rebake requested there then reads the new collision boxes.
+- `MoveChunk`, `MoveChunkToPosition` and `ResetChunks`: call `PlaceContent(chunk)` immediately before `chunk.CycleObstacles()`. The rebake requested there then reads the new collision boxes. `ChunkBuildingsTest.Reseed` uses this order already; after `Reseed(7)` the rebake counts 25 obstructions, as for seed 1.
+- `ChunkBuildings._Ready` builds the houses of `ChunkSeed`, so a chunk shows houses without a cycler. Under `ChunkCycler` the first `PlaceContent` then regenerates each chunk a second time at startup, 0.4 to 0.6 ms per chunk (see [Performance](#performance)). An export that skips the build in `_Ready` would avoid it.
 
 ### Editor preview
 
-`BuildingLot` is a `[Tool]` script. In the editor, and in a running game when `PreviewInGame` is set, it builds a preview of its house with the realization code that `ChunkBuildings` will use:
+`BuildingLot` is a `[Tool]` script. In the editor, and in a running game when `PreviewInGame` is set, it builds a preview of its house with the realization code that `ChunkBuildings` uses:
 
 - `HousePieceCatalog.GetPartSet()` instantiates each source scene once and returns a `HousePartSet`: per part, the mesh, the transform adapter · node transform and the material. The set stays cached until the catalog, one of its pieces or one of their parts emits `changed`.
-- `HousePartBatches` creates one `MultiMeshInstance3D` per part. Parts whose material is a `ShaderMaterial`, such as the paint material, get custom data (`HousePart.UsesPaint`). `AddHouse(blueprint, lotTransform)` queues the placements; `Commit()` writes them with `SetInstanceTransform` and, for the parts with paint, `SetInstanceCustomData`, and sets `visible_instance_count`. The preview therefore takes paint from `INSTANCE_CUSTOM`, as the runtime does. This replaces the shader variant with per-instance uniforms planned before step 2, which would have needed a second paint path.
+- `HousePartBatches` creates one `MultiMeshInstance3D` per part. Parts whose material is a `ShaderMaterial`, such as the paint material, get custom data (`HousePart.UsesPaint`). `AddHouse(blueprint, lotTransform)` queues the placements; `Commit()` uploads them, one buffer per part (see [Instance buffers](#instance-buffers)). The preview therefore takes paint from `INSTANCE_CUSTOM`, as the runtime does. This replaces the shader variant with per-instance uniforms planned before step 2, which would have needed a second paint path.
 - The preview nodes are internal children of the lot (`InternalMode.Back`) without owner. The scene tree dock does not list them, `GetChildren()` does not return them, and `PackedScene.Pack` leaves them out, so they are never saved.
 - A change to an export that the preview reads (all but `SeedSalt` and `LockSeed`), and a `changed` signal of the catalog, queue a deferred rebuild; changes made before it runs share one rebuild. Entering the tree also queues one.
 - The editor reloads the C# assembly when it is rebuilt, also by `dotnet build` outside the editor. The serialization code that Godot's source generators emit restores the script's fields of Godot types, such as `_previewRoot` and `_outline`, but not the others, such as `_batches`, and it calls the export setters, which queue a rebuild. That rebuild therefore frees the children of the preview root, not the nodes listed in `_batches`. The `changed` connections between catalog, pieces, parts and lots use callables made from an object and a method name. These compare equal across a reload, unlike callables made from delegates, so the setters that the reload calls find the connection and do not add a second one.
@@ -410,17 +444,73 @@ The debug scene `assets/Scenes/Debug/BuildingLotPreview.tscn` has flat lots of 8
 ![Editor preview](images/procedural-houses/editor-preview.jpg)
 *The debug scene in the Godot 4.6 editor with the Compatibility renderer: flat lots of 8, 11, 16 and 18 m, preview seeds 1 to 4.*
 
-`ChunkBuildings` (step 3) is to preview a whole chunk for a given chunk seed.
+`ChunkBuildings` is also a `[Tool]` script and previews its whole chunk: in the editor it builds the houses of `ChunkSeed` into its `Houses` node with `Regenerate`, without collision bodies. A lot below a `ChunkBuildings` node builds no preview of its own and only draws its outline. A rebuild of the chunk preview is queued, deferred as for the lots, by a change of `ChunkSeed`, `ShowPreview` or `Catalog`, a `changed` signal of the catalog, a change of a lot's exports or transform, a lot entering or leaving the tree, and a change of the lots' order, which enters their seeds. Lot errors appear on the lot, catalog errors on `ChunkBuildings`. The C# assembly reload is handled as for the lots: `CreateBatches` frees the children of the restored `Houses` node, and a `Houses` node left without a reference by an earlier script instance is freed.
+
+Checked in the editor with `ChunkBuildingsTest.tscn` open, with a probe that printed the preview state every second:
+
+- The chunk preview held 10 part nodes with 1 005 instances (749 pieces, chunk seed 1). The lots had no previews of their own and drew 24 outlines; no collision body existed. `ChunkSeed` = 7 rebuilt it with 1 012 instances (760 pieces).
+- A 3 m wide `LotR11` showed its configuration warning and lost its house (967 instances); restoring the width restored it. `ShowPreview` hid and showed the houses.
+- Removing `LotL00` rebuilt the preview for 23 lots, and adding it back at index 0 restored the 1 012 instances. Moving `LotR00` to index 0 changed the cube buffer (compared by hash), and moving it back restored it.
+- A catalog part naming a missing mesh node hid the houses with the warning "Piece Cube: res://assets/models/default_cube.glb has no MeshInstance3D with a mesh at "Missing"." on `ChunkBuildings`; correcting it showed them again.
+- After a rebuild of the C# assembly while the editor was open, the chunk held one `Houses` node with 10 part nodes and one connection to the catalog's `changed` signal, and `ChunkSeed` = 9 rebuilt the preview (1 014 instances).
 
 ## Performance
 
-| Per chunk | Current, 20 houses | Procedural, 24 lots of 8 m |
+| Per chunk | Hand-placed, 20 houses | Generated, 24 lots of 8 m |
 |---|---|---|
-| Draws in the opaque pass | 765 mesh surfaces | 8 MultiMesh draws (10 when fire escapes occur); plus 300 surfaces for the 2 corner blocks that stay |
-| Triangles | 83 579, of which 35 896 in the corner blocks | mean 83 028, max 89 478; plus 35 896 for the corner blocks |
-| Piece instances | — | mean 750, max 788 |
-| Collision boxes | not counted | 72 |
-| Nodes created per regeneration | — | 0 |
+| Draw calls of the houses, in four views | 109 to 471, plus the corner blocks | 8, plus the corner blocks |
+| Triangles at full detail | 83 579, of which 35 896 in the corner blocks | 83 614 for chunk seed 1; plus 35 896 for the corner blocks |
+| Pieces | — | 749 for seed 1; 705 to 799 over 500 seeds |
+| Collision boxes | not counted | 72 active of 96 |
+| Regeneration | — | 0.41 ms mean, 0.76 ms max (optimized); 0.59 ms mean, 1.0 ms max (Debug) |
+| Nodes created per regeneration | — | 0 after the first |
+
+### Measured in the engine
+
+Setup: `ChunkBuildingsTest.tscn` with pedestrians off, chunk seed 1, 1280 × 720; Godot 4.6 .NET, Compatibility renderer, Mesa llvmpipe under Xvfb, a 4-core 2.1 GHz Xeon. Draw calls, objects and primitives come from the rendering monitors (`Performance.Monitor.RenderTotal*InFrame`) and were identical in repeated runs. The views are the four cameras of the scene (keys 1 to 4): the start and the middle of the run at street level, an overview from above the chunk start, and the right-hand facades from the left sidewalk. "No houses" is the generated chunk with its `Houses` node hidden, which keeps the corner blocks; the last two rows subtract it.
+
+| Draw calls | View 1 | View 2 | View 3 | View 4 |
+|---|---|---|---|---|
+| Hand-placed houses (the chunk as it is) | 770 | 436 | 807 | 193 |
+| Generated houses | 344 | 335 | 344 | 60 |
+| No houses, corner blocks kept | 336 | 327 | 336 | 52 |
+| Hand-placed houses alone | 434 | 109 | 471 | 141 |
+| Generated houses alone | 8 | 8 | 8 | 8 |
+
+- The generated houses take one draw call per part with instances: 8 for 24 row houses, 10 when fire escapes occur, which 8 m lots never have. Objects equal draw calls in every view. The draw calls of the whole frame drop by 55%, 23%, 57% and 69%.
+- A MultiMesh "can draw thousands of instances with a single draw call" (class reference). Without light nodes no shadow passes are drawn.
+
+Triangles:
+
+- At full detail the houses of seed 1 have 83 614 triangles: the index-array triangles of each part mesh times its visible instances (cube 12 × 210, bay 10 × 60, window sash 184 × 256, window glass 4 × 256, door 216 × 24, garage 212 × 16, dentil 130 × 135, dentil_small 130 × 48). The 18 hand-placed houses they replace have 47 683 (see [Hand-placed houses](#hand-placed-houses)). The prototype gives a mean of 83 028 and a maximum of 89 478 per chunk.
+- With LOD disabled (`mesh_lod_threshold` = 0) the primitives monitor counts exactly these numbers, part by part (each part hidden in turn).
+- With LOD enabled, the default, the monitor counts a MultiMesh drawn through the LOD path as a single instance: door 216, garage 212, dentil 130 and dentil_small 130 primitives, whatever their instance counts. The generated houses therefore read 51 936 primitives in every view. With the camera moved back and up along the street, 15 to 615 m before the start of the chunk, the door's count stays at 216 up to 165 m and drops to 154 from 315 m on: the monitor reports the per-instance triangles of the LOD in use. A MultiMesh uses one LOD for all its instances, chosen from its culling box, which spans the whole chunk; in all four views the parts drew at full detail. The window sash stays at 184 triangles per instance at every distance, so it has no LOD in use.
+- Disabling LOD changes 95 of 921 600 pixels in view 1 and none in view 4.
+- Windows (sash and glass) make up 58% of the full-detail triangles and dentil moldings 28%. A lower-detail window sash is the main lever if the triangle count needs to come down.
+
+Regeneration time, from `LastRegenerationUsec`, over 500 chunk seeds (2000 to 2499), after 1.5 s of warm-up regenerations so that the tiered JIT has replaced its first-tier code:
+
+| Configuration | Mean | Median | 95th percentile | Max |
+|---|---|---|---|---|
+| Debug assembly, Debug GodotSharp: a game started from the editor | 586 µs | 587 µs | 640 µs | 1 011 µs |
+| Optimized assembly (`-p:Optimize=true`), Release GodotSharp: as in an exported game | 413 µs | 412 µs | 443 µs | 759 µs |
+
+A second run of the Debug configuration gave a mean of 622 µs, a median of 613 µs, a 95th percentile of 680 µs and a maximum of 994 µs. Mean cost of each step over 300 seeds:
+
+| Step | Debug | Optimized |
+|---|---|---|
+| 24 blueprints (`HouseGenerator.Generate`) | 91.5 µs | 26.3 µs |
+| Instance transforms and paint (`AddHouse`) | 146.3 µs | 32.3 µs |
+| Culling box and upload (`SetCustomAabb`, `Commit`) | 27.3 µs | 21.6 µs |
+| 72 collision boxes (`HouseCollision.Apply`) | 295.1 µs | 308.5 µs |
+
+- The collision boxes take 53% of the time in the Debug configuration and 79% in the optimized one. Their cost lies in the engine: it does not change with the C# configuration.
+- Regenerating once per physics frame while the scene renders, the regeneration took a median of 974 µs (Debug) and 714 µs (optimized). The rest of that physics iteration, up to the next process frame, took a median of 93 µs and 84 µs longer than in iterations without a regeneration: 1 030 against 937 µs, and 1 052 against 968 µs.
+- The first regeneration of a chunk, which also creates its nodes and, for the first chunk, compiles the catalog, took 2.5 to 3.9 ms.
+- Over the 500 seeds a chunk had 705 to 799 pieces, 748.8 on average; the prototype gives a mean of 750 and a maximum of 788 over its 500 seeds. From the capacities set by seed 1 (cube 263, bay 75, window sash and glass 320 each, door 30, garage 20, dentil 169, dentil_small 60), three parts grew during the warm-up regenerations or at the first seed of the series, to garage 28, dentil 214 and dentil_small 113, identically in three runs of 2 427 to 3 392 warm-up regenerations. No part grew during the remaining 499 seeds.
+- The target of 2 ms per chunk on the main thread is met: the slowest regeneration took 1.0 ms in the Debug configuration and 0.76 ms in the optimized one.
+
+### Prototype statistics
 
 Instances per part over 500 run seeds (`chunkstats.mjs`):
 
@@ -435,12 +525,12 @@ Instances per part over 500 run seeds (`chunkstats.mjs`):
 | garage | 17.9 | 23 |
 | fireescape, fireescape_top | 0 | 0 (8 m lots hold only row houses) |
 
-- A MultiMesh "can draw thousands of instances with a single draw call" (class reference). Without light nodes no shadow passes are drawn.
-- Windows make up 57% of the procedural triangles (252.2 × 188) and dentil moldings 28%. A lower-detail window sash is the main lever if the triangle count needs to come down.
-- Regeneration target: under 2 ms per chunk on the main thread, covering 24 blueprints, about 1 750 `SetInstance*` calls and 72 box updates. The 1 750 calls are a transform for each of the 1 002 part instances (a window is two parts) and paint for the 750 palette-textured ones. Measure it with `Time.GetTicksUsec()` around `Regenerate`. If the interop calls dominate, write `MultiMesh.Buffer` in one call instead; its layout is not documented in the class reference and must be verified first.
-- Measured for the blueprints alone: 33 µs per chunk (24 lots of 8 m on ±17°, mean 750 pieces), 1.4 µs per house; Release build, .NET 8, one thread of a 2.1 GHz Xeon. The rest of the budget is left for the `MultiMesh` and collision updates.
-- Measured for the editor preview, Debug build in Godot on the same machine: the catalog compiles in 8.3 ms on first use. The first build of a lot takes 0.14 to 0.58 ms, node creation included; the first lot of a run takes 23 ms, one-time costs included. A warm rebuild takes 0.07 to 0.2 ms per house of 26 to 94 pieces, generation and `MultiMesh` writes included. Houses on the 8 m chunk lots have about 31 pieces (750 per chunk of 24), at the low end of that range: 24 rebuilds at 0.07 ms take 1.7 ms. Step 3 measures `Regenerate` in a Release build against the 2 ms target.
-- Acceptance: compare `Performance.Monitor.RenderTotalDrawCallsInFrame` before and after the change along the same camera path.
+- Measured for the blueprints alone, outside Godot: 33 µs per chunk (24 lots of 8 m on ±17°, mean 750 pieces), 1.4 µs per house; Release build, .NET 8, one thread of a 2.1 GHz Xeon.
+- Measured for the editor preview, Debug build in Godot on the same machine: the catalog compiles in 8.3 ms on first use. The first build of a lot takes 0.14 to 0.58 ms, node creation included; the first lot of a run takes 23 ms, one-time costs included. A warm rebuild takes 0.07 to 0.2 ms per house of 26 to 94 pieces, generation and `MultiMesh` writes included (step 2, with `SetInstanceTransform` calls).
+
+### Open points
+
+- Step 4 repeats the draw-call comparison in the game, along the run.
 - A MultiMesh is one object for the maximum-lights-per-object limit (class reference). This does not matter while the level has no lights, but must be revisited if street lights are added.
 
 ## Data Types
@@ -496,23 +586,25 @@ public readonly struct BoxCollider
 }
 ```
 
-- Values are `double`, as in the prototype, so both produce the same numbers. `ChunkBuildings` converts them to `float` when it writes transforms.
+- Values are `double`, as in the prototype, so both produce the same numbers. `HousePartBatches` and `HouseCollision` convert them to `float` when they write transforms and box sizes.
 - A blueprint is reused: `Generate` clears and refills its lists. Generation allocates nothing once the lists and the generator's buffers have grown (test `GenerationAllocatesNothingOnceWarm`).
 - `LotSpec` holds the `BuildingLot` exports the grammar reads. `SeedSalt`, `LockSeed` and `PreviewSeed` only select the seed and stay outside the generator.
 
-Engine-facing types, in namespace `HillBomb3d.Buildings` (`assets/Scripts/Buildings/`), step 2:
+Engine-facing types, in namespace `HillBomb3d.Buildings` (`assets/Scripts/Buildings/`), steps 2 and 3:
 
 | Type | Kind | Content |
 |---|---|---|
-| `HousePieceCatalog` | `Resource`, `[Tool]`, `[GlobalClass]` | `PaintMaterial`; `Pieces`, one `HousePieceDef` per `PieceId`; `GetPartSet()`; `DefaultPath` |
+| `HousePieceCatalog` | `Resource`, `[Tool]`, `[GlobalClass]` | `PaintMaterial`; `Pieces`, one `HousePieceDef` per `PieceId`; `GetPartSet()`; `DefaultPath`; `OrDefault(catalog)` |
 | `HousePieceDef` | `Resource`, `[Tool]`, `[GlobalClass]` | `Piece`, `Source` (`PackedScene`), `Adapter` (`Transform3D`), `Parts` |
 | `HousePartDef` | `Resource`, `[Tool]`, `[GlobalClass]` | `Label` (appended to the piece name), `MeshNode` (path in the source scene), `Shading` (`Paint`, `Imported` or `Override`), `MaterialOverride` |
 | `HousePartSet`, `HousePart` | classes | the compiled catalog: mesh, adapter · node transform, material and `UsesPaint` per part; `PartsOf(PieceId)`. `Compile` requires one entry with at least one part per `PieceId`, distinct part names, and nodes and materials that exist |
-| `HousePartBatches` | class | one `MultiMeshInstance3D` per part, with custom data for the parts with paint; `Clear`, `AddHouse`, `Commit`, `FreeNodes`; `PlacementTransform` |
-| `BuildingLot` | `Marker3D`, `[Tool]`, `[GlobalClass]` | lot exports, `ToLotSpec()`, `ResolveSeed(chunkSeed, lotIndex)`, outline and preview |
+| `HousePartBatches` | class | one `MultiMeshInstance3D` per part, with custom data for the parts with paint; `Clear`, `AddHouse`, `SetCustomAabb`, `Commit`, `CountOf`, `CapacityOf`, `Nodes`, `FreeNodes`. Writes `MultiMesh.Buffer` (see [Instance buffers](#instance-buffers)) |
+| `BuildingLot` | `Marker3D`, `[Tool]`, `[GlobalClass]` | lot exports, `ToLotSpec()`, `ResolveSeed(chunkSeed, lotIndex)`, outline and preview; below a `ChunkBuildings` node the chunk builds its house |
+| `ChunkBuildings` | `Node3D`, `[Tool]`, `[GlobalClass]` | `ChunkSeed`, `ShowPreview`, `Catalog`, `ObstacleGroup`; `Regenerate(chunkSeed)`, `HasHouse(index)`; `Lots`, `Blueprints`, `Batches`, `Collision`, `LastSeed`, `LastPieceCount`, `LastRegenerationUsec`; chunk preview |
+| `HouseCollision` | class | the collision of one lot: an internal `StaticBody3D` with a pool of boxes that grows on demand; `Apply(blueprint)`, `Clear()`, `Body`, `PoolSize`, `ActiveCount` |
 
 - `assets/models/Environment/Buildings/house_piece_catalog.tres` holds the nine pieces of the [catalog table](#convention-and-adapters) as ten parts: the window has `Sash` (paint) and `Glass` (imported material); the fire escapes use the material override.
-- Setters of the three resource types emit `changed`, and each resource forwards the `changed` signals of the resources in its arrays, so an edit anywhere in the catalog reaches the lots that preview with it. The connections survive C# assembly reloads without duplicates (see [Editor preview](#editor-preview)).
+- Setters of the three resource types emit `changed`, and each resource forwards the `changed` signals of the resources in its arrays, so an edit anywhere in the catalog reaches the lots and chunks that preview with it. The connections survive C# assembly reloads without duplicates (see [Editor preview](#editor-preview)).
 - `HouseStyleResource`, the grammar parameters as a resource for inspector tuning, is deferred to step 5.
 - Unit tests: `tests/HouseGenerator.Tests/` (xUnit, net8.0) compiles the generator sources directly. Neither `HillBomb3d.sln` nor `HillBomb3d.csproj` references it, so Godot builds do not build it. The SDK's default compile items include every `.cs` file below the project directory, so `HillBomb3d.csproj` has `<Compile Remove="tests/**" />`, and `tests/` has a `.gdignore`.
 
@@ -538,6 +630,8 @@ Engine-facing types, in namespace `HillBomb3d.Buildings` (`assets/Scripts/Buildi
 - Bay cornices are three straight segments with unmitred corners.
 - Paint variety is limited to the 64 palette cells.
 - The garage keeps its authored colours: its surround does not follow the trim colour.
+- All instances of a part in a chunk share one LOD, chosen from the chunk-wide culling box, so the houses of the chunk the camera is in always draw at full detail.
+- At runtime `ChunkBuildings` reads its lots once, on its first regeneration.
 
 ## Verification Plan
 
@@ -557,12 +651,19 @@ In the engine, done in step 2 with Godot 4.6 .NET, the Compatibility renderer an
 - Assembly reload, in the editor with the debug scene open: a probe printed every second the preview nodes of each lot and the connections of the `changed` signals, then the assembly was rebuilt with `dotnet build`. Before the fix in [Editor preview](#editor-preview), each lot's preview root held 20 MultiMesh nodes after the reload instead of 10, and the `changed` signals of a catalog piece and of its part held two connections instead of one. With the fix, the counts stay at 10 and one, and an edit to a catalog part made after the reload hides and restores all ten previews.
 - Saving: packed with `PackedScene.Pack` while the previews exist, the debug scene holds its 17 authored nodes and no preview node. `GetChildCount()` of a lot returns 0, `GetChildCount(true)` 2.
 
-In the engine, steps 3 and 4:
+In the engine, done in step 3 with the same setup and `ChunkBuildingsTest.tscn`:
 
-6. Draw calls before and after, from the rendering monitor.
-7. Regeneration time per chunk, logged, against the 2 ms target.
-8. After a rebake, no point inside a stoop box lies on the pedestrian navigation mesh (checked with `NavigationServer3D.MapGetClosestPoint`).
-9. No physics server errors when regenerating from the `BodyExited` callback. If errors appear, defer the whole `MoveChunk` call, which keeps regeneration and rebake in order.
+6. Draw calls before and after, from the rendering monitor: 8 for the generated houses against 109 to 471 for the hand-placed ones, in four views (table in [Performance](#performance)).
+7. Regeneration time per chunk against the 2 ms target: mean 0.41 ms and maximum 0.76 ms with optimized assemblies, mean 0.59 ms and maximum 1.0 ms in a game started from the editor, over 500 seeds ([Performance](#performance)).
+8. After a rebake, no point inside a stoop box lies on the pedestrian navigation mesh: the closest mesh point (`NavigationServer3D.MapGetClosestPoint`) to each stoop centre lies at least 0.348 m farther away than half the box diagonal, over four chunk seeds ([Collision and pedestrian navigation](#collision-and-pedestrian-navigation)).
+9. No physics server errors when regenerating from an `Area3D.body_exited` callback, and every active box is found by a point query afterwards. Deferring `MoveChunk` is not needed.
+10. The private transform math of `HousePartBatches` gives bit-identical buffers to `Transform3D` for three chunk seeds, and the step 2 debug scene renders pixel-identical before and after the step 3 changes to `HousePartBatches` (8 screenshots, 0 differing pixels).
+11. Editor: the chunk preview, its rebuilds and errors, and the C# assembly reload (list in [Editor preview](#editor-preview)).
+
+In the engine, step 4:
+
+12. Houses change on every chunk cycle, and the draw calls along the run, before and after, from the rendering monitor.
+13. Pedestrians walk around the stoops of the chunks in the game.
 
 ## Implementation Plan
 
@@ -570,7 +671,7 @@ In the engine, steps 3 and 4:
 |---|---|---|---|
 | 1 | Generator port: `HouseRandom`, `HouseHash`, `HouseGenerator`, blueprint and style types; unit tests | reference values and invariants pass; the fixture matches the prototype | done |
 | 2 | Catalog resource, paint shader, editor preview on `BuildingLot` | a lot previews in the editor with paint and shading | done |
-| 3 | `ChunkBuildings`: MultiMesh realization and collision pool | one chunk shows generated houses; draw calls measured | |
+| 3 | `ChunkBuildings`: MultiMesh realization and collision pool | one chunk shows generated houses; draw calls measured | done |
 | 4 | Chunk integration: seeds in `ChunkCycler`, `HillChunk.RegenerateBuildings`, 24 lots in `HillChunk.tscn`, hand-placed houses removed except the corners | houses change on every cycle; pedestrians walk around stoops | |
 | 5 | Tuning and art pass: shade values, weights, `HouseStyleResource`, new pieces as they arrive | — | |
 
@@ -579,22 +680,23 @@ In the engine, steps 3 and 4:
 | File | Status | Purpose |
 |---|---|---|
 | `docs/procedural-houses-design.md` | new | this document |
-| `docs/images/procedural-houses/*.jpg` | new | prototype renders; `editor-preview.jpg` from the engine |
+| `docs/images/procedural-houses/*.jpg` | new | prototype renders; `editor-preview.jpg`, `chunk-street.jpg` and `chunk-collision.jpg` from the engine |
 | `tools/house-grammar-prototype/` | new | reference grammar, invariant checks, chunk statistics, renderer, asset measurements, test fixture export; see its `README.md` |
 | `assets/Scripts/Buildings/Generation/*.cs` | new | generator, validator and paint encoding, without engine types |
 | `tests/HouseGenerator.Tests/` | new | unit tests and the prototype fixture |
 | `tests/.gdignore`, `tests/.gitignore` | new | keep Godot and git away from test builds |
 | `HillBomb3d.csproj` | changed | excludes `tests/**` from the game assembly |
-| `assets/Scripts/Buildings/BuildingLot.cs` | new | lot node, outline, editor preview |
+| `assets/Scripts/Buildings/BuildingLot.cs` | new | lot node, outline, editor preview; defers to a `ChunkBuildings` parent |
 | `assets/Scripts/Buildings/HousePieceCatalog.cs`, `HousePieceDef.cs`, `HousePartDef.cs` | new | catalog resources |
-| `assets/Scripts/Buildings/HousePartSet.cs`, `HousePartBatches.cs` | new | compiled catalog; MultiMesh writer shared with `ChunkBuildings` |
-| `assets/Scripts/Buildings/**/*.cs.uid`, `assets/materials/house_paint.gdshader.uid`, `assets/Scenes/Debug/BuildingLotPreview.cs.uid` | new | Godot uids |
+| `assets/Scripts/Buildings/HousePartSet.cs`, `HousePartBatches.cs` | new | compiled catalog; MultiMesh buffer writer shared by `BuildingLot` and `ChunkBuildings` |
+| `assets/Scripts/Buildings/ChunkBuildings.cs`, `HouseCollision.cs` | new | houses of one chunk: MultiMesh realization, collision box pool, chunk preview |
+| `assets/Scripts/Buildings/**/*.cs.uid`, `assets/materials/house_paint.gdshader.uid`, `assets/Scenes/Debug/BuildingLotPreview.cs.uid`, `ChunkBuildingsTest.cs.uid` | new | Godot uids |
 | `assets/materials/house_paint.gdshader`, `house_paint.tres` | new | palette remap and shading |
 | `assets/materials/house_palette.png` | new | lossless copy of the palette for the paint shader |
 | `assets/materials/house_fire_escape.tres` | new | dark metal for the fire escapes |
 | `assets/models/Environment/Buildings/house_piece_catalog.tres` | new | piece catalog |
 | `assets/Scenes/Debug/BuildingLotPreview.tscn`, `BuildingLotPreview.cs` | new | debug scene for lot previews |
-| `assets/Scripts/Buildings/ChunkBuildings.cs` | planned | MultiMesh realization, collision pool |
+| `assets/Scenes/Debug/ChunkBuildingsTest.tscn`, `ChunkBuildingsTest.cs` | new | debug scene: one `HillChunk` with 24 generated houses, camera views, reseeding and rendering counts |
 | `assets/Scripts/Buildings/HouseStyleResource.cs` | planned (step 5) | grammar parameters for inspector tuning |
 | `assets/Scripts/ChunkCycler.cs`, `assets/Scripts/HillChunk.cs` | planned changes | seeding and regeneration calls |
 | `assets/Scenes/HillChunk.tscn` | planned changes | 24 `BuildingLot` nodes replace the hand-placed houses |
