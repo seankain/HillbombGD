@@ -54,13 +54,13 @@ The main challenge is entry detection — the transition from ground to wall nee
 
 Differentiate between minor bumps and crashes based on impact force.
 
-The crash bail is implemented in `BoardController` (`CheckForCrash` / `EnterCrash` / `UpdateCrash`): hard horizontal impacts above `CrashImpactThreshold` disable board and camera control. The rider falls as a ragdoll (`RiderRagdoll`), and `CrashReplay` replays the last seconds of riding and the fall in a loop, with a camera that follows the rider until the player takes it, until the player resets (see [board-controller-design.md](board-controller-design.md#crash-ragdoll-and-replay)). Still open: a sub-threshold "bump" response (speed reduction / yaw perturbation) and a score display.
+The crash bail is implemented in `BoardController` (`CheckForCrash` / `EnterCrash` / `UpdateCrash`): hard horizontal impacts above `CrashImpactThreshold` disable board and camera control. The rider falls as a ragdoll (`RiderRagdoll`), and `CrashReplay` replays the last seconds of riding and the fall in a loop, with a camera at the crash site that pans and zooms to keep the rider framed until the player takes it, until the player resets (see [board-controller-design.md](board-controller-design.md#crash-ragdoll-and-replay)). Still open: a sub-threshold "bump" response (speed reduction / yaw perturbation) and a score display.
 
 Possible extensions of the replay:
 - Keep the recording across a `ChunkCycler` world origin shift (offset the frames before it)
 - Record actors added to `MovableObstacles` after the start
 - Return knocked-down pedestrians to their animation on reset (`MobileNpc.Unragdoll()` is never called)
-- A key that hands the replay camera back to following the rider; a fixed side view
+- A key that hands the replay camera back to tracking the rider; a choice of camera places (a side view, the chase view)
 
 Implementation approach:
 - Override `_PhysicsProcess` to check collision info from `MoveAndSlide()` via `GetSlideCollisionCount()` / `GetSlideCollision()`

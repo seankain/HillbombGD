@@ -4,27 +4,34 @@ extends SceneTree
 ## BoardController.tscn.
 ##
 ## Builds a slope that ends at a wall, with a car that this script drives and a pedestrian beside
-## the run, and lets the board roll into the wall twice. Checks that:
+## the run, and lets the board roll into the wall three times. Checks that:
 ## - the recording keeps CrashReplay.PreCrashSeconds of riding;
 ## - the crash turns the rider into a ragdoll of fitted convex hulls whose joints start closed and
 ##   within their limits; the skeleton follows the bodies;
 ## - the joints give no more than a bound through the impact, and are closed and within their
 ##   limits once the ragdoll is at rest;
-## - the ragdoll comes to rest, the tree pauses and the replay starts in the spectator camera;
+## - the ragdoll comes to rest, the tree pauses and the view fades to black over
+##   CrashReplay.FadeOutSeconds; the replay then starts in the spectator camera and the view fades
+##   back in over CrashReplay.FadeInSeconds;
 ## - the replay shows the recorded board, rider, car and pedestrian at the ticks it plays;
-## - until the first look or move input the spectator camera follows the rider from behind, along
-##   the board's travel at the crash, at the set distance and height, keeping the rider in view;
-##   pausing does not stop it, moving does; when the replay starts over it cuts back to the rider,
-##   and a camera the player has taken stays where it is;
+## - until the first look or move input the spectator camera stands still where the view was at
+##   the crash, moved CrashReplay.CrashViewAside across the board's travel, and clear of the rider;
+##   it first looks at the rider at rest, pans over to the rider in FreeFlyCamera.PanSeconds, then
+##   keeps the rider in view and zooms with its distance so that the rider keeps its size; pausing
+##   does not stop it; when the replay starts over it pans over to the rider again from where it
+##   looks; moving hands the camera to the player and the view zooms back out; a camera the player
+##   has taken stays where it is when the replay starts over;
 ## - the replay pauses and resumes (P) and loops; the spectator camera moves (W, E) and turns (mouse);
 ## - Reset (R) ends the replay: the tree runs, the board is back at the start with the rider on it,
-##   animated and with its leg IK, and the car and the pedestrian have their settings back;
-## - a second crash is recorded and replayed the same way.
+##   animated and with its leg IK, the view is clear, and the car and the pedestrian have their
+##   settings back;
+## - a second crash is recorded and replayed the same way, and Reset during the fade to black of a
+##   third crash ends it the same way.
 ##
 ## Run from the project root after building the C# project:
 ##   godot --headless --path . --fixed-fps 60 -s res://tools/crash_replay_check.gd
-## With a display, "-- --shots=<directory>" also saves screenshots there, and "-- --hulls" draws
-## the collision shapes. "-- --trace" prints the joint angles at the crash and the ragdoll's motion
+## With a display, the frame at the switch to the replay is also checked for black,
+## "-- --shots=<directory>" saves screenshots there, and "-- --hulls" draws the collision shapes. "-- --trace" prints the joint angles at the crash and the ragdoll's motion
 ## and joints in every step of a fall.
 ## Exits with code 1 if a check fails.
 
@@ -58,9 +65,20 @@ const REPLAY_POSITION_TOLERANCE := 1e-4 # m
 const REPLAY_BONE_TOLERANCE := 1e-3 # m
 const REPLAY_ROTATION_TOLERANCE := 1e-3 # quaternion component
 const CAMERA_MOVE_TOLERANCE := 0.02 # m
-const FOLLOW_TOLERANCE := 0.01 # m, the follow offset and the focus on the hips once settled
-const FOLLOW_HEADING_TOLERANCE := 3.0 # degrees, the camera's heading against the board's travel
-const FOLLOW_VIEW_TOLERANCE := 0.25 # the hips' distance from the view centre, in view heights
+const FPS := 60.0 # frames per second, as --fixed-fps sets it
+const FADE_FRAME_TOLERANCE := 1 # frames
+const VIEW_POSITION_TOLERANCE := 1e-4 # m, the tracking camera against where it stands
+const VIEW_ASIDE_TOLERANCE := 1e-3 # m
+const ACROSS_TOLERANCE := 0.02 # cosine of the angle between the move aside and the board's travel
+const AIM_TOLERANCE := 0.5 # degrees, the first view against the direction of the rider at rest
+const FOV_TOLERANCE := 0.5 # degrees
+const PAN_FRAME_TOLERANCE := 2 # frames
+const TRACK_VIEW_TOLERANCE := 0.25 # the hips' distance from the view centre after the pan, in view heights
+const SETTLED_VIEW_TOLERANCE := 0.01 # view heights, the hips at rest once the view has settled
+const FRAMING_BAND := 0.3 # the rider's size on screen against the set framing, as a fraction of it
+const ZOOM_RANGE := 15.0 # degrees, at least, between the zoom on the rider far and near
+const CLEARANCE := 1.5 # m, between the tracking camera and the rider's hips and head
+const BLACK_FRACTION := 0.95 # of the view, dark, at the switch to the replay
 
 var shots_dir := ""
 var draw_hulls := false
@@ -73,6 +91,8 @@ var rider: Node3D
 var skeleton: Skeleton3D
 var spectator: Camera3D
 var board_camera: Camera3D
+var hud: CanvasLayer
+var rendering := false
 var car: Node3D
 var pedestrian: Node3D
 var pedestrian_skeleton: Skeleton3D
@@ -117,14 +137,29 @@ var step := 0
 var step_frame := 0
 var saved := {}
 
-# Spectator camera following the rider.
-var follow_frames := 0
-var follow_lost := 0
-var follow_view_max := 0.0
-var follow_first := {}
-var follow_at_crash := {}
+# Spectator camera tracking the rider.
+var track_frames := 0
+var track_lost := 0
+var pan_frames := 0
+var track_view_max := 0.0
+var track_position_error := 0.0
+var track_clearance := INF
+var crash_view_clearance := INF
+var framing_min := INF
+var framing_max := 0.0
+var zoom_far := {}
+var zoom_near := {}
+var first_forward := Vector3.FORWARD
+var pan_end := {}
 var loops_seen := 0
 var camera_last := Vector3.ZERO
+var forward_last := Vector3.FORWARD
+
+# Fade to black and back.
+var fade_last := 0.0
+var fade_steady := true
+var fade_in_frames := 0
+var fade_in_done := false
 
 
 func _initialize() -> void:
@@ -135,7 +170,8 @@ func _initialize() -> void:
 			draw_hulls = true
 		elif arg == "--trace":
 			trace = true
-	if DisplayServer.get_name() == "headless":
+	rendering = DisplayServer.get_name() != "headless"
+	if not rendering:
 		shots_dir = ""
 	debug_collisions_hint = draw_hulls
 
@@ -149,6 +185,7 @@ func _initialize() -> void:
 	rider_rest = rider.transform
 	spectator = board.get_node("CrashReplay/SpectatorCamera") as Camera3D
 	board_camera = board.get_node("CameraController/Camera3D") as Camera3D
+	hud = board.get_node("CrashReplay/ReplayHud") as CanvasLayer
 	skeleton = rider.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	head_bone = skeleton.find_bone("Head")
 	hips_bone = skeleton.find_bone("Hips")
@@ -331,12 +368,19 @@ func _process(delta: float) -> bool:
 				shot("crash_%d" % run)
 			if frame - saved.get("crash_frame", frame) == 40:
 				shot("fall_%d" % run)
-			if replay.get("StateName") == "Replaying":
+			var state: String = replay.get("StateName")
+			if state == "FadingOut":
+				on_fade_started()
+				begin("fade")
+			elif state == "Replaying":
+				check("view fades to black before the replay", false)
 				on_replay_started()
 				begin("replay")
 			elif phase_time > FALL_TIMEOUT:
 				check("replay within %.0f s of the crash" % FALL_TIMEOUT, false)
 				return finish()
+		"fade":
+			return run_fade_steps()
 		"replay":
 			return run_replay_steps()
 		"done":
@@ -386,6 +430,58 @@ func on_crash() -> void:
 	check("joints start closed: largest gap %.6f m" % start["gap"], start["gap"] < START_GAP_TOLERANCE)
 	check("joints start within their limits: largest excess %.3f deg" % start["over"], start["over"] < START_ANGLE_TOLERANCE)
 	check("state Falling", replay.get("StateName") == "Falling")
+	var crash_view: Vector3 = replay.get("CrashViewPosition")
+	check("view position at the crash kept: %.6f m from the board camera" % crash_view.distance_to(board_camera.global_position),
+		crash_view.distance_to(board_camera.global_position) < VIEW_POSITION_TOLERANCE)
+
+
+## In the first frame of the fade to black after the fall.
+func on_fade_started() -> void:
+	saved["fade_frame"] = frame
+	saved["rest_hips"] = hips_position()
+	fade_last = hud.get("FadeOpacity")
+	fade_steady = true
+	print("== run %d: fall over after %.2f s; fading to black" % [run, fall_ticks / float(Engine.physics_ticks_per_second)])
+	check("tree paused for the fade", paused)
+	check("fade starts from a clear view: opacity %.3f" % fade_last, fade_last < 0.05)
+	check("board camera still current while the view fades", board_camera.current and not spectator.current)
+	var image := shot("rest_%d" % run)
+	if image != null:
+		check("view before the fade is not dark: %.1f%% dark" % (100.0 * dark_fraction(image)), dark_fraction(image) < 0.5)
+
+
+## Watches the fade to black, one frame at a time, until the replay starts; in the third run,
+## resets during it.
+func run_fade_steps() -> bool:
+	step_frame += 1
+	var opacity: float = hud.get("FadeOpacity")
+	if run == 2:
+		if step_frame == 10:
+			saved["fade_opacity"] = opacity
+			key(KEY_R, true)
+		elif step_frame == 11:
+			key(KEY_R, false)
+		elif step_frame == 14:
+			print("== run %d: Reset during the fade" % run)
+			check("the fade was under way when R was pressed: opacity %.3f" % saved["fade_opacity"],
+				saved["fade_opacity"] > 0.0 and saved["fade_opacity"] < 1.0)
+			check_reset()
+			phase = "done"
+		return false
+	var state: String = replay.get("StateName")
+	if state == "Replaying":
+		on_replay_started()
+		begin("replay")
+		return false
+	if opacity <= fade_last or not paused:
+		fade_steady = false
+	fade_last = opacity
+	if step_frame == 15:
+		shot("fade_out_%d" % run)
+	if step_frame > int(2.0 * FPS * float(replay.get("FadeOutSeconds"))) + 10:
+		check("replay starts after the fade to black", false)
+		return finish()
+	return false
 
 
 func on_replay_started() -> void:
@@ -411,20 +507,60 @@ func on_replay_started() -> void:
 	check("spectator camera current", spectator.current)
 	check("cars and pedestrians recorded: %d" % replay.get("RecordedActorCount"), replay.get("RecordedActorCount") == 2)
 	check("car sync to physics off during the replay", not car.get("sync_to_physics"))
-	check("spectator camera follows the rider", spectator.get("Following"))
-	shot("rest_%d" % run)
+	var fade_frames := frame - int(saved.get("fade_frame", frame))
+	var expected_fade := int(round(float(replay.get("FadeOutSeconds")) * FPS))
+	check("view fades to black in %.2f s, the opacity rising in every frame: %d frames (expected %d), steady %s" % [
+		replay.get("FadeOutSeconds"), fade_frames, expected_fade, fade_steady],
+		absi(fade_frames - expected_fade) <= FADE_FRAME_TOLERANCE and fade_steady)
+	check("view black when the replay starts: opacity %.4f" % hud.get("FadeOpacity"), float(hud.get("FadeOpacity")) > 0.999)
+	var image := shot("black_%d" % run)
+	if image != null:
+		check("rendered view black when the replay starts: %.1f%% dark" % (100.0 * dark_fraction(image)),
+			dark_fraction(image) > BLACK_FRACTION)
+
+	check("spectator camera tracks the rider", spectator.get("Tracking"))
+	var view_position: Vector3 = replay.get("ReplayViewPosition")
+	var crash_view: Vector3 = replay.get("CrashViewPosition")
+	var aside := view_position - crash_view
+	var travel: Vector3 = rec_board[crash_tick - 1] - rec_board[crash_tick - 2]
+	var across := absf(aside.normalized().dot(Vector3(travel.x, 0.0, travel.z).normalized()))
+	check("spectator camera stands %.4f m (set %.2f m) aside of where the view was at the crash, level (%.6f m), across the board's travel (cosine %.4f)" % [
+		aside.length(), replay.get("CrashViewAside"), aside.y, across],
+		absf(aside.length() - float(replay.get("CrashViewAside"))) < VIEW_ASIDE_TOLERANCE and absf(aside.y) < VIEW_POSITION_TOLERANCE
+		and across < ACROSS_TOLERANCE)
+	check("spectator camera at that place: %.6f m" % spectator.global_position.distance_to(view_position),
+		spectator.global_position.distance_to(view_position) < VIEW_POSITION_TOLERANCE)
+	var aim_error := rad_to_deg((-spectator.global_basis.z).angle_to(saved["rest_hips"] - view_position))
+	check("first view looks at the rider at rest: %.3f deg off" % aim_error, aim_error < AIM_TOLERANCE)
+	var view_fov: float = spectator.get("ViewFov")
+	check("first view keeps the field of view of the board camera: %.3f deg (board camera %.3f deg)" % [spectator.fov, board_camera.fov],
+		absf(spectator.fov - board_camera.fov) < FOV_TOLERANCE and absf(view_fov - board_camera.fov) < 1e-4)
 	compared = 0
 	compare_head_frames = 0
 	compare_pedestrian_frames = 0
 	for key in compare_errors:
 		compare_errors[key] = 0.0
-	follow_frames = 0
-	follow_lost = 0
-	follow_view_max = 0.0
-	follow_first = {}
-	follow_at_crash = {}
+	# This frame shows the first update of the camera, as the first frame of the fade back in.
+	track_frames = 0
+	track_lost = 0
+	pan_frames = 1 if spectator.get("Panning") else 0
+	track_view_max = 0.0
+	track_position_error = 0.0
+	track_clearance = INF
+	crash_view_clearance = INF
+	framing_min = INF
+	framing_max = 0.0
+	zoom_far = {}
+	zoom_near = {}
+	first_forward = -spectator.global_basis.z
+	pan_end = {}
 	loops_seen = 0
 	camera_last = spectator.global_position
+	forward_last = -spectator.global_basis.z
+	fade_last = hud.get("FadeOpacity")
+	fade_steady = true
+	fade_in_frames = 1
+	fade_in_done = false
 
 
 ## The rider's hips in world space, as shown now.
@@ -432,60 +568,92 @@ func hips_position() -> Vector3:
 	return skeleton.global_transform * skeleton.get_bone_global_pose(hips_bone).origin
 
 
-## The spectator camera's offset from the point it follows, against the set distance and height:
-## the larger of the two errors, m.
-func follow_offset_error() -> float:
-	var focus: Vector3 = spectator.get("FollowFocus")
-	var offset := spectator.global_position - focus
-	var horizontal := Vector2(offset.x, offset.z).length()
-	return maxf(absf(horizontal - float(spectator.get("FollowDistance"))), absf(offset.y - float(spectator.get("FollowHeight"))))
+## The rider's head in world space, as shown now.
+func head_position() -> Vector3:
+	return skeleton.global_transform * skeleton.get_bone_global_pose(head_bone).origin
 
 
-## Follow measurements for one replay frame: whether the camera follows, how far from the view
-## centre the hips are, and where camera and hips are at the first frame and at the crash.
-func measure_follow() -> void:
-	var tick := int(replay.get("PlaybackTick"))
-	var hips := hips_position()
-	if not spectator.get("Following"):
-		follow_lost += 1
-		return
-	follow_frames += 1
+## How far a point is from the centre of the spectator camera's view, in view heights; 1 behind it.
+func off_centre(point: Vector3) -> float:
+	if spectator.is_position_behind(point):
+		return 1.0
 	var view_size := root.get_visible_rect().size
-	var off_centre := 1.0
-	if not spectator.is_position_behind(hips):
-		off_centre = (spectator.unproject_position(hips) - view_size * 0.5).length() / view_size.y
-	follow_view_max = maxf(follow_view_max, off_centre)
-	if follow_first.is_empty():
-		follow_first = {"camera": spectator.global_position, "hips": hips}
-	if tick == crash_tick:
-		follow_at_crash = {"camera": spectator.global_position, "hips": hips, "basis": spectator.global_basis}
+	return (spectator.unproject_position(point) - view_size * 0.5).length() / view_size.y
 
 
-## Checks the follow camera over the riding and the first second of the fall.
-func check_follow() -> void:
-	check("spectator camera follows the rider in every frame before any input: %d of %d" % [
-		follow_frames, follow_frames + follow_lost], follow_lost == 0 and follow_frames > 0)
-	check("rider in view while followed: hips at most %.2f view heights from the centre" % follow_view_max,
-		follow_view_max < FOLLOW_VIEW_TOLERANCE)
-	if follow_at_crash.is_empty() or follow_first.is_empty():
-		check("followed frames include the crash", false)
+## The field of view, degrees, in which the rider fills the spectator camera's set framing at a distance.
+func framing_fov(distance: float) -> float:
+	var height: float = spectator.get("SubjectHeight")
+	var framing: float = spectator.get("Framing")
+	return rad_to_deg(2.0 * atan(height / (2.0 * maxf(distance, 1e-3) * framing)))
+
+
+## Tracking measurements for one replay frame: where the camera stands, how close the rider comes,
+## the pan over, how far from the view centre the hips are after it, and the zoom.
+func measure_tracking() -> void:
+	if not spectator.get("Tracking"):
+		track_lost += 1
 		return
-	var camera_moved: float = (follow_at_crash["camera"] - follow_first["camera"]).length()
-	var hips_moved: float = (follow_at_crash["hips"] - follow_first["hips"]).length()
-	check("camera travels with the rider up to the crash: %.2f m, hips %.2f m" % [camera_moved, hips_moved],
-		hips_moved > 10.0 and camera_moved > 0.9 * hips_moved and camera_moved < 1.02 * hips_moved)
-	var travel: Vector3 = rec_board[crash_tick - 1] - rec_board[crash_tick - 2]
-	var forward: Vector3 = -(follow_at_crash["basis"] as Basis).z
-	var heading_error := rad_to_deg(Vector2(travel.x, travel.z).angle_to(Vector2(forward.x, forward.z)))
-	check("camera looks along the board's travel at the crash: %.2f deg off" % absf(heading_error),
-		absf(heading_error) < FOLLOW_HEADING_TOLERANCE)
-	check("camera at the set distance and height from its focus: error %.5f m" % follow_offset_error(),
-		follow_offset_error() < 1e-3)
+	track_frames += 1
+	var hips := hips_position()
+	var head := head_position()
+	var position := spectator.global_position
+	track_position_error = maxf(track_position_error, position.distance_to(replay.get("ReplayViewPosition")))
+	track_clearance = minf(track_clearance, minf(position.distance_to(hips), position.distance_to(head)))
+	var crash_view: Vector3 = replay.get("CrashViewPosition")
+	crash_view_clearance = minf(crash_view_clearance, minf(crash_view.distance_to(hips), crash_view.distance_to(head)))
+	if spectator.get("Panning"):
+		pan_frames += 1
+		return
+	if pan_end.is_empty():
+		pan_end = {"forward": -spectator.global_basis.z, "tick": float(replay.get("PlaybackTick"))}
+	track_view_max = maxf(track_view_max, off_centre(hips))
+	var distance := position.distance_to(hips)
+	var fov := spectator.fov
+	if zoom_far.is_empty() or distance > float(zoom_far["distance"]):
+		zoom_far = {"distance": distance, "fov": fov}
+	if zoom_near.is_empty() or distance < float(zoom_near["distance"]):
+		zoom_near = {"distance": distance, "fov": fov}
+	var min_fov: float = spectator.get("MinFov")
+	var max_fov: float = spectator.get("MaxFov")
+	var wanted := framing_fov(distance)
+	if wanted > min_fov + 1.0 and wanted < max_fov - 1.0 and fov > min_fov + 1.0 and fov < max_fov - 1.0:
+		var size := float(spectator.get("SubjectHeight")) / (2.0 * distance * tan(deg_to_rad(fov) * 0.5))
+		framing_min = minf(framing_min, size)
+		framing_max = maxf(framing_max, size)
+
+
+## Checks the tracking camera over the riding and the first second of the fall.
+func check_tracking() -> void:
+	check("spectator camera tracks the rider in every frame before any input: %d of %d" % [
+		track_frames, track_frames + track_lost], track_lost == 0 and track_frames > 0)
+	check("spectator camera stands still while it tracks: %.6f m from its place at most" % track_position_error,
+		track_position_error < VIEW_POSITION_TOLERANCE)
+	var expected_pan := int(round(float(spectator.get("PanSeconds")) * FPS))
+	check("pan over to the rider takes %.2f s: %d frames (expected %d)" % [spectator.get("PanSeconds"), pan_frames, expected_pan],
+		absi(pan_frames - expected_pan) <= PAN_FRAME_TOLERANCE)
+	if pan_end.is_empty():
+		check("pan over ends before the crash", false)
+		return
+	print("   the pan turns the view %.1f deg, from the rider at rest to the rider %.2f s before the crash" % [
+		rad_to_deg(first_forward.angle_to(pan_end["forward"])), (crash_tick - float(pan_end["tick"])) / Engine.physics_ticks_per_second])
+	check("rider in view after the pan: hips at most %.3f view heights from the centre" % track_view_max,
+		track_view_max < TRACK_VIEW_TOLERANCE)
+	check("zoom follows the distance: %.1f deg at %.1f m, %.1f deg at %.1f m" % [
+		zoom_far["fov"], zoom_far["distance"], zoom_near["fov"], zoom_near["distance"]],
+		float(zoom_far["fov"]) < float(zoom_near["fov"]) - ZOOM_RANGE)
+	var framing: float = spectator.get("Framing")
+	check("rider keeps its size while the zoom is within its limits: %.3f to %.3f of the view height (set %.2f)" % [
+		framing_min, framing_max, framing],
+		framing_min > framing * (1.0 - FRAMING_BAND) and framing_max < framing * (1.0 + FRAMING_BAND))
+	print("   the rider passes %.2f m from where the view was at the crash" % crash_view_clearance)
+	check("rider stays clear of the spectator camera: %.2f m at the closest" % track_clearance, track_clearance > CLEARANCE)
 
 
 ## Steps through the replay checks, one frame at a time.
 func run_replay_steps() -> bool:
 	step_frame += 1
+	measure_fade_in()
 	var loops: int = replay.get("Loops")
 	if loops > loops_seen:
 		loops_seen = loops
@@ -493,14 +661,16 @@ func run_replay_steps() -> bool:
 	match step:
 		0:
 			# The tick shown is the one CrashReplay applied in the previous frame. Compare the riding
-			# and the first second of the fall, and watch the camera follow the rider through them.
+			# and the first second of the fall, and watch the camera track the rider through them.
 			compare_shown_tick()
-			measure_follow()
+			measure_tracking()
 			if run == 0 and shots_dir != "":
-				# The follow camera's view of the ride and the fall.
+				# The view as it fades in and pans over, then of the ride and the fall.
+				if step_frame in [9, 18, 27, 36, 48, 60, 72, 84]:
+					shot("pan_%03d" % step_frame)
 				var since_crash := int(replay.get("PlaybackTick")) - crash_tick
-				if since_crash in [-120, -30, 0, 6, 12, 18, 24, 30, 45, 60]:
-					shot("follow_%s%03d" % ["m" if since_crash < 0 else "p", absi(since_crash)])
+				if since_crash in [-90, -60, -30, -15, 0, 12, 24, 45, 60]:
+					shot("track_%s%03d" % ["m" if since_crash < 0 else "p", absi(since_crash)])
 			var compare_to := mini(crash_tick + 60, int(replay.get("LastRecordedTick")))
 			if float(replay.get("PlaybackTick")) >= compare_to or replay.get("Loops") > 0:
 				print("   compared %d replay frames (%d of the fall, %d with the pedestrian's bone)" % [
@@ -517,7 +687,7 @@ func run_replay_steps() -> bool:
 					compare_errors["pedestrian"], compare_errors["bone"]],
 					compare_errors["pedestrian"] < REPLAY_POSITION_TOLERANCE and compare_errors["bone"] < REPLAY_ROTATION_TOLERANCE
 					and compare_pedestrian_frames > 0)
-				check_follow()
+				check_tracking()
 				if run == 1:
 					next_step(6)
 				else:
@@ -539,20 +709,20 @@ func run_replay_steps() -> bool:
 			elif step_frame == 25:
 				check("P resumes the replay: tick %.2f -> %.2f" % [saved["paused_tick"], replay.get("PlaybackTick")],
 					not replay.get("PlaybackPaused") and replay.get("PlaybackTick") > saved["paused_tick"])
-				check("pausing and resuming leave the camera following the rider", spectator.get("Following"))
+				check("pausing and resuming leave the camera tracking the rider", spectator.get("Tracking"))
 				next_step(2)
 		2:
-			# Fly forward with W for half a second. The camera follows the rider until the key takes
-			# effect, so the move starts where it was in the last frame it followed.
-			if step_frame <= 31 and spectator.get("Following"):
+			# Fly forward with W for half a second. The camera tracks the rider until the key takes
+			# effect, so the move starts where it was in the last frame it tracked.
+			if step_frame <= 31 and spectator.get("Tracking"):
 				saved["camera"] = spectator.global_transform
 			if step_frame == 1:
 				key(KEY_W, true)
 			elif step_frame == 31:
 				key(KEY_W, false)
 			elif step_frame == 34:
-				check("moving hands the camera to the player: following %s" % spectator.get("Following"),
-					not spectator.get("Following"))
+				check("moving hands the camera to the player: tracking %s" % spectator.get("Tracking"),
+					not spectator.get("Tracking"))
 				var start: Transform3D = saved["camera"]
 				var moved := spectator.global_position - start.origin
 				var expected := -start.basis.z.normalized() * float(spectator.get("MoveSpeed")) * 30.0 / 60.0
@@ -619,14 +789,19 @@ func run_replay_steps() -> bool:
 				run += 1
 				begin("ride")
 		6:
-			# Second run, no input: the camera settles behind the rider at rest while the last frame
-			# holds, then the replay starts over (checked in on_replay_loop).
+			# Second run, no input: the camera keeps the rider at rest framed while the last frame
+			# holds, then the replay starts over and the camera pans over to the rider (on_replay_loop).
 			if not saved.has("settled") and float(replay.get("PlaybackTick")) >= float(replay.get("LastRecordedTick")):
 				saved["settled"] = step_frame
 			if saved.has("settled") and step_frame == int(saved["settled"]) + 30:
-				var focus_error: float = (spectator.get("FollowFocus") as Vector3).distance_to(hips_position())
-				check("camera settles behind the rider at rest: focus %.5f m from the hips, offset error %.5f m" % [
-					focus_error, follow_offset_error()], focus_error < FOLLOW_TOLERANCE and follow_offset_error() < 1e-3)
+				var hips := hips_position()
+				var distance := spectator.global_position.distance_to(hips)
+				var expected_fov := clampf(framing_fov(distance), float(spectator.get("MinFov")), float(spectator.get("MaxFov")))
+				var moved := spectator.global_position.distance_to(replay.get("ReplayViewPosition"))
+				check("camera settles on the rider at rest: hips %.4f view heights from the centre, zoom %.2f deg at %.2f m (expected %.2f deg), %.6f m from its place" % [
+					off_centre(hips), spectator.fov, distance, expected_fov, moved],
+					off_centre(hips) < SETTLED_VIEW_TOLERANCE and absf(spectator.fov - expected_fov) < FOV_TOLERANCE
+					and moved < VIEW_POSITION_TOLERANCE)
 			if loops_seen >= 1:
 				check("camera settled before the replay started over", saved.has("settled") and step_frame > int(saved["settled"]) + 30)
 				saved.erase("settled")
@@ -635,6 +810,34 @@ func run_replay_steps() -> bool:
 				check("replay loops within %.0f s" % LOOP_TIMEOUT, false)
 				next_step(7)
 		7:
+			# The pan over ends on the rider at the start of the replay; then W hands the camera to the
+			# player and the view zooms back out to the board camera's field of view.
+			if not saved.has("pan_done"):
+				if not spectator.get("Panning"):
+					saved["pan_done"] = step_frame
+					saved["zoomed_fov"] = spectator.fov
+					var hips := hips_position()
+					check("pan over ends on the rider %d frames after the replay started over: hips %.3f view heights from the centre, zoom %.2f deg at %.2f m" % [
+						step_frame, off_centre(hips), spectator.fov, spectator.global_position.distance_to(hips)],
+						off_centre(hips) < TRACK_VIEW_TOLERANCE)
+					key(KEY_W, true)
+				elif step_frame > LOOP_TIMEOUT * 60.0:
+					check("pan over ends within %.0f s" % LOOP_TIMEOUT, false)
+					next_step(8)
+			else:
+				var since := step_frame - int(saved["pan_done"])
+				if since == 2:
+					key(KEY_W, false)
+				elif since == 5:
+					check("moving hands the camera to the player: tracking %s" % spectator.get("Tracking"), not spectator.get("Tracking"))
+				elif since == 90:
+					var view_fov: float = spectator.get("ViewFov")
+					check("the view zooms back out once the player has the camera: %.2f deg, 1.5 s later %.2f deg (board camera %.2f deg)" % [
+						saved["zoomed_fov"], spectator.fov, view_fov],
+						float(saved["zoomed_fov"]) < view_fov - ZOOM_RANGE and absf(spectator.fov - view_fov) < 1.0)
+					saved.erase("pan_done")
+					next_step(8)
+		8:
 			# Second run: reset through R as well.
 			if step_frame == 1:
 				key(KEY_R, true)
@@ -642,22 +845,46 @@ func run_replay_steps() -> bool:
 				key(KEY_R, false)
 			elif step_frame == 5:
 				check_reset()
-				phase = "done"
+				run += 1
+				begin("ride")
+	forward_last = -spectator.global_basis.z
 	camera_last = spectator.global_position
 	return false
 
 
 ## Checks the spectator camera in the first frame after the replay started over.
 func on_replay_loop() -> void:
-	if spectator.get("Following"):
-		var focus_error: float = (spectator.get("FollowFocus") as Vector3).distance_to(hips_position())
-		check("following camera cuts back to the rider when the replay starts over: focus %.5f m from the hips" % focus_error,
-			focus_error < FOLLOW_TOLERANCE and follow_offset_error() < 1e-3)
+	if spectator.get("Tracking"):
+		var moved := spectator.global_position.distance_to(replay.get("ReplayViewPosition"))
+		var turned := rad_to_deg((-spectator.global_basis.z).angle_to(forward_last))
+		check("tracking camera pans over to the rider again when the replay starts over, from where it looks: panning %s, %.3f deg from the last view, %.6f m from its place" % [
+			spectator.get("Panning"), turned, moved],
+			spectator.get("Panning") and turned < AIM_TOLERANCE and moved < VIEW_POSITION_TOLERANCE)
 	elif step == 2:
 		print("   (the replay started over while the keys moved the camera; its staying put is not checked)")
 	else:
 		var moved := spectator.global_position.distance_to(camera_last)
 		check("camera the player took stays put when the replay starts over: moved %.5f m" % moved, moved < 1e-4)
+
+
+## Counts the frames the view takes to fade back in from black after the replay starts.
+func measure_fade_in() -> void:
+	if fade_in_done:
+		return
+	var opacity: float = hud.get("FadeOpacity")
+	if opacity >= fade_last:
+		fade_steady = false
+	fade_last = opacity
+	if step_frame == 18:
+		shot("fade_in_%d" % run)
+	if opacity > 0.0:
+		fade_in_frames += 1
+		return
+	fade_in_done = true
+	var expected := int(round(float(replay.get("FadeInSeconds")) * FPS))
+	check("view fades back in over %.2f s, the opacity falling in every frame: %d frames (expected %d), steady %s" % [
+		replay.get("FadeInSeconds"), fade_in_frames, expected, fade_steady],
+		absi(fade_in_frames - expected) <= FADE_FRAME_TOLERANCE and fade_steady)
 
 
 func next_step(next: int) -> void:
@@ -704,7 +931,9 @@ func check_reset() -> void:
 	check("rider animated: %s playing %s" % [player.active, player.current_animation], player.active and player.is_playing())
 	check("leg IK active", ik.active)
 	check("board camera current", board_camera.current and not spectator.current)
-	check("spectator camera no longer following", not spectator.get("Following"))
+	check("spectator camera no longer tracking", not spectator.get("Tracking"))
+	check("view clear: fade opacity %.3f (shown %.3f)" % [replay.get("FadeOpacity"), hud.get("FadeOpacity")],
+		float(replay.get("FadeOpacity")) == 0.0 and float(hud.get("FadeOpacity")) == 0.0)
 	check("car sync to physics restored", car.get("sync_to_physics"))
 	check("pedestrian bone simulator influence restored: %.2f" % simulator.influence, simulator.influence == 1.0)
 	check("recording restarted: %d frames" % replay.get("FrameCount"), int(replay.get("FrameCount")) <= 4)
@@ -731,13 +960,28 @@ func key(code: Key, pressed: bool) -> void:
 	Input.parse_input_event(event)
 
 
-func shot(name: String) -> void:
-	if shots_dir == "":
-		return
+## Saves the last frame drawn as a screenshot when there is a directory for them; returns it when rendering.
+func shot(name: String) -> Image:
+	if not rendering:
+		return null
 	var image := root.get_texture().get_image()
-	var path := shots_dir.path_join("%s%s.png" % [name, "_hulls" if draw_hulls else ""])
-	image.save_png(path)
-	print("   saved ", path)
+	if shots_dir != "":
+		var path := shots_dir.path_join("%s%s.png" % [name, "_hulls" if draw_hulls else ""])
+		image.save_png(path)
+		print("   saved ", path)
+	return image
+
+
+## Fraction of an image, sampled every 8 pixels, darker than 5 % luminance.
+func dark_fraction(image: Image) -> float:
+	var dark := 0
+	var total := 0
+	for y in range(0, image.get_height(), 8):
+		for x in range(0, image.get_width(), 8):
+			total += 1
+			if image.get_pixel(x, y).get_luminance() < 0.05:
+				dark += 1
+	return float(dark) / maxf(float(total), 1.0)
 
 
 func check(text: String, ok: bool) -> void:

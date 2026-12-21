@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Engine-free tests of the crash replay (frame buffer, playhead, rest detection, pose
-    interpolation) and of the rider ragdoll's rig and joint geometry. Compiles those sources
-    directly; not part of HillBomb3d.sln, so Godot builds skip it.
+    interpolation, the replay camera's pan and zoom, the fade) and of the rider ragdoll's rig and
+    joint geometry. Compiles those sources directly; not part of HillBomb3d.sln, so Godot builds
+    skip it.
     Run: dotnet test tests/CrashReplay.Tests
   -->
   <PropertyGroup>

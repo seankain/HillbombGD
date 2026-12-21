@@ -4,11 +4,12 @@ using Godot;
 namespace HillBomb3d.Replay
 {
 	/// <summary>
-	/// Spectator camera for the crash replay. After <see cref="Follow"/> it follows a point, such as
-	/// the rider's hips, from behind until the player first looks or moves. Hold the right mouse
-	/// button to look around; move with the Forward, Backward, Left and Right actions, rise and sink
-	/// with FreeCamUp and FreeCamDown, hold FreeCamFast to move faster; the mouse wheel sets the
-	/// speed. Runs while the game is paused.
+	/// Spectator camera for the crash replay. After <see cref="Track"/> it stands still and pans, tilts
+	/// and zooms to keep a point, such as the rider's hips, framed, until the player first looks or
+	/// moves; it then zooms back out to the field of view it took over. Hold the right mouse button to
+	/// look around; move with the Forward, Backward, Left and Right actions, rise and sink with
+	/// FreeCamUp and FreeCamDown, hold FreeCamFast to move faster; the mouse wheel sets the speed. Runs
+	/// while the game is paused.
 	/// </summary>
 	[GlobalClass]
 	public partial class FreeFlyCamera : Camera3D
@@ -19,16 +20,22 @@ namespace HillBomb3d.Replay
 		[Export] public float MaxMoveSpeed = 80f;      // m/s
 		[Export] public float LookSensitivity = 0.003f; // rad per pixel of mouse motion
 
-		[ExportGroup("Follow")]
-		[Export] public float FollowDistance = 3.4f; // m, horizontal distance behind the followed point
-		[Export] public float FollowHeight = 2f;     // m above the followed point
-		[Export] public float FollowRate = 15f;      // 1/s, how fast the view catches up with the point; 0 keeps it on the point
+		[ExportGroup("Tracking")]
+		[Export] public float SubjectHeight = 1.8f; // m kept in frame
+		[Export(PropertyHint.Range, "0.05,1,0.05")] public float Framing = 0.35f; // fraction of the view height the subject fills
+		[Export] public float MinFov = 12f;         // degrees, vertical: the longest zoom
+		[Export] public float MaxFov = 70f;         // degrees, vertical: the widest view while tracking
+		[Export] public float PanSeconds = 1.2f;    // s, the pan over to the subject
+		[Export] public float TrackRate = 15f;      // 1/s, how fast the aim follows the subject; 0 keeps it on the subject
+		[Export] public float ZoomRate = 8f;        // 1/s, how fast the zoom follows the subject's distance; 0 keeps it exact
+		[Export] public float ZoomOutRate = 4f;     // 1/s, how fast the view zooms back out once the player has the camera
 
 		private const float MaxPitch = 1.55f; // rad, just short of straight up or down
 		private const float WheelStep = 1.25f;
 
-		private readonly FollowView _follow = new FollowView();
-		private Func<Vector3?> _followPoint;
+		private readonly PanZoomView _view = new PanZoomView();
+		private Func<Vector3?> _subject;
+		private float _viewFov = 68f;
 		private float _yaw;
 		private float _pitch;
 		private bool _looking;
@@ -36,11 +43,14 @@ namespace HillBomb3d.Replay
 		/// <summary>True between <see cref="Begin"/> and <see cref="End"/>.</summary>
 		public bool Flying { get; private set; }
 
-		/// <summary>True from <see cref="Follow"/> until the player first looks or moves.</summary>
-		public bool Following { get; private set; }
+		/// <summary>True from <see cref="Track"/> until the player first looks or moves.</summary>
+		public bool Tracking { get; private set; }
 
-		/// <summary>The point the camera looks at while <see cref="Following"/>: the followed point, eased.</summary>
-		public Vector3 FollowFocus => ToGodot(_follow.Focus);
+		/// <summary>True while tracking, from <see cref="Track"/> or <see cref="PanOver"/> until the pan over to the subject ends.</summary>
+		public bool Panning => Tracking && _view.Panning;
+
+		/// <summary>Field of view taken over in <see cref="Begin"/>, degrees; the view zooms back out to it once the player has the camera.</summary>
+		public float ViewFov => _viewFov;
 
 		public override void _Ready()
 		{
@@ -62,42 +72,49 @@ namespace HillBomb3d.Replay
 				Attributes = from.Attributes;
 			}
 
+			_viewFov = Fov;
 			ReadAngles();
 			GlobalTransform = new Transform3D(Basis.FromEuler(new Vector3(_pitch, _yaw, 0f)), GlobalPosition);
-			Following = false;
+			Tracking = false;
 			Flying = true;
 			MakeCurrent();
 		}
 
 		/// <summary>
-		/// Follows the point <paramref name="point"/> returns each frame, from behind along the
-		/// horizontal part of <paramref name="heading"/>, until the player first looks or moves; a null
-		/// point holds the view. Call after <see cref="Begin"/>.
+		/// Stands at <paramref name="position"/> looking along <paramref name="look"/>, then pans over to
+		/// the point <paramref name="subject"/> returns each frame and pans and zooms to keep it framed,
+		/// until the player first looks or moves; a null subject holds the view. Call after
+		/// <see cref="Begin"/>.
 		/// </summary>
-		public void Follow(Func<Vector3?> point, Vector3 heading)
+		public void Track(Vector3 position, Vector3 look, Func<Vector3?> subject)
 		{
-			_followPoint = point;
-			_follow.Distance = Mathf.Max(FollowDistance, 0.1f);
-			_follow.Height = FollowHeight;
-			_follow.Rate = FollowRate;
-			_follow.Start(ToNumerics(heading), ToNumerics(-GlobalTransform.Basis.Z));
-			Following = Flying && point != null;
+			_subject = subject;
+			_view.SubjectHeight = SubjectHeight;
+			_view.Framing = Framing;
+			_view.MinFov = MinFov;
+			_view.MaxFov = Mathf.Max(MaxFov, MinFov);
+			_view.PanSeconds = PanSeconds;
+			_view.TrackRate = TrackRate;
+			_view.ZoomRate = ZoomRate;
+			_view.Start(ToNumerics(position), ToNumerics(look), Fov);
+			ApplyView();
+			Tracking = Flying && subject != null;
 		}
 
-		/// <summary>
-		/// While following, puts the view on the followed point in the next frame instead of easing
-		/// there, as when the replay starts over.
-		/// </summary>
-		public void CutFollow()
+		/// <summary>While tracking, pans over to the subject again from the view now, as when the replay starts over.</summary>
+		public void PanOver()
 		{
-			_follow.Cut();
+			if (Tracking)
+			{
+				_view.PanOver();
+			}
 		}
 
 		public void End()
 		{
 			Flying = false;
-			Following = false;
-			_followPoint = null;
+			Tracking = false;
+			_subject = null;
 			SetLooking(false);
 			if (Current)
 			{
@@ -119,7 +136,7 @@ namespace HillBomb3d.Replay
 					if (button.Pressed)
 					{
 						// Looking around hands the camera to the player.
-						Following = false;
+						Tracking = false;
 					}
 
 					SetLooking(button.Pressed);
@@ -161,17 +178,19 @@ namespace HillBomb3d.Replay
 				input = input.Normalized();
 			}
 
-			if (Following)
+			if (Tracking)
 			{
 				if (input.LengthSquared() == 0f)
 				{
-					UpdateFollow(delta);
+					UpdateTracking(delta);
 					return;
 				}
 
 				// Moving hands the camera to the player, from where it is now.
-				Following = false;
+				Tracking = false;
 			}
+
+			ZoomOut(delta);
 
 			// Moves follow the view; rising and sinking stay vertical.
 			float speed = MoveSpeed * (Input.IsActionPressed("FreeCamFast") ? FastMultiplier : 1f);
@@ -179,20 +198,36 @@ namespace HillBomb3d.Replay
 			GlobalPosition += move * speed * (float)delta;
 		}
 
-		private void UpdateFollow(double delta)
+		private void UpdateTracking(double delta)
 		{
-			Vector3? point = _followPoint?.Invoke();
-			if (point == null)
+			Vector3? subject = _subject?.Invoke();
+			if (subject == null)
 			{
 				return;
 			}
 
-			_follow.Update(ToNumerics(point.Value), delta);
-			Vector3 focus = ToGodot(_follow.Focus);
-			Vector3 position = ToGodot(_follow.Position);
-			Vector3 look = focus - position;
-			Basis basis = look.LengthSquared() > 1e-6f ? Basis.LookingAt(look, Vector3.Up) : GlobalTransform.Basis;
-			GlobalTransform = new Transform3D(basis, position);
+			_view.Update(ToNumerics(subject.Value), delta);
+			ApplyView();
+		}
+
+		private void ApplyView()
+		{
+			_yaw = _view.Yaw;
+			_pitch = _view.Pitch;
+			GlobalTransform = new Transform3D(Basis.FromEuler(new Vector3(_pitch, _yaw, 0f)), ToGodot(_view.Position));
+			Fov = _view.Fov;
+		}
+
+		/// <summary>Back to the field of view taken over in <see cref="Begin"/>, once the player has the camera.</summary>
+		private void ZoomOut(double delta)
+		{
+			if (Mathf.Abs(Fov - _viewFov) < 1e-3f)
+			{
+				Fov = _viewFov;
+				return;
+			}
+
+			Fov = PanZoomView.EaseFov(Fov, _viewFov, ZoomOutRate, delta);
 		}
 
 		private void SetLooking(bool looking)

@@ -2,7 +2,11 @@ using Godot;
 
 namespace HillBomb3d.Replay
 {
-	/// <summary>On-screen text for the crash replay: the reset key while the rider falls, and the replay time and controls while it plays.</summary>
+	/// <summary>
+	/// On-screen text for the crash replay, the reset key while the rider falls and the replay time
+	/// and controls while it plays, and the black the view fades through into the replay. The text
+	/// stays on top of the black.
+	/// </summary>
 	[GlobalClass]
 	public partial class ReplayHud : CanvasLayer
 	{
@@ -11,13 +15,22 @@ namespace HillBomb3d.Replay
 			"Hold right mouse  look    W A S D  move    Q E  down/up    Shift  fast    wheel  speed\n"
 			+ "P  pause    R  reset";
 
+		private ColorRect _fade;
 		private Label _status;
 		private Label _controls;
+
+		/// <summary>Opacity of the black over the view: 0 clear, 1 black.</summary>
+		public float FadeOpacity => _fade != null && _fade.Visible ? _fade.Color.A : 0f;
 
 		public override void _Ready()
 		{
 			ProcessMode = ProcessModeEnum.Always;
 			Layer = 10;
+
+			// Added first, so that it is drawn under the text.
+			_fade = new ColorRect { Color = new Color(0f, 0f, 0f, 0f), MouseFilter = Control.MouseFilterEnum.Ignore };
+			_fade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+			AddChild(_fade);
 
 			_status = MakeLabel(28, new Vector2(24f, 20f));
 			_controls = MakeLabel(16, Vector2.Zero);
@@ -46,6 +59,20 @@ namespace HillBomb3d.Replay
 			_controls.Visible = true;
 		}
 
+		/// <summary>Covers the view with black of <paramref name="opacity"/>, 0 clear to 1 black.</summary>
+		public void SetFade(float opacity)
+		{
+			if (_fade == null)
+			{
+				return;
+			}
+
+			float alpha = Mathf.Clamp(opacity, 0f, 1f);
+			_fade.Color = new Color(0f, 0f, 0f, alpha);
+			_fade.Visible = alpha > 0f;
+		}
+
+		/// <summary>Hides the text and the black.</summary>
 		public void HideAll()
 		{
 			if (_status == null)
@@ -55,6 +82,7 @@ namespace HillBomb3d.Replay
 
 			_status.Visible = false;
 			_controls.Visible = false;
+			SetFade(0f);
 		}
 
 		private Label MakeLabel(int fontSize, Vector2 position)
