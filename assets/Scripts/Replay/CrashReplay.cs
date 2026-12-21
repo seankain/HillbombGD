@@ -12,7 +12,8 @@ namespace HillBomb3d.Replay
 	/// around. After a crash the recording goes on while the rider falls as a ragdoll, until the
 	/// ragdoll comes to rest or <see cref="MaxFallSeconds"/> pass. Then the game pauses and the
 	/// recording plays in a loop, seen through <see cref="SpectatorCamera"/>, until the player resets
-	/// (the Reset action), which also ends a fall early.
+	/// (the Reset action), which also ends a fall early. Until the player looks or moves, the camera
+	/// follows the rider's hips from behind, along the way the board travelled into the crash.
 	/// </summary>
 	/// <remarks>
 	/// The node runs while the game is paused. Recording runs after the board and the ragdoll have
@@ -71,6 +72,8 @@ namespace HillBomb3d.Replay
 		private double _tickSeconds = 1.0 / 60.0;
 		private int _preCrashFrames = 1;
 		private Camera3D _cameraBeforeReplay;
+		private int _hipsBone = -1;
+		private Vector3 _crashHeading; // the board's velocity before the impact
 
 		public ReplayState State { get; private set; } = ReplayState.Riding;
 
@@ -180,8 +183,15 @@ namespace HillBomb3d.Replay
 		{
 			if (State == ReplayState.Replaying)
 			{
+				int loops = _playhead.Loops;
 				_playhead.Advance(delta, _tickSeconds);
 				ShowTick(_playhead.Tick);
+				if (_playhead.Loops != loops)
+				{
+					// The rider is back where the replay starts: a following camera cuts there with it.
+					SpectatorCamera?.CutFollow();
+				}
+
 				Hud?.ShowReplay(_playhead.Elapsed(_tickSeconds), _playhead.Length(_tickSeconds), _playhead.Paused);
 			}
 		}
@@ -238,7 +248,13 @@ namespace HillBomb3d.Replay
 
 			_cameraBeforeReplay = GetViewport().GetCamera3D();
 			GetTree().Paused = true;
-			SpectatorCamera?.Begin(_cameraBeforeReplay);
+			if (SpectatorCamera != null)
+			{
+				SpectatorCamera.Begin(_cameraBeforeReplay);
+				Func<Vector3?> rider = _hipsBone >= 0 ? RiderFocus : null;
+				SpectatorCamera.Follow(rider, _crashHeading);
+			}
+
 			ShowTick(_playhead.Tick);
 			Hud?.ShowReplay(0.0, _playhead.Length(_tickSeconds), false);
 		}
@@ -248,6 +264,7 @@ namespace HillBomb3d.Replay
 			if (Ragdoll?.PoseTap != null)
 			{
 				_channels.Add(new RiderReplayChannel(Board, Ragdoll));
+				_hipsBone = Ragdoll.Skeleton.FindBone(RiderRagdollRig.HipsBone);
 			}
 			else
 			{
@@ -332,6 +349,18 @@ namespace HillBomb3d.Replay
 			}
 		}
 
+		/// <summary>The rider's hips in world space, as the replay shows them; null without the rider's skeleton.</summary>
+		private Vector3? RiderFocus()
+		{
+			Skeleton3D skeleton = Ragdoll?.Skeleton;
+			if (skeleton == null || !IsInstanceValid(skeleton) || _hipsBone < 0)
+			{
+				return null;
+			}
+
+			return skeleton.GlobalTransform * skeleton.GetBoneGlobalPose(_hipsBone).Origin;
+		}
+
 		/// <summary>Leaves the replay with the scene as it was when the replay started, and unpauses.</summary>
 		private void EndReplay()
 		{
@@ -365,6 +394,7 @@ namespace HillBomb3d.Replay
 			}
 
 			State = ReplayState.Falling;
+			_crashHeading = e.VelocityBefore;
 			_recording.Recording = true;
 			_recording.Buffer.Limit = _recording.Buffer.Capacity;
 			_rest.MaxLinearSpeed = RestLinearSpeed;
