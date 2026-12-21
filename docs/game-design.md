@@ -21,7 +21,7 @@ An arcade-style skateboarding game where the player bombs down an endless San Fr
 | Space | Jump / ollie |
 | R | Reset / respawn; after a crash, ends the fall or the replay |
 
-During the crash replay (the camera follows the rider until the first look or move):
+During the crash replay (the camera tracks the rider from the crash site until the first look or move):
 
 | Input | Action |
 |-------|--------|
@@ -50,7 +50,7 @@ The crash bail is implemented in `BoardController`: after `MoveAndSlide()`, each
 
 ### Crash Replay
 
-`CrashReplay` keeps the last 4 s of riding. After a crash it goes on recording until the ragdoll comes to rest (at most 10 s), then pauses the game and plays the recording in a loop: the ride into the obstacle, the impact and the fall, with the cars and pedestrians around. The camera follows the rider from behind until the player looks around or moves it; from then on it is a free camera. The player presses R to respawn; R also ends a fall early. Details: [board-controller-design.md](board-controller-design.md#crash-ragdoll-and-replay).
+`CrashReplay` keeps the last 4 s of riding. After a crash it goes on recording until the ragdoll comes to rest (at most 10 s), then pauses the game, fades the view to black and back, and plays the recording in a loop: the ride into the obstacle, the impact and the fall, with the cars and pedestrians around. A camera at the crash site pans over to the rider and then pans and zooms to keep the rider framed, until the player looks around or moves it; from then on it is a free camera. The player presses R to respawn; R also ends a fall early. Details: [board-controller-design.md](board-controller-design.md#crash-ragdoll-and-replay).
 
 Design considerations:
 - Impact force = relative velocity dot collision normal, scaled by mass
