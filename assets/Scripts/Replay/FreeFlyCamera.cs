@@ -1,11 +1,14 @@
+using System;
 using Godot;
 
 namespace HillBomb3d.Replay
 {
 	/// <summary>
-	/// Spectator camera for the crash replay. Hold the right mouse button to look around; move with
-	/// the Forward, Backward, Left and Right actions, rise and sink with FreeCamUp and FreeCamDown,
-	/// hold FreeCamFast to move faster; the mouse wheel sets the speed. Runs while the game is paused.
+	/// Spectator camera for the crash replay. After <see cref="Follow"/> it follows a point, such as
+	/// the rider's hips, from behind until the player first looks or moves. Hold the right mouse
+	/// button to look around; move with the Forward, Backward, Left and Right actions, rise and sink
+	/// with FreeCamUp and FreeCamDown, hold FreeCamFast to move faster; the mouse wheel sets the
+	/// speed. Runs while the game is paused.
 	/// </summary>
 	[GlobalClass]
 	public partial class FreeFlyCamera : Camera3D
@@ -16,15 +19,28 @@ namespace HillBomb3d.Replay
 		[Export] public float MaxMoveSpeed = 80f;      // m/s
 		[Export] public float LookSensitivity = 0.003f; // rad per pixel of mouse motion
 
+		[ExportGroup("Follow")]
+		[Export] public float FollowDistance = 3.4f; // m, horizontal distance behind the followed point
+		[Export] public float FollowHeight = 2f;     // m above the followed point
+		[Export] public float FollowRate = 15f;      // 1/s, how fast the view catches up with the point; 0 keeps it on the point
+
 		private const float MaxPitch = 1.55f; // rad, just short of straight up or down
 		private const float WheelStep = 1.25f;
 
+		private readonly FollowView _follow = new FollowView();
+		private Func<Vector3?> _followPoint;
 		private float _yaw;
 		private float _pitch;
 		private bool _looking;
 
 		/// <summary>True between <see cref="Begin"/> and <see cref="End"/>.</summary>
 		public bool Flying { get; private set; }
+
+		/// <summary>True from <see cref="Follow"/> until the player first looks or moves.</summary>
+		public bool Following { get; private set; }
+
+		/// <summary>The point the camera looks at while <see cref="Following"/>: the followed point, eased.</summary>
+		public Vector3 FollowFocus => ToGodot(_follow.Focus);
 
 		public override void _Ready()
 		{
@@ -48,13 +64,40 @@ namespace HillBomb3d.Replay
 
 			ReadAngles();
 			GlobalTransform = new Transform3D(Basis.FromEuler(new Vector3(_pitch, _yaw, 0f)), GlobalPosition);
+			Following = false;
 			Flying = true;
 			MakeCurrent();
+		}
+
+		/// <summary>
+		/// Follows the point <paramref name="point"/> returns each frame, from behind along the
+		/// horizontal part of <paramref name="heading"/>, until the player first looks or moves; a null
+		/// point holds the view. Call after <see cref="Begin"/>.
+		/// </summary>
+		public void Follow(Func<Vector3?> point, Vector3 heading)
+		{
+			_followPoint = point;
+			_follow.Distance = Mathf.Max(FollowDistance, 0.1f);
+			_follow.Height = FollowHeight;
+			_follow.Rate = FollowRate;
+			_follow.Start(ToNumerics(heading), ToNumerics(-GlobalTransform.Basis.Z));
+			Following = Flying && point != null;
+		}
+
+		/// <summary>
+		/// While following, puts the view on the followed point in the next frame instead of easing
+		/// there, as when the replay starts over.
+		/// </summary>
+		public void CutFollow()
+		{
+			_follow.Cut();
 		}
 
 		public void End()
 		{
 			Flying = false;
+			Following = false;
+			_followPoint = null;
 			SetLooking(false);
 			if (Current)
 			{
@@ -73,6 +116,12 @@ namespace HillBomb3d.Replay
 			{
 				if (button.ButtonIndex == MouseButton.Right)
 				{
+					if (button.Pressed)
+					{
+						// Looking around hands the camera to the player.
+						Following = false;
+					}
+
 					SetLooking(button.Pressed);
 					GetViewport().SetInputAsHandled();
 				}
@@ -112,10 +161,38 @@ namespace HillBomb3d.Replay
 				input = input.Normalized();
 			}
 
+			if (Following)
+			{
+				if (input.LengthSquared() == 0f)
+				{
+					UpdateFollow(delta);
+					return;
+				}
+
+				// Moving hands the camera to the player, from where it is now.
+				Following = false;
+			}
+
 			// Moves follow the view; rising and sinking stay vertical.
 			float speed = MoveSpeed * (Input.IsActionPressed("FreeCamFast") ? FastMultiplier : 1f);
 			Vector3 move = (GlobalTransform.Basis * new Vector3(input.X, 0f, input.Z)) + (Vector3.Up * input.Y);
 			GlobalPosition += move * speed * (float)delta;
+		}
+
+		private void UpdateFollow(double delta)
+		{
+			Vector3? point = _followPoint?.Invoke();
+			if (point == null)
+			{
+				return;
+			}
+
+			_follow.Update(ToNumerics(point.Value), delta);
+			Vector3 focus = ToGodot(_follow.Focus);
+			Vector3 position = ToGodot(_follow.Position);
+			Vector3 look = focus - position;
+			Basis basis = look.LengthSquared() > 1e-6f ? Basis.LookingAt(look, Vector3.Up) : GlobalTransform.Basis;
+			GlobalTransform = new Transform3D(basis, position);
 		}
 
 		private void SetLooking(bool looking)
@@ -136,6 +213,16 @@ namespace HillBomb3d.Replay
 			Vector3 euler = GlobalTransform.Basis.Orthonormalized().GetEuler();
 			_pitch = Mathf.Clamp(euler.X, -MaxPitch, MaxPitch);
 			_yaw = euler.Y;
+		}
+
+		private static System.Numerics.Vector3 ToNumerics(Vector3 v)
+		{
+			return new System.Numerics.Vector3(v.X, v.Y, v.Z);
+		}
+
+		private static Vector3 ToGodot(System.Numerics.Vector3 v)
+		{
+			return new Vector3(v.X, v.Y, v.Z);
 		}
 	}
 }

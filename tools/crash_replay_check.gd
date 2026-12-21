@@ -12,6 +12,10 @@ extends SceneTree
 ##   limits once the ragdoll is at rest;
 ## - the ragdoll comes to rest, the tree pauses and the replay starts in the spectator camera;
 ## - the replay shows the recorded board, rider, car and pedestrian at the ticks it plays;
+## - until the first look or move input the spectator camera follows the rider from behind, along
+##   the board's travel at the crash, at the set distance and height, keeping the rider in view;
+##   pausing does not stop it, moving does; when the replay starts over it cuts back to the rider,
+##   and a camera the player has taken stays where it is;
 ## - the replay pauses and resumes (P) and loops; the spectator camera moves (W, E) and turns (mouse);
 ## - Reset (R) ends the replay: the tree runs, the board is back at the start with the rider on it,
 ##   animated and with its leg IK, and the car and the pedestrian have their settings back;
@@ -54,6 +58,9 @@ const REPLAY_POSITION_TOLERANCE := 1e-4 # m
 const REPLAY_BONE_TOLERANCE := 1e-3 # m
 const REPLAY_ROTATION_TOLERANCE := 1e-3 # quaternion component
 const CAMERA_MOVE_TOLERANCE := 0.02 # m
+const FOLLOW_TOLERANCE := 0.01 # m, the follow offset and the focus on the hips once settled
+const FOLLOW_HEADING_TOLERANCE := 3.0 # degrees, the camera's heading against the board's travel
+const FOLLOW_VIEW_TOLERANCE := 0.25 # the hips' distance from the view centre, in view heights
 
 var shots_dir := ""
 var draw_hulls := false
@@ -73,6 +80,7 @@ var pedestrian_bone := 0
 var respawn: Marker3D
 var rider_rest: Transform3D
 var head_bone := -1
+var hips_bone := -1
 var probe: Node
 
 var phase := "start"
@@ -109,6 +117,15 @@ var step := 0
 var step_frame := 0
 var saved := {}
 
+# Spectator camera following the rider.
+var follow_frames := 0
+var follow_lost := 0
+var follow_view_max := 0.0
+var follow_first := {}
+var follow_at_crash := {}
+var loops_seen := 0
+var camera_last := Vector3.ZERO
+
 
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -134,6 +151,7 @@ func _initialize() -> void:
 	board_camera = board.get_node("CameraController/Camera3D") as Camera3D
 	skeleton = rider.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	head_bone = skeleton.find_bone("Head")
+	hips_bone = skeleton.find_bone("Hips")
 
 	car = (load(CAR_SCENE) as PackedScene).instantiate() as Node3D
 	car.add_to_group("MovableObstacles")
@@ -393,31 +411,96 @@ func on_replay_started() -> void:
 	check("spectator camera current", spectator.current)
 	check("cars and pedestrians recorded: %d" % replay.get("RecordedActorCount"), replay.get("RecordedActorCount") == 2)
 	check("car sync to physics off during the replay", not car.get("sync_to_physics"))
+	check("spectator camera follows the rider", spectator.get("Following"))
 	shot("rest_%d" % run)
 	compared = 0
 	compare_head_frames = 0
 	compare_pedestrian_frames = 0
 	for key in compare_errors:
 		compare_errors[key] = 0.0
+	follow_frames = 0
+	follow_lost = 0
+	follow_view_max = 0.0
+	follow_first = {}
+	follow_at_crash = {}
+	loops_seen = 0
+	camera_last = spectator.global_position
+
+
+## The rider's hips in world space, as shown now.
+func hips_position() -> Vector3:
+	return skeleton.global_transform * skeleton.get_bone_global_pose(hips_bone).origin
+
+
+## The spectator camera's offset from the point it follows, against the set distance and height:
+## the larger of the two errors, m.
+func follow_offset_error() -> float:
+	var focus: Vector3 = spectator.get("FollowFocus")
+	var offset := spectator.global_position - focus
+	var horizontal := Vector2(offset.x, offset.z).length()
+	return maxf(absf(horizontal - float(spectator.get("FollowDistance"))), absf(offset.y - float(spectator.get("FollowHeight"))))
+
+
+## Follow measurements for one replay frame: whether the camera follows, how far from the view
+## centre the hips are, and where camera and hips are at the first frame and at the crash.
+func measure_follow() -> void:
+	var tick := int(replay.get("PlaybackTick"))
+	var hips := hips_position()
+	if not spectator.get("Following"):
+		follow_lost += 1
+		return
+	follow_frames += 1
+	var view_size := root.get_visible_rect().size
+	var off_centre := 1.0
+	if not spectator.is_position_behind(hips):
+		off_centre = (spectator.unproject_position(hips) - view_size * 0.5).length() / view_size.y
+	follow_view_max = maxf(follow_view_max, off_centre)
+	if follow_first.is_empty():
+		follow_first = {"camera": spectator.global_position, "hips": hips}
+	if tick == crash_tick:
+		follow_at_crash = {"camera": spectator.global_position, "hips": hips, "basis": spectator.global_basis}
+
+
+## Checks the follow camera over the riding and the first second of the fall.
+func check_follow() -> void:
+	check("spectator camera follows the rider in every frame before any input: %d of %d" % [
+		follow_frames, follow_frames + follow_lost], follow_lost == 0 and follow_frames > 0)
+	check("rider in view while followed: hips at most %.2f view heights from the centre" % follow_view_max,
+		follow_view_max < FOLLOW_VIEW_TOLERANCE)
+	if follow_at_crash.is_empty() or follow_first.is_empty():
+		check("followed frames include the crash", false)
+		return
+	var camera_moved: float = (follow_at_crash["camera"] - follow_first["camera"]).length()
+	var hips_moved: float = (follow_at_crash["hips"] - follow_first["hips"]).length()
+	check("camera travels with the rider up to the crash: %.2f m, hips %.2f m" % [camera_moved, hips_moved],
+		hips_moved > 10.0 and camera_moved > 0.9 * hips_moved and camera_moved < 1.02 * hips_moved)
+	var travel: Vector3 = rec_board[crash_tick - 1] - rec_board[crash_tick - 2]
+	var forward: Vector3 = -(follow_at_crash["basis"] as Basis).z
+	var heading_error := rad_to_deg(Vector2(travel.x, travel.z).angle_to(Vector2(forward.x, forward.z)))
+	check("camera looks along the board's travel at the crash: %.2f deg off" % absf(heading_error),
+		absf(heading_error) < FOLLOW_HEADING_TOLERANCE)
+	check("camera at the set distance and height from its focus: error %.5f m" % follow_offset_error(),
+		follow_offset_error() < 1e-3)
 
 
 ## Steps through the replay checks, one frame at a time.
 func run_replay_steps() -> bool:
 	step_frame += 1
+	var loops: int = replay.get("Loops")
+	if loops > loops_seen:
+		loops_seen = loops
+		on_replay_loop()
 	match step:
 		0:
 			# The tick shown is the one CrashReplay applied in the previous frame. Compare the riding
-			# and the first second of the fall.
+			# and the first second of the fall, and watch the camera follow the rider through them.
 			compare_shown_tick()
+			measure_follow()
 			if run == 0 and shots_dir != "":
-				# Close views of the fall, from the side, one frame after the camera moves.
+				# The follow camera's view of the ride and the fall.
 				var since_crash := int(replay.get("PlaybackTick")) - crash_tick
-				if since_crash in [3, 7, 11, 15, 19, 21, 23, 25, 27, 29, 35, 47]:
-					var hips := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("Hips")).origin
-					spectator.global_position = hips + Vector3(1.6, 0.5, -1.0)
-					spectator.look_at(hips, Vector3.UP)
-				if since_crash in [4, 8, 12, 16, 20, 22, 24, 26, 28, 30, 36, 48]:
-					shot("fall_side_%02d" % since_crash)
+				if since_crash in [-120, -30, 0, 6, 12, 18, 24, 30, 45, 60]:
+					shot("follow_%s%03d" % ["m" if since_crash < 0 else "p", absi(since_crash)])
 			var compare_to := mini(crash_tick + 60, int(replay.get("LastRecordedTick")))
 			if float(replay.get("PlaybackTick")) >= compare_to or replay.get("Loops") > 0:
 				print("   compared %d replay frames (%d of the fall, %d with the pedestrian's bone)" % [
@@ -434,8 +517,9 @@ func run_replay_steps() -> bool:
 					compare_errors["pedestrian"], compare_errors["bone"]],
 					compare_errors["pedestrian"] < REPLAY_POSITION_TOLERANCE and compare_errors["bone"] < REPLAY_ROTATION_TOLERANCE
 					and compare_pedestrian_frames > 0)
+				check_follow()
 				if run == 1:
-					next_step(7)
+					next_step(6)
 				else:
 					next_step(1)
 		1:
@@ -455,15 +539,20 @@ func run_replay_steps() -> bool:
 			elif step_frame == 25:
 				check("P resumes the replay: tick %.2f -> %.2f" % [saved["paused_tick"], replay.get("PlaybackTick")],
 					not replay.get("PlaybackPaused") and replay.get("PlaybackTick") > saved["paused_tick"])
+				check("pausing and resuming leave the camera following the rider", spectator.get("Following"))
 				next_step(2)
 		2:
-			# Fly forward with W for half a second.
-			if step_frame == 1:
+			# Fly forward with W for half a second. The camera follows the rider until the key takes
+			# effect, so the move starts where it was in the last frame it followed.
+			if step_frame <= 31 and spectator.get("Following"):
 				saved["camera"] = spectator.global_transform
+			if step_frame == 1:
 				key(KEY_W, true)
 			elif step_frame == 31:
 				key(KEY_W, false)
 			elif step_frame == 34:
+				check("moving hands the camera to the player: following %s" % spectator.get("Following"),
+					not spectator.get("Following"))
 				var start: Transform3D = saved["camera"]
 				var moved := spectator.global_position - start.origin
 				var expected := -start.basis.z.normalized() * float(spectator.get("MoveSpeed")) * 30.0 / 60.0
@@ -529,6 +618,22 @@ func run_replay_steps() -> bool:
 				check_reset()
 				run += 1
 				begin("ride")
+		6:
+			# Second run, no input: the camera settles behind the rider at rest while the last frame
+			# holds, then the replay starts over (checked in on_replay_loop).
+			if not saved.has("settled") and float(replay.get("PlaybackTick")) >= float(replay.get("LastRecordedTick")):
+				saved["settled"] = step_frame
+			if saved.has("settled") and step_frame == int(saved["settled"]) + 30:
+				var focus_error: float = (spectator.get("FollowFocus") as Vector3).distance_to(hips_position())
+				check("camera settles behind the rider at rest: focus %.5f m from the hips, offset error %.5f m" % [
+					focus_error, follow_offset_error()], focus_error < FOLLOW_TOLERANCE and follow_offset_error() < 1e-3)
+			if loops_seen >= 1:
+				check("camera settled before the replay started over", saved.has("settled") and step_frame > int(saved["settled"]) + 30)
+				saved.erase("settled")
+				next_step(7)
+			elif step_frame > LOOP_TIMEOUT * 60.0:
+				check("replay loops within %.0f s" % LOOP_TIMEOUT, false)
+				next_step(7)
 		7:
 			# Second run: reset through R as well.
 			if step_frame == 1:
@@ -538,7 +643,21 @@ func run_replay_steps() -> bool:
 			elif step_frame == 5:
 				check_reset()
 				phase = "done"
+	camera_last = spectator.global_position
 	return false
+
+
+## Checks the spectator camera in the first frame after the replay started over.
+func on_replay_loop() -> void:
+	if spectator.get("Following"):
+		var focus_error: float = (spectator.get("FollowFocus") as Vector3).distance_to(hips_position())
+		check("following camera cuts back to the rider when the replay starts over: focus %.5f m from the hips" % focus_error,
+			focus_error < FOLLOW_TOLERANCE and follow_offset_error() < 1e-3)
+	elif step == 2:
+		print("   (the replay started over while the keys moved the camera; its staying put is not checked)")
+	else:
+		var moved := spectator.global_position.distance_to(camera_last)
+		check("camera the player took stays put when the replay starts over: moved %.5f m" % moved, moved < 1e-4)
 
 
 func next_step(next: int) -> void:
@@ -585,6 +704,7 @@ func check_reset() -> void:
 	check("rider animated: %s playing %s" % [player.active, player.current_animation], player.active and player.is_playing())
 	check("leg IK active", ik.active)
 	check("board camera current", board_camera.current and not spectator.current)
+	check("spectator camera no longer following", not spectator.get("Following"))
 	check("car sync to physics restored", car.get("sync_to_physics"))
 	check("pedestrian bone simulator influence restored: %.2f" % simulator.influence, simulator.influence == 1.0)
 	check("recording restarted: %d frames" % replay.get("FrameCount"), int(replay.get("FrameCount")) <= 4)
