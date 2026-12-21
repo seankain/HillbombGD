@@ -68,6 +68,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	[Export] public float CrashWallNormalMaxY = 0.7f;  // ignore impacts whose normal is more vertical than this (floors/landings)
 	[Export] public float CrashGroundFriction = 2.5f;  // how quickly the bailing board bleeds off momentum on the ground
 
+	/// <summary>
+	/// When true a bail lasts until <see cref="Respawn"/> is called, as the crash replay does when the
+	/// player resets; when false the rider respawns after <see cref="CrashBailDuration"/>.
+	/// </summary>
+	public bool HoldBailUntilRespawn { get; set; }
+
 	[ExportGroup("Grind")]
 	[Export] public float GrindMinEntrySpeed = 4f;       // m/s, minimum speed to latch onto a rail
 	[Export] public float GrindMaxAlignmentAngleDeg = 45f;// max angle between travel and rail to enter
@@ -104,6 +110,9 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private float _riderLean;    // rad, rider's balance lean, positive right
 	private float _hipShift;     // m, rider's hip shift, positive right
 	private RiderLegIK _legIK;
+	private RiderRagdoll _ragdoll;
+	private CollisionShape3D _riderShape;                           // the rider's capsule, used while riding
+	private CollisionShape3D[] _boardShapes = Array.Empty<CollisionShape3D>(); // deck and trucks, used while bailing
 	private Node3D _deckNode;
 	private Node3D[] _deckParts = Array.Empty<Node3D>();
 	private Transform3D[] _deckPartsRest = Array.Empty<Transform3D>();
@@ -128,6 +137,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	public float HipShift => _hipShift;
 	/// <summary>Deck tilt relative to the trucks, radians, positive right.</summary>
 	public float DeckTilt => _motion.DeckTilt;
+	/// <summary>Deck tilt shown on the model, radians, positive right: the steering tilt plus the wobble shimmy.</summary>
+	public float ShownDeckTilt { get; private set; }
 	/// <summary>Speed along the direction of travel, m/s.</summary>
 	public float Speed => _motion.Speed;
 	/// <summary>Direction of travel, radians; forward is (sin yaw, 0, cos yaw).</summary>
@@ -149,6 +160,9 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 	public event PlayerRespawnedEventHandler PlayerRespawned;
 
+	/// <summary>Raised when a crash bail starts, after the rider has left the board.</summary>
+	public event EventHandler<BoardCrashedEventArgs> Crashed;
+
 	public float gravity = ProjectSettings.GetSetting("physics/3d/default_gravity").AsSingle();
 
 	private const string RiderRideAnimation = "Ride";
@@ -169,6 +183,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	{
 		"skateboard_deck/TruckHanger1", "skateboard_deck/Axel1", "skateboard_deck/Wheels1",
 	};
+	private static readonly string[] _boardShapePaths =
+	{
+		"DeckCollisionShape", "FrontTruckCollisionShape", "FrontTruckCollisionShape2",
+	};
 
 	private AnimationPlayer _riderAnimPlayer;
 	private CameraController _camera;
@@ -180,6 +198,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	{
 		_riderAnimPlayer = GetNodeOrNull<AnimationPlayer>("Rider/RiderAnimationPlayer");
 		_camera = GetNodeOrNull<CameraController>("CameraController");
+		_ragdoll = GetChildren().OfType<RiderRagdoll>().FirstOrDefault();
+		_riderShape = GetNodeOrNull<CollisionShape3D>("CollisionShape3D");
+		_boardShapes = _boardShapePaths
+			.Select(path => GetNodeOrNull<CollisionShape3D>(path))
+			.Where(shape => shape != null)
+			.ToArray();
 		_setup = Setup?.ToSetup() ?? SkateboardSetup.Street;
 		_motion.Reset(0f);
 		CacheVisualParts();
@@ -433,7 +457,25 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		PoseBoardAndRider(deckTilt, riderLean, dt);
 	}
 
+	/// <summary>
+	/// Shows the deck tilted by <paramref name="deckTilt"/>, radians, with the trucks steered to
+	/// match; the rider is left as it is. The crash replay poses the board with it.
+	/// </summary>
+	public void ShowDeckTilt(float deckTilt)
+	{
+		PoseBoard(deckTilt);
+	}
+
 	private void PoseBoardAndRider(float deckTilt, float riderLean, float dt)
+	{
+		Transform3D tilt = PoseBoard(deckTilt);
+		_riderLean += (riderLean - _riderLean) * (1f - Mathf.Exp(-RiderLeanRate * dt));
+		_hipShift = Mathf.Clamp(HipShiftPerG * Mathf.Tan(_riderLean), -MaxHipShift, MaxHipShift);
+		PoseRiderLegs(tilt);
+	}
+
+	/// <summary>Tilts the deck and steers the truck hangers, axles and wheels; returns the deck's tilt.</summary>
+	private Transform3D PoseBoard(float deckTilt)
 	{
 		var tilt = new Transform3D(new Basis(Vector3.Right, deckTilt), Vector3.Zero);
 		for (int i = 0; i < _deckParts.Length; i++)
@@ -446,10 +488,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		float rearSteer = TruckKinematics.SteerAngle(deckTilt, Mathf.DegToRad(_setup.RearPivotAngleDeg));
 		PoseTruck(_frontTruck, _frontTruckRest, _frontTruckPivot, -frontSteer);
 		PoseTruck(_rearTruck, _rearTruckRest, _rearTruckPivot, rearSteer);
-
-		_riderLean += (riderLean - _riderLean) * (1f - Mathf.Exp(-RiderLeanRate * dt));
-		_hipShift = Mathf.Clamp(HipShiftPerG * Mathf.Tan(_riderLean), -MaxHipShift, MaxHipShift);
-		PoseRiderLegs(tilt);
+		ShownDeckTilt = deckTilt;
+		return tilt;
 	}
 
 	/// <summary>
@@ -553,14 +593,19 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			float impactForce = closingSpeed * Mass;
 			if (impactForce >= CrashImpactThreshold)
 			{
-				EnterCrash();
+				EnterCrash(preMoveVelocity);
 				return true;
 			}
 		}
 		return false;
 	}
 
-	private void EnterCrash()
+	/// <summary>
+	/// Starts a crash bail. The rider leaves the board as a ragdoll, launched with
+	/// <paramref name="velocityBefore"/>, the velocity before the impact, and the velocity after
+	/// it; the board goes on alone, colliding with its deck and trucks only.
+	/// </summary>
+	private void EnterCrash(Vector3 velocityBefore)
 	{
 		_isCrashed = true;
 		_crashTimer = CrashBailDuration;
@@ -568,17 +613,39 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_motion.Skidding = false;
 		_lastStep = default;
 
-		// Lock the camera so the player loses camera control during the bail.
+		UseBoardColliders(true);
+		_ragdoll?.Activate(velocityBefore, Velocity, this);
+
+		// Lock the camera so the player loses camera control during the bail; it keeps the rider in view.
 		if (_camera != null)
 		{
 			_camera.Frozen = true;
+			_camera.LookTarget = _ragdoll?.Pelvis;
+		}
+
+		Crashed?.Invoke(this, new BoardCrashedEventArgs(velocityBefore, Velocity));
+	}
+
+	/// <summary>Collides with the rider's capsule while riding, or with the board's deck and trucks alone while bailing.</summary>
+	private void UseBoardColliders(bool boardOnly)
+	{
+		if (_riderShape == null || _boardShapes.Length == 0)
+		{
+			return;
+		}
+
+		_riderShape.Disabled = boardOnly;
+		foreach (CollisionShape3D shape in _boardShapes)
+		{
+			shape.Disabled = !boardOnly;
 		}
 	}
 
 	/// <summary>
 	/// Runs while crashed: no player input is read. The board keeps its
 	/// post-impact momentum, falls under gravity, and bleeds off speed on the
-	/// ground until the bail timer elapses, at which point the rider respawns.
+	/// ground. Unless <see cref="HoldBailUntilRespawn"/> is set, the rider
+	/// respawns when the bail timer elapses.
 	/// </summary>
 	private void UpdateCrash(float dt)
 	{
@@ -595,6 +662,11 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 		Velocity = velocity;
 		MoveAndSlide();
+
+		if (HoldBailUntilRespawn)
+		{
+			return;
+		}
 
 		_crashTimer -= dt;
 		if (_crashTimer <= 0f)
@@ -767,7 +839,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_grindBalance = 0f;
 		_grindBalanceVel = 0f;
 		_grindCooldown = GrindReentryCooldown;
-		EnterCrash();
+		EnterCrash(Velocity);
 	}
 
 	/// <summary>World-space tangent of a rail curve at a baked offset, in the curve's natural direction.</summary>
@@ -841,8 +913,15 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		return null;
 	}
 
-	private void Respawn()
+	/// <summary>
+	/// Puts the board and rider back at the respawn point, riding, and ends any bail: the ragdoll
+	/// returns to the board.
+	/// </summary>
+	public void Respawn()
 	{
+		_ragdoll?.Deactivate();
+		UseBoardColliders(false);
+
 		var respawn = GetTree().GetNodesInGroup("Respawn")[0] as Node3D;
 		GlobalTransform = new Transform3D(respawn.GlobalTransform.Basis, respawn.GlobalPosition);
 		PlayerRespawned?.Invoke(this, new PlayerRespawnArgs());
@@ -866,11 +945,29 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		if (_camera != null)
 		{
 			_camera.Frozen = false;
+			_camera.LookTarget = null;
 			_camera.Snap();
 		}
 
 		_riderAnimPlayer?.Play(RiderRideAnimation);
 	}
+}
+
+
+/// <summary>Board velocities around the impact that started a crash bail.</summary>
+public class BoardCrashedEventArgs : EventArgs
+{
+	public BoardCrashedEventArgs(Vector3 velocityBefore, Vector3 velocityAfter)
+	{
+		VelocityBefore = velocityBefore;
+		VelocityAfter = velocityAfter;
+	}
+
+	/// <summary>Velocity before the impact, m/s.</summary>
+	public Vector3 VelocityBefore { get; }
+
+	/// <summary>Velocity after the impact deflected the board, m/s.</summary>
+	public Vector3 VelocityAfter { get; }
 }
 
 

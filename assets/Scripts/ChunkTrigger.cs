@@ -71,14 +71,21 @@ public partial class ChunkTrigger : Area3D
 	{
 		this.BodyEntered += (body) =>
 		{
-			if (body.IsInGroup("Player"))
+			if (IsRidingPlayer(body))
 				OnChunkEntered(new ChunkTransitEventArgs());
 		};
 		this.BodyExited += (body) =>
 		{
-			if (body.IsInGroup("Player"))
+			if (IsRidingPlayer(body))
 				OnChunkExited(new ChunkTransitEventArgs());
 		};
+	}
+
+	// A board sliding on after a crash neither enters nor leaves chunks, so no chunk is
+	// recycled during the bail or its replay; respawning resets the chunks.
+	private static bool IsRidingPlayer(Node3D body)
+	{
+		return body.IsInGroup("Player") && !(body is BoardController { IsCrashed: true });
 	}
 
 	// Called every frame. 'delta' is the elapsed time since the previous frame.

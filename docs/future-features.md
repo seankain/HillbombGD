@@ -50,18 +50,24 @@ The main challenge is entry detection — the transition from ground to wall nee
 
 ## Crash / Collision Response
 
-**Status: Implemented (crash bail).** Remaining: tuning, bump response, animation/ragdoll, score display.
+**Status: Implemented (crash bail, rider ragdoll, crash replay).** Remaining: tuning, bump response, score display.
 
 Differentiate between minor bumps and crashes based on impact force.
 
-The crash bail is implemented in `BoardController` (`CheckForCrash` / `EnterCrash` / `UpdateCrash`): hard horizontal impacts above `CrashImpactThreshold` disable board and camera control for `CrashBailDuration` before respawning. Still open: a sub-threshold "bump" response (speed reduction / yaw perturbation) and a crash animation / score display.
+The crash bail is implemented in `BoardController` (`CheckForCrash` / `EnterCrash` / `UpdateCrash`): hard horizontal impacts above `CrashImpactThreshold` disable board and camera control. The rider falls as a ragdoll (`RiderRagdoll`), and `CrashReplay` replays the last seconds of riding and the fall in a loop with a free camera until the player resets (see [board-controller-design.md](board-controller-design.md#crash-ragdoll-and-replay)). Still open: a sub-threshold "bump" response (speed reduction / yaw perturbation) and a score display.
+
+Possible extensions of the replay:
+- Keep the recording across a `ChunkCycler` world origin shift (offset the frames before it)
+- Record actors added to `MovableObstacles` after the start
+- Return knocked-down pedestrians to their animation on reset (`MobileNpc.Unragdoll()` is never called)
+- Camera presets for the replay: follow the rider, fixed side view
 
 Implementation approach:
 - Override `_PhysicsProcess` to check collision info from `MoveAndSlide()` via `GetSlideCollisionCount()` / `GetSlideCollision()`
 - Compute impact force: `collision.GetTravel().Length() * Speed` or use the normal component of relative velocity
 - Below threshold: nudge the player (brief speed reduction, slight yaw perturbation)
 - Above threshold: trigger crash state
-- Crash state: disable input, play crash animation/ragdoll, display score, respawn after delay
+- Crash state: disable input, ragdoll and replay (implemented), display score, respawn on reset
 - The `IRespawnablePlayer` interface and `PlayerRespawned` event already support the respawn flow
 
 Tuning: the crash threshold needs to feel fair. Players should be able to brush past obstacles at glancing angles without crashing, but head-on hits at speed should always crash.
