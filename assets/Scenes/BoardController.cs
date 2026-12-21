@@ -3,6 +3,7 @@ using System.Linq;
 using Godot;
 using HillBomb3d.Board;
 using HillBomb3d.Board.Physics;
+using HillBomb3d.Rider;
 
 /// <summary>
 /// Skateboard controller for downhill gameplay.
@@ -27,7 +28,13 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// </summary>
 	[Export(PropertyHint.Range, "5,60,0.5,suffix:°")] public float RiderMaxLeanDeg = 35f;
 	[Export] public float MinSteerSpeed = 1f;        // m/s, the board turns as if rolling at least this fast (pivots at a standstill)
-	[Export] public float RiderLeanRate = 10f;       // 1/s, how fast the visible rider lean follows the balance lean
+	[Export] public float RiderLeanRate = 10f;       // 1/s, how fast the rider's balance lean follows the turn
+	/// <summary>
+	/// Hip shift toward the inside of a turn per g of side acceleration, metres. The torso stays
+	/// upright and the legs bend to keep the feet on the deck; 0 keeps the hips over the board.
+	/// </summary>
+	[Export(PropertyHint.Range, "0,1,0.01,suffix:m")] public float HipShiftPerG = 0.3f;
+	[Export(PropertyHint.Range, "0,0.4,0.01,suffix:m")] public float MaxHipShift = 0.18f;
 
 	[ExportGroup("Speed Wobble")]
 	[Export] public float WobbleSpeedThreshold = 18f;  // m/s, onset on a medium board; tighter trucks and harder bushings raise it
@@ -94,9 +101,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private float _grindCooldown;// s, re-entry lockout after leaving a rail
 
 	// Visual state ────────────────────────────────────────────────────────────
-	private float _riderLean;    // rad, visible rider lean, positive right
-	private Node3D _rider;
-	private Transform3D _riderRest;
+	private float _riderLean;    // rad, rider's balance lean, positive right
+	private float _hipShift;     // m, rider's hip shift, positive right
+	private RiderLegIK _legIK;
+	private Node3D _deckNode;
 	private Node3D[] _deckParts = Array.Empty<Node3D>();
 	private Transform3D[] _deckPartsRest = Array.Empty<Transform3D>();
 	private Node3D[] _frontTruck = Array.Empty<Node3D>();
@@ -114,8 +122,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	public bool IsSkidding => _motion.Skidding;
 	public bool IsCrashed => _isCrashed;
 	public bool IsGrinding => _isGrinding;
-	/// <summary>Visible rider lean, radians, positive right: the balance lean of the turn, or the deck tilt when larger.</summary>
+	/// <summary>Rider's balance lean, radians, positive right: the lean that balances the turn, or the deck tilt when larger.</summary>
 	public float LeanAngle => _riderLean;
+	/// <summary>Rider's hip shift toward the inside of the turn, metres, positive right; the torso stays upright.</summary>
+	public float HipShift => _hipShift;
 	/// <summary>Deck tilt relative to the trucks, radians, positive right.</summary>
 	public float DeckTilt => _motion.DeckTilt;
 	/// <summary>Speed along the direction of travel, m/s.</summary>
@@ -295,7 +305,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			_airVelY = Velocity.Y;
 		}
 
-		// ── Orient board to surface, tilt deck, steer trucks, lean rider ──────
+		// ── Orient board to surface, tilt deck, steer trucks, pose rider ──────
 		UpdateOrientation(normal, dt);
 		UpdateRidingVisuals(normal, dt);
 	}
@@ -408,7 +418,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 	/// <summary>
 	/// Tilts the deck by the steering deck tilt plus a visible wobble shimmy, steers the truck
-	/// hangers, axles and wheels by their steer angles, and leans the rider into the turn.
+	/// hangers, axles and wheels by their steer angles, and poses the rider's legs for the turn.
 	/// </summary>
 	private void UpdateRidingVisuals(Vector3 normal, float dt)
 	{
@@ -438,12 +448,29 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		PoseTruck(_rearTruck, _rearTruckRest, _rearTruckPivot, rearSteer);
 
 		_riderLean += (riderLean - _riderLean) * (1f - Mathf.Exp(-RiderLeanRate * dt));
-		if (_rider != null)
+		_hipShift = Mathf.Clamp(HipShiftPerG * Mathf.Tan(_riderLean), -MaxHipShift, MaxHipShift);
+		PoseRiderLegs(tilt);
+	}
+
+	/// <summary>
+	/// Feeds the rider's leg IK: the feet move with the tilted deck and the hips shift toward the
+	/// turn, while the rider node and the torso stay upright.
+	/// </summary>
+	private void PoseRiderLegs(Transform3D tilt)
+	{
+		Skeleton3D skeleton = _legIK?.GetSkeleton();
+		if (skeleton == null)
 		{
-			// Vector3.Forward is the body's nose axis; a positive angle leans the rider to the right.
-			var lean = new Basis(Vector3.Forward, _riderLean);
-			_rider.Transform = new Transform3D(lean * _riderRest.Basis, _riderRest.Origin);
+			return;
 		}
+
+		Transform3D skeletonToBody = GlobalTransform.AffineInverse() * skeleton.GlobalTransform;
+		Transform3D bodyToSkeleton = skeletonToBody.AffineInverse();
+		Transform3D deck = _deckNode?.Transform ?? Transform3D.Identity;
+		Transform3D deckMotion = deck * tilt * deck.AffineInverse();
+		_legIK.FootMotion = bodyToSkeleton * deckMotion * skeletonToBody;
+		_legIK.HipShift = bodyToSkeleton.Basis * new Vector3(_hipShift, 0f, 0f);
+		_legIK.Up = bodyToSkeleton.Basis * Vector3.Up;
 	}
 
 	private static void PoseTruck(Node3D[] parts, Transform3D[] rest, Vector3 pivot, float yaw)
@@ -459,11 +486,11 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 	private void CacheVisualParts()
 	{
-		_rider = GetNodeOrNull<Node3D>("Rider");
-		if (_rider != null)
-		{
-			_riderRest = _rider.Transform;
-		}
+		_deckNode = GetNodeOrNull<Node3D>("skateboard_deck");
+		_legIK = GetNodeOrNull<Node3D>("Rider")?
+			.FindChildren("*", nameof(SkeletonModifier3D), true, false)
+			.OfType<RiderLegIK>()
+			.FirstOrDefault();
 
 		(_deckParts, _deckPartsRest) = FindParts(_deckPartPaths);
 		(_frontTruck, _frontTruckRest) = FindParts(_frontTruckPaths);

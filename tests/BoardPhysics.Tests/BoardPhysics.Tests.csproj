@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Engine-free tests of the skateboard physics. Compiles the physics sources
-    directly; not part of HillBomb3d.sln, so Godot builds skip it.
+    Engine-free tests of the skateboard physics and the rider's leg IK. Compiles
+    those sources directly; not part of HillBomb3d.sln, so Godot builds skip it.
     Run: dotnet test tests/BoardPhysics.Tests
   -->
   <PropertyGroup>
@@ -13,6 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../assets/Scripts/Board/Physics/**/*.cs" Link="Physics/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../assets/Scripts/Rider/LegIK.cs" Link="Rider/LegIK.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

@@ -158,7 +158,7 @@ Rails are `Path3D` curves on geometry tagged with the `Grindable` group. After `
 
 While grinding, the board is pinned to the curve rather than moved by `MoveAndSlide`. `Curve3D.GetClosestOffset` finds where on the rail the board entered; each frame `_grindOffset` advances by `Speed · _grindDir · dt` and the board is snapped to `SampleBaked(offset)` plus `GrindHeightOffset`. The motion model's speed and yaw are set from the rail tangent each frame (`SetRolling`), so exit flows back into the free-movement model — `ExitGrind` converts the rail tangent into the direction of travel and `_airVelY`.
 
-A balance mini-game runs in parallel: `_grindBalance` is an unstable tilt that diverges proportionally to itself (`GrindBalanceInstabilityDeg`) with added noise, and the player counters with lean input (`GrindBalanceControl`). The rider leans by the balance angle while the board stays flat on the rail. Exceeding `GrindBalanceLimitDeg` calls `BailGrind`, which drops into the existing crash bail. The grind ends on jump (adds `JumpSpeed`), reaching either rail end, or a bail; `GrindReentryCooldown` blocks immediate re-latching.
+A balance mini-game runs in parallel: `_grindBalance` is an unstable tilt that diverges proportionally to itself (`GrindBalanceInstabilityDeg`) with added noise, and the player counters with lean input (`GrindBalanceControl`). The rider's hips shift by the balance angle (see Rider Leg IK) while the board stays flat on the rail. Exceeding `GrindBalanceLimitDeg` calls `BailGrind`, which drops into the existing crash bail. The grind ends on jump (adds `JumpSpeed`), reaching either rail end, or a bail; `GrindReentryCooldown` blocks immediate re-latching.
 
 ## Surface Detection
 
@@ -167,7 +167,7 @@ Two raycasts (`FrontTruckRay`, `RearTruckRay`) sample the terrain normal near th
 - **Velocity projection**: the direction of travel is projected onto the slope plane so the board follows terrain contours
 - **Board orientation**: the body's basis aligns to the surface normal with exponential smoothing
 
-The ray names are swapped relative to the model: `RearTruckRaycast` (deck x = +0.7) is at the nose, over the "2" (front) truck, and `FrontTruckRayCast` (x = −0.5) is at the tail. The averaged normal does not depend on the order.
+The rays are children of the body at the axle centres: `FrontTruckRayCast` under the nose truck (z = −0.261) and `RearTruckRaycast` under the tail truck (z = +0.216). They start 2.7 cm above the wheels' contact plane and reach 0.2 m down. Before the board was rescaled they started on the contact plane, 1.2 m apart, with the names swapped. In a straight run down `level.tscn` (the setup of `render_frames.gd`, 707 grounded steps, 1414 ray samples) the present rays missed the ground 13 times and the old ones 108 times; when one ray misses, the other ray's normal is used alone. The board was 0.11 m/s (0.5 %) slower 12.1 s into that run with the present rays. On a plane both give the same normal and the same motion.
 
 ## Forward Speed Model
 
@@ -184,7 +184,30 @@ Terminal velocity is where drag and rolling resistance balance gravity. On the 1
 The `CharacterBody3D` turns to the board heading on the ground plane and no longer rolls, so the collision capsule and the truck rays stay upright. `UpdateRidingVisuals` then poses three parts of the model:
 - **Deck**: the `Deck` mesh and the base plates tilt about the board's long axis by the deck tilt, plus the wobble shimmy
 - **Trucks**: hanger, axle and wheels of each truck yaw about the hanger by the truck's steer angle, the front toward the turn and the rear away from it
-- **Rider**: the `Rider` node leans about the board's long axis by the balance angle of the side force, `atan(a_side / (g · cos α))`, or the deck tilt when that is larger, smoothed at `RiderLeanRate`
+- **Rider**: the `Rider` node stays upright; the leg IK keeps the feet on the tilting deck and shifts the hips into the turn
+
+### Rider Leg IK
+
+`RiderLegIK` (`assets/Scripts/Rider/RiderLegIK.cs`) is a `SkeletonModifier3D` under the rider's `Skeleton3D`. It runs each frame after the animation has posed the skeleton. `BoardController.PoseRiderLegs` gives it three inputs in skeleton space:
+- `FootMotion`: the deck's tilt about its long axis. Both animated feet move with it, so the soles stay on the deck and the ankles rock as it tilts.
+- `HipShift`: `HipShiftPerG · tan(lean)`, at most `MaxHipShift`, toward the inside of the turn. The lean is the balance angle of the side force, `atan(a_side / (g · cos α))`, or the deck tilt when that is larger, smoothed at `RiderLeanRate`. The rider stands across the board, so the shift is toward the toes or the heels. The hips move without rotating, so the spine, arms and head keep their animated orientation.
+- `Up`: the board's up direction. The hips lower along it when the shift or the deck would stretch a leg beyond its animated length.
+
+Each leg is re-aimed by `LegIK` (`assets/Scripts/Rider/LegIK.cs`, engine-free): a two-bone chain with the animated bone lengths, solved with the law of cosines, the knee bending to the side the animation bends it. With no tilt and no shift the animated pose is unchanged.
+
+At speed the deck barely tilts, so a fast turn shows mainly as the hip shift. In `board_sim.gd`, full input at 23 m/s (`step`, 0.54 g) tilts the deck by at most 0.12° and at 9 m/s (`step_slow`) by 0.83°; the hip shift reaches 0.145 m in both. `HipShiftPerG = 0` leaves only the ankle motion.
+
+`tools/rider_ik_check.gd` checks the modifier through `PoseBoardAndRider`. Measured:
+
+| Case | Result |
+|---|---|
+| No tilt, no lean | bone positions change by at most 2·10⁻⁷ m, rotations by 0.00002° |
+| Deck tilt ±10°, −15° | feet follow the deck to 10⁻⁶ m and 0.00002° |
+| Hip shift up to 0.18 m | hips and upper body: rotation change below 0.00001°, the same translation for all bones within 2·10⁻⁷ m; hips lower by up to 0.029 m |
+| All cases | bone lengths kept to 10⁻⁵ m; knee bend direction within 12.3° of the animation's |
+| Lowest sole vertex above the deck top | within 1.6 mm of its untilted clearance (0.3 mm right foot, 9.6 mm left foot); heel vertices are weighted partly to the shin |
+
+With the feet left at the animated pose, a deck tilt of +10° puts the lowest sole vertices 11 mm (left) and 15 mm (right) below the deck top.
 
 ## Chase Camera
 
@@ -198,19 +221,24 @@ The effect of the camera on visible motion is measured in [speed-feel.md](speed-
 
 ```
 BoardController (CharacterBody3D, Setup = street.tres)
-├── skateboard_deck (GLB model; +X is the nose, +Z the board's right)
+├── skateboard_deck (GLB model scaled by 0.41; +X is the nose, +Z the board's right)
 │   ├── Deck, TruckBasePlate1/2 (tilted by the deck tilt)
-│   ├── TruckHanger1/2, Axel1/2, Wheels1/2 (steered; "2" is the front truck)
-│   ├── FrontTruckRayCast
-│   └── RearTruckRaycast
-├── Rider (Node3D, rotated +90° about Y so the left foot points along travel; leans into turns)
+│   └── TruckHanger1/2, Axel1/2, Wheels1/2 (steered; "2" is the front truck)
+├── FrontTruckRayCast, RearTruckRaycast (under the nose and tail axles)
+├── Rider (Node3D, rotated +90° about Y so the left foot points along travel)
 │   ├── hilldude_v4 (FBX character, Meshy rig)
+│   │   └── Armature/Skeleton3D
+│   │       └── RiderLegIK (feet on the deck, upright torso)
 │   └── RiderAnimationPlayer (Ride / Ollie / Ollie_001, autoplays Ride)
 ├── CollisionShape3D (capsule at COM height)
-├── DeckCollisionShape, FrontTruckCollisionShape, FrontTruckCollisionShape2 (box and cylinders)
+├── DeckCollisionShape, FrontTruckCollisionShape, FrontTruckCollisionShape2 (box and cylinders, disabled)
 └── CameraController (chase camera, top level)
     └── Camera3D
 ```
+
+### Proportions
+
+The rider stands 1.70 m from the deck top to the top of the head in the `Ride` pose (1.75 m in the T-pose). The deck model was 1.98 m long. It is scaled by 0.41 to a deck 0.81 m long and 0.24 m wide, with 54 mm wheels and the trucks 0.48 m apart. Typical street decks are 0.80–0.83 m long and 0.20–0.22 m wide, with 52–56 mm wheels and about 0.36 m between the trucks. The wheels touch the capsule's ground contact (body y = −0.1) and the deck top is 6.6 cm above it. The steering model uses the setup's wheelbase (0.40 m on the street setup), not the model's.
 
 ### Rider animations
 
@@ -230,7 +258,9 @@ Equipment is tuned in the setup resource (see Board Setup). `BoardController` ex
 |-----------|---------|--------|
 | `RiderMaxLeanDeg` | 35 | Side acceleration full input asks for: g·tan(lean), 0.70 g at 35°. Higher = sharper turns at speed, until the wheels skid |
 | `MinSteerSpeed` | 1 | The board turns as if rolling at least this fast; lets it pivot at a standstill |
-| `RiderLeanRate` | 10 | How fast the visible rider lean follows the balance lean (visual only) |
+| `RiderLeanRate` | 10 | How fast the rider's balance lean follows the turn, 1/s (visual only) |
+| `HipShiftPerG` | 0.3 | Hip shift toward the inside of a turn per g of side acceleration, m (visual only); 0 keeps the hips over the board |
+| `MaxHipShift` | 0.18 | Largest hip shift, m (visual only) |
 | `WobbleSpeedThreshold` | 18 | Wobble onset for a board of medium stiffness, m/s; the setup scales it by 0.7–1.3 |
 | `WobbleRampSpeed` | 10 | Speed above the onset at which the wobble reaches full strength |
 | `WobbleMaxLateralAccel` | 3.5 | Side acceleration amplitude of a full wobble, m/s² |
@@ -245,5 +275,6 @@ Equipment is tuned in the setup resource (see Board Setup). `BoardController` ex
 
 ## Verification
 
-- `dotnet test tests/BoardPhysics.Tests`: 35 tests of the kinematics, the setup mapping and the motion model, among them the analytic terminal speed, the truck-limited radius at tightness 0, 0.5 and 1, the rider-limited side force at speed, grip never exceeded and skid at the sliding grip, soft wheels holding a full-input turn at speed where hard wheels skid, bushing time constants at 78A, 90A and 100A, powerslide deceleration equal to μ_k·g at 78A and 101A and regrip after release, wobble onset by stiffness, agreement between 60 Hz and 240 Hz steps, cornering drag, rolling backward, air spin and a sideways landing.
+- `dotnet test tests/BoardPhysics.Tests`: 47 tests. 35 of them test the kinematics, the setup mapping and the motion model, among them the analytic terminal speed, the truck-limited radius at tightness 0, 0.5 and 1, the rider-limited side force at speed, grip never exceeded and skid at the sliding grip, soft wheels holding a full-input turn at speed where hard wheels skid, bushing time constants at 78A, 90A and 100A, powerslide deceleration equal to μ_k·g at 78A and 101A and regrip after release, wobble onset by stiffness, agreement between 60 Hz and 240 Hz steps, cornering drag, rolling backward, air spin and a sideways landing. The other 12 test the leg IK: the ankle on a reachable target with the bone lengths kept, the knee bending toward the pole, the leg straightening toward a target out of reach, the shortest rotation between two directions, the animated pose kept when nothing moves, the bone rotations carrying the animated bones onto the solution, the bend side kept, and the hip drop.
+- `tools/rider_ik_check.gd`: the leg IK in `BoardController.tscn` under fixed deck tilts and leans (see Rider Leg IK); exits with code 1 if a check fails. Run with `godot --headless --path . -s res://tools/rider_ik_check.gd`.
 - `tools/speed_feel/board_sim.gd`: the full controller on a synthetic 17° slope with scripted input (straight, step, step_slow, tap, slalom, slide); writes a CSV per physics step, which `step_metrics.py` summarises. `render_frames.gd` and `optical_flow.py` measure the visible motion of camera setups. See [speed-feel.md](speed-feel.md).

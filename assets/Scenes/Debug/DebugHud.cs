@@ -71,7 +71,8 @@ public partial class DebugHud : Control
 		_velocityVal.Text = $"({vel.X:F2}, {vel.Y:F2}, {vel.Z:F2})  |{vel.Length():F2}| m/s";
 
 		float leanDeg = Mathf.RadToDeg(_board.LeanAngle);
-		_leanVal.Text = $"{leanDeg:F1}° (rider)";
+		int hipShiftCm = Mathf.RoundToInt(_board.HipShift * 100f);
+		_leanVal.Text = $"{leanDeg:F1}° (hips {hipShiftCm} cm)";
 
 		if (_board.Grounded)
 		{

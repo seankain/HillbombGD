@@ -18,8 +18,9 @@ extends SceneTree
 ##   slide      powerslide to the right from t = 12 s to t = 15 s
 ##
 ## Columns: lat_acc is the measured acceleration across the direction of travel,
-## positive to the right; lean_deg is the rider lean and deck_deg the deck tilt,
-## positive to the right; yaw_deg is the direction of travel.
+## positive to the right; lean_deg is the rider's balance lean, deck_deg the deck
+## tilt and hip_m the rider's hip shift, positive to the right; yaw_deg is the
+## direction of travel.
 
 const SLOPE_DEG := 17.0
 const DURATION := 20.0
@@ -71,7 +72,7 @@ func _initialize() -> void:
 	board.position = Vector3(0, -z0 * tan(deg_to_rad(SLOPE_DEG)) + 0.2, z0)
 	world.add_child(board)
 
-	rows.append("t,x,y,z,speed,yaw_deg,yaw_rate_dps,lat_acc,lean_deg,deck_deg,grounded,skidding,sliding,input")
+	rows.append("t,x,y,z,speed,yaw_deg,yaw_rate_dps,lat_acc,lean_deg,deck_deg,grounded,skidding,sliding,input,hip_m")
 
 
 func steer_input(time: float) -> float:
@@ -110,10 +111,11 @@ func _physics_process(delta: float) -> bool:
 	var right := forward.cross(Vector3.UP)
 	var yaw_rate := wrapf(yaw - prev_yaw, -PI, PI) / delta if t > 0.0 else 0.0
 	var p: Vector3 = board.global_position
-	rows.append("%.4f,%.3f,%.3f,%.3f,%.4f,%.3f,%.3f,%.4f,%.3f,%.3f,%d,%d,%d,%.2f" % [
+	rows.append("%.4f,%.3f,%.3f,%.3f,%.4f,%.3f,%.3f,%.4f,%.3f,%.3f,%d,%d,%d,%.2f,%.4f" % [
 		t, p.x, p.y, p.z, board.get("Speed"), rad_to_deg(yaw), rad_to_deg(yaw_rate),
 		acceleration.dot(right), rad_to_deg(board.get("LeanAngle")), rad_to_deg(board.get("DeckTilt")),
-		int(board.get("Grounded")), int(board.get("IsSkidding")), int(board.get("IsSliding")), u])
+		int(board.get("Grounded")), int(board.get("IsSkidding")), int(board.get("IsSliding")), u,
+		board.get("HipShift")])
 	prev_velocity = velocity
 	prev_yaw = yaw
 

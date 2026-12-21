@@ -113,12 +113,12 @@ Implementation approach:
 
 ## Road Surface Detail
 
-**Priority: High** — The largest measured factor in the speed feel. The street meshes have no texture or markings, so the road nearest the camera shows no motion: 7.6 % of the bottom third of the frame has visible edges. A test noise texture tripled the image motion there. See [speed-feel.md](speed-feel.md).
+**Priority: High** — The largest measured factor in the speed feel. The street meshes have no texture or markings, so the road nearest the camera shows no motion: 7.6 % of the bottom third of the frame has visible edges. A test noise texture raised the image motion there 3.2-fold. See [speed-feel.md](speed-feel.md).
 
 - Asphalt texture with world-space or tiled UVs that keep their scale across chunks
 - Lane markings and crosswalks
 - Cracks, patches, manhole covers, drain grates
-- Once textured, set `CameraController.SlopeLookFollow` to 1 (measured +18 % visible motion over the old camera)
+- Once textured, set `CameraController.SlopeLookFollow` to 1 (measured +19 % visible motion over the old camera)
 
 ## Camera Improvements
 
