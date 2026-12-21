@@ -7,8 +7,8 @@ A design goal of HillbombGD is the out-of-control feeling of riding a street ska
 ## Findings
 
 1. **The simulated speed is not low.** On the 17° (31 %) street the board reaches 20.9 m/s (75 km/h) 10 s after starting from rest; terminal speed is 26.5 m/s (95 km/h). Below the speed wobble onset the controller follows the analytic acceleration within 0.007 m/s².
-2. **The road shows almost no motion.** The road surface has no texture or markings. In the bottom third of the frame, where the road is closest to the camera, 7.6 % of the area has visible edges and the image moves 1.75 px per frame at 19.6–19.8 m/s. A test noise texture on the road raises this to 5.30 px per frame (×3.0) with the old camera.
-3. **Camera effects alone do not fix it on the current road.** The new chase camera (speed-dependent field of view, lower camera at speed, slope-following view, turn roll, shake) changes total visible motion by −3 % as shipped compared with the old camera (−6 % with shake disabled), because looking down the slope puts more of the blank road in view. With the test road texture the shipped camera raises total visible motion by 12 %, and the view fully following the slope by 18 % (shake disabled).
+2. **The road shows almost no motion.** The road surface has no texture or markings. In the bottom third of the frame, where the road is closest to the camera, 7.6 % of the area has visible edges and the image moves 1.75 px per frame at 19.5–19.7 m/s. A test noise texture on the road raises this to 5.55 px per frame (×3.2) with the old camera.
+3. **Camera effects alone do not fix it on the current road.** The new chase camera (speed-dependent field of view, lower camera at speed, slope-following view, turn roll, shake) changes total visible motion by −5 % as shipped compared with the old camera (−8 % with shake disabled), because looking down the slope puts more of the blank road in view. With the test road texture the shipped camera raises total visible motion by 9 %, and the view fully following the slope by 19 % (shake disabled).
 4. **The old steering responded slowly, then far too strongly.** With the overrides in `level.tscn` the old controller took 1.08 s to reach 63 % of its turn rate, then turned at up to 218°/s with 8.4 g of side acceleration, enough to throw the board off the ground for 55 physics steps. The new model responds in 0.07–0.20 s and turns at 0.5–0.9 g, as limited by rider lean and wheel grip.
 5. **The project has no audio.** There are no `AudioStreamPlayer` nodes and no audio files. Wind and wheel noise, the usual audio cues of speed, are absent. Not measured.
 
@@ -24,9 +24,9 @@ The old-controller values were measured on commit `f569010` (the controller befo
 
 ### Visible motion
 
-Perceived speed was not measured with players. As a proxy, `render_frames.gd` renders `level.tscn` at 1280×720 with a fixed chunk seed and no input, and `optical_flow.py` measures the dense optical flow (Farneback, OpenCV) between eight consecutive frames from t = 12.0 s, when the board moves at 19.6–19.8 m/s. Flow is the image motion in pixels per frame; on a flat colour it is zero because nothing visible moves. The debug HUD and a centre column (rider and board) are masked out. Values are reported for the whole frame, the bottom third and the outer quarters, with the share of the bottom third that has visible edges (Sobel gradient above 20).
+Perceived speed was not measured with players. As a proxy, `render_frames.gd` renders `level.tscn` at 1280×720 with a fixed chunk seed and no input, and `optical_flow.py` measures the dense optical flow (Farneback, OpenCV) between eight consecutive frames from t = 12.0 s, when the board moves at 19.5–19.7 m/s. Flow is the image motion in pixels per frame; on a flat colour it is zero because nothing visible moves. The debug HUD and a centre column (rider and board) are masked out. Values are reported for the whole frame, the bottom third and the outer quarters, with the share of the bottom third that has visible edges (Sobel gradient above 20).
 
-All runs disable traffic and pedestrians (`NO_NPCS`, they spawn differently every run) and the HUD (`HIDE_HUD`), and all but the rows marked "with shake" disable camera shake (`NO_SHAKE`). The board's position at the last measured frame is identical in all runs, so only the camera and the road texture differ. The old camera is emulated (`OLD_CAMERA`: fixed world offset, 30 % lerp per step, 75° field of view). The emulation was checked against the real old code, measured with HUD and traffic: 3.08 / 1.75 / 4.91 px per frame and 7.8 % edges, against 3.02 / 1.75 / 4.80 and 7.6 % for the emulation. `ROAD_TEXTURE` is a test-only world-space noise texture on the street meshes; it stands in for asphalt detail and is not part of the game.
+All runs disable traffic and pedestrians (`NO_NPCS`, they spawn differently every run) and the HUD (`HIDE_HUD`), and all but the rows marked "with shake" disable camera shake (`NO_SHAKE`). The board's position at the last measured frame is identical in all runs, so only the camera and the road texture differ. The old camera is emulated (`OLD_CAMERA`: fixed world offset, 30 % lerp per step, 75° field of view). Before the board was rescaled, the emulation was checked against the real old code, measured with HUD and traffic: 3.08 / 1.75 / 4.91 px per frame and 7.8 % edges, against 3.02 / 1.75 / 4.80 and 7.6 % for the emulation. `ROAD_TEXTURE` is a test-only world-space noise texture on the street meshes; it stands in for asphalt detail and is not part of the game.
 
 ## Results
 
@@ -66,22 +66,24 @@ Mean optical flow in px per frame, whole frame / bottom third / outer quarters, 
 
 | Camera | Current road (untextured) | Test road texture |
 |---|---|---|
-| Old camera (emulated) | 3.02 / 1.75 / 4.80, 7.6 % | 4.38 / 5.30 / 6.17, 62.7 % |
-| New, `SlopeLookFollow` 0 | 3.08 / 1.25 / 4.88, 3.6 % | 4.13 / 3.97 / 5.90, 70.3 % |
-| New, `SlopeLookFollow` 0.5 (default) | 2.83 / 0.15 / 4.41, 0.6 % | 4.74 / 5.25 / 6.50, 85.9 % |
-| New, `SlopeLookFollow` 0.5 (default), with shake: as shipped | 2.93 / 0.18 / 4.44, 0.6 % | 4.89 / 5.43 / 6.63, 86.0 % |
-| New, `SlopeLookFollow` 1 | 2.20 / 0.00 / 3.26, 0.0 % | 5.15 / 7.31 / 6.60, 90.0 % |
+| Old camera (emulated) | 3.00 / 1.75 / 4.76, 7.6 % | 4.47 / 5.55 / 6.27, 62.7 % |
+| New, `SlopeLookFollow` 0 | 3.00 / 1.18 / 4.74, 3.6 % | 4.11 / 4.04 / 5.89, 70.2 % |
+| New, `SlopeLookFollow` 0.5 (default) | 2.75 / 0.14 / 4.26, 0.6 % | 4.71 / 5.33 / 6.46, 86.0 % |
+| New, `SlopeLookFollow` 0.5 (default), with shake: as shipped | 2.85 / 0.17 / 4.31, 0.6 % | 4.85 / 5.50 / 6.52, 86.0 % |
+| New, `SlopeLookFollow` 1 | 2.16 / 0.00 / 3.21, 0.0 % | 5.31 / 7.83 / 6.64, 90.0 % |
 
 Change of whole-frame flow against the old camera on the same road:
 
 | Camera | Current road | Test road texture |
 |---|---|---|
-| New, `SlopeLookFollow` 0 | +2 % | −6 % |
-| New, `SlopeLookFollow` 0.5 (default) | −6 % | +8 % |
-| New, `SlopeLookFollow` 0.5 (default), with shake: as shipped | −3 % | +12 % |
-| New, `SlopeLookFollow` 1 | −27 % | +18 % |
+| New, `SlopeLookFollow` 0 | 0 % | −8 % |
+| New, `SlopeLookFollow` 0.5 (default) | −8 % | +5 % |
+| New, `SlopeLookFollow` 0.5 (default), with shake: as shipped | −5 % | +9 % |
+| New, `SlopeLookFollow` 1 | −28 % | +19 % |
 
-The road rumble shake at 19.7 m/s adds 3–4 % to the measured motion.
+The road rumble shake at 19.6 m/s adds 3–4 % to the measured motion.
+
+These values were measured after the board was rescaled to street proportions, which moved the truck rays (see Surface Detection in [board-controller-design.md](board-controller-design.md)). Before the rescale the board was 0.11 m/s faster at the measured frames; compared with the values measured then, the whole-frame values changed by −0.08 to +0.16 px per frame, and the conclusions are the same.
 
 On the current road the visible motion comes from the buildings, trees and curbs at the sides of the frame. Pitching the view down the slope replaces them with untextured road, which shows no motion. Once the road has visible detail, the same view shows the most motion, because the road nearest the camera moves fastest across the image.
 
@@ -95,8 +97,8 @@ On the current road the visible motion comes from the buildings, trees and curbs
 
 In order of measured effect:
 
-1. **Give the road visible detail**: asphalt texture, lane markings, cracks, patches, manhole covers. A test noise texture tripled the motion in the bottom third of the frame with the old camera; with the new camera fully following the slope, the bottom third moved 4.2× as much as with the old camera on the current road. Measured.
-2. **Then set `SlopeLookFollow` to 1.** With a textured road this gave the most motion of all tested settings (+18 % over the old camera on the whole frame, +38 % in the bottom third). On the current road it gives the least, which is why the default is 0.5. Measured.
+1. **Give the road visible detail**: asphalt texture, lane markings, cracks, patches, manhole covers. A test noise texture raised the motion in the bottom third of the frame 3.2-fold with the old camera; with the new camera fully following the slope, the bottom third moved 4.5× as much as with the old camera on the current road. Measured.
+2. **Then set `SlopeLookFollow` to 1.** With a textured road this gave the most motion of all tested settings (+19 % over the old camera on the whole frame, +41 % in the bottom third). On the current road it gives the least, which is why the default is 0.5. Measured.
 3. **Add audio**: wind noise and wheel roll rising with speed, a rattle at the wobble frequency, a slide screech. Not measured; the project has none.
 4. **Place roadside objects at short, regular spacing** (lamp posts, trees, parked cars, driveway edges): on the current road, the outer quarters carry most of the visible motion. Not measured.
 5. **Decide the steering input feel**: with keyboard input the street setup skids on every held turn at speed. Options are a grippier default setup, a lower `RiderMaxLeanDeg`, or analog input (gamepad stick, or a keyboard ramp). Not changed here.
