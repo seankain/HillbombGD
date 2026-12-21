@@ -7,6 +7,10 @@
 [ext_resource type="AnimationLibrary" uid="uid://cbbofim2s0ccl" path="res://assets/models/Character/HillDudeV4AnimationLibrary.tres" id="5_xm0cu"]
 [ext_resource type="Resource" uid="uid://desxtdy55d6fj" path="res://assets/models/Character/BoardSetups/street.tres" id="6_setup"]
 [ext_resource type="Script" uid="uid://dfyoavlvvjg2r" path="res://assets/Scripts/Rider/RiderLegIK.cs" id="7_legik"]
+[ext_resource type="Script" uid="uid://dhkkoukm5htj5" path="res://assets/Scripts/Rider/RiderRagdoll.cs" id="8_ragdoll"]
+[ext_resource type="Script" uid="uid://bhsog2wt2xjvb" path="res://assets/Scripts/Replay/CrashReplay.cs" id="9_replay"]
+[ext_resource type="Script" uid="uid://bji4qdw0r5pcc" path="res://assets/Scripts/Replay/FreeFlyCamera.cs" id="10_freecam"]
+[ext_resource type="Script" uid="uid://cindm0s6hkeod" path="res://assets/Scripts/Replay/ReplayHud.cs" id="11_hud"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_eswmq"]
 
@@ -81,6 +85,24 @@ disabled = true
 transform = Transform3D(-4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0, 1, 0, -0.0713, -0.2608)
 shape = SubResource("CylinderShape3D_gvn2s")
 disabled = true
+
+[node name="RiderRagdoll" type="Node" parent="." unique_id=1385425355 node_paths=PackedStringArray("Rider")]
+script = ExtResource("8_ragdoll")
+Rider = NodePath("../Rider")
+
+[node name="CrashReplay" type="Node" parent="." unique_id=1523329528 node_paths=PackedStringArray("Board", "Ragdoll", "SpectatorCamera", "Hud")]
+script = ExtResource("9_replay")
+Board = NodePath("..")
+Ragdoll = NodePath("../RiderRagdoll")
+SpectatorCamera = NodePath("SpectatorCamera")
+Hud = NodePath("ReplayHud")
+
+[node name="SpectatorCamera" type="Camera3D" parent="CrashReplay" unique_id=1058351416]
+fov = 68.0
+script = ExtResource("10_freecam")
+
+[node name="ReplayHud" type="CanvasLayer" parent="CrashReplay" unique_id=823828452]
+script = ExtResource("11_hud")
 
 [editable path="skateboard_deck"]
 [editable path="Rider/hilldude_v4"]

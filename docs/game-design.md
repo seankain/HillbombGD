@@ -19,7 +19,19 @@ An arcade-style skateboarding game where the player bombs down an endless San Fr
 | A / D | Lean left / right (steering) |
 | Shift + A / D | Powerslide on the ground; spin in the air |
 | Space | Jump / ollie |
-| R | Reset / respawn |
+| R | Reset / respawn; after a crash, ends the fall or the replay |
+
+During the crash replay:
+
+| Input | Action |
+|-------|--------|
+| Right mouse button (hold) + mouse | Look around |
+| W / A / S / D | Move forward / left / back / right |
+| Q / E | Move down / up |
+| Shift (hold) | Move 4× faster |
+| Mouse wheel | Change the move speed |
+| P | Pause / resume the replay |
+| R | End the replay and respawn |
 
 Powerslide design note: it was meant to be possible only up to a maximum speed, so that above it the player has to find another way to slow down. The implemented powerslide works at any speed; its braking comes from the wheels' sliding grip.
 
@@ -34,12 +46,15 @@ Score increases proportional to distance traveled down the hill. Resets to zero 
 
 A crash occurs when a collision's impact force exceeds a threshold. Light bumps (glancing off a trash can, clipping a curb) should jostle the player but not end the run. Head-on collisions with cars, walls, or pedestrians at speed should crash.
 
-The crash bail is implemented in `BoardController`: after `MoveAndSlide()`, each slide collision's closing speed (relative velocity into the surface) is scaled by mass to an impact force. Near-vertical contacts (floors, landings) are ignored so only roughly head-on impacts crash. Above `CrashImpactThreshold` the rider enters a bail — input and camera tracking are disabled for `CrashBailDuration` while the board settles, then `Respawn()` fires.
+The crash bail is implemented in `BoardController`: after `MoveAndSlide()`, each slide collision's closing speed (relative velocity into the surface) is scaled by mass to an impact force. Near-vertical contacts (floors, landings) are ignored so only roughly head-on impacts crash. Above `CrashImpactThreshold` the rider enters a bail: input is ignored, the rider leaves the board as a ragdoll with the momentum of the ride, and the board slides on alone. Without a `CrashReplay` node the rider respawns after `CrashBailDuration`.
+
+### Crash Replay
+
+`CrashReplay` keeps the last 4 s of riding. After a crash it goes on recording until the ragdoll comes to rest (at most 10 s), then pauses the game and plays the recording in a loop: the ride into the obstacle, the impact and the fall, with the cars and pedestrians around. The player watches through a free camera and presses R to respawn; R also ends a fall early. Details: [board-controller-design.md](board-controller-design.md#crash-ragdoll-and-replay).
 
 Design considerations:
 - Impact force = relative velocity dot collision normal, scaled by mass
-- Need a tunable threshold that feels fair — the player should always understand why they crashed
-- Brief crash animation / ragdoll before respawn (animation not yet added)
+- Need a tunable threshold that feels fair — the player should always understand why they crashed; the replay shows the seconds before the crash
 - Score display on crash (high score tracking) (not yet added)
 
 ## Speed Management

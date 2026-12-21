@@ -65,6 +65,10 @@ public partial class CameraController : Node3D
 	[Export] public float LandingTraumaPerSpeed = 0.08f; // trauma per m/s into the ground above the minimum
 	[Export] public float CrashTrauma = 0.9f;
 
+	[ExportGroup("Crash View")]
+	[Export] public float CrashLookRate = 6f;        // 1/s, how fast a frozen camera's aim follows the look target
+	[Export] public float CrashFollowDistance = 7f;  // m; a frozen camera closes in on a look target farther away
+
 	private const float TeleportDistance = 10f; // m in one frame; more is a teleport, not motion
 
 	private readonly FastNoiseLite _noise = new FastNoiseLite();
@@ -87,6 +91,7 @@ public partial class CameraController : Node3D
 	private float _fov = 68f;
 	private bool _wasFrozen;
 	private Vector3 _frozenPosition;
+	private Vector3 _frozenLook;
 	private Vector3 _lastFrameTargetPosition;
 	private Vector3 _lastBasePosition;
 
@@ -96,6 +101,13 @@ public partial class CameraController : Node3D
 	/// of the bail before respawn.
 	/// </summary>
 	public bool Frozen { get; set; }
+
+	/// <summary>
+	/// While <see cref="Frozen"/>, the node the camera aims at, such as the falling rider; null aims
+	/// above the tracked node. The camera closes in when it falls farther than
+	/// <see cref="CrashFollowDistance"/>.
+	/// </summary>
+	public Node3D LookTarget { get; set; }
 
 	/// <summary>Impact shake level, 0..1; the shake grows with its square and the level decays over time.</summary>
 	public float Trauma { get; private set; }
@@ -167,9 +179,13 @@ public partial class CameraController : Node3D
 		Basis basis;
 		if (Frozen)
 		{
+			Vector3 aim = LookTarget != null && IsInstanceValid(LookTarget)
+				? LookTarget.GlobalPosition
+				: targetPosition + (Vector3.Up * LookHeight);
 			if (!_wasFrozen)
 			{
 				_frozenPosition = _lastBasePosition;
+				_frozenLook = targetPosition + (Vector3.Up * LookHeight);
 			}
 
 			// Follow a teleport or world origin shift of the target while frozen.
@@ -177,10 +193,22 @@ public partial class CameraController : Node3D
 			if (jump.Length() > TeleportDistance)
 			{
 				_frozenPosition += jump;
+				_frozenLook += jump;
+			}
+
+			_frozenLook += (aim - _frozenLook) * Blend(CrashLookRate, dt);
+
+			// Close in on a target that ends up far away, along the line of sight.
+			Vector3 away = _frozenPosition - _frozenLook;
+			float distance = away.Length();
+			if (distance > CrashFollowDistance)
+			{
+				float closer = CrashFollowDistance + ((distance - CrashFollowDistance) * (1f - Blend(CrashLookRate, dt)));
+				_frozenPosition = _frozenLook + (away / distance * closer);
 			}
 
 			position = _frozenPosition;
-			Vector3 look = targetPosition + (Vector3.Up * LookHeight) - position;
+			Vector3 look = _frozenLook - position;
 			basis = look.LengthSquared() > 1e-4f ? Basis.LookingAt(look, Vector3.Up) : _basis;
 		}
 		else

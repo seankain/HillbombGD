@@ -127,7 +127,8 @@ public partial class NpcCar : AnimatableBody3D
 	public void Enable()
 	{
 		Visible = true;
-		ProcessMode = ProcessModeEnum.Always;
+		// Inherit, not Always: traffic stops while the tree is paused, as during a crash replay.
+		ProcessMode = ProcessModeEnum.Inherit;
 		SetPhysicsProcess(true);
 		SetCollisionEnabled(true);
 	}

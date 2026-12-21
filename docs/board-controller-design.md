@@ -213,9 +213,59 @@ With the feet left at the animated pose, a deck tilt of +10° puts the lowest so
 
 `CameraController` (`assets/Scripts/CameraController.cs`) follows the board from behind along its direction of travel, keeps its height above the slope and pitches its view with the slope (`SlopeLookFollow`, default 0.5 of the slope). As speed rises from `SpeedCueStart` to `SpeedCueFull` the vertical field of view widens from 68° to 84°, the camera moves closer (dolly compensation keeps the rider's size on screen) and lower (1.7 m → 1.3 m). It rolls into turns by `RollPerG` degrees per g of side acceleration, and shakes from road rumble (speed), speed wobble, skids, landings and crashes (trauma model with simplex noise). All smoothing is exponential and frame-rate independent.
 
-The pose is computed relative to the target in `_PhysicsProcess` and applied in `_Process` at process priority 100, after `ChunkCycler` has applied its world origin shift, so the camera moves with the board through the shift instead of sweeping across it. During a crash bail `Frozen` holds the camera's position while it keeps aiming at the rider. The camera reads the board through `IChaseCameraTarget`; any other `Node3D` is followed along its velocity.
+The pose is computed relative to the target in `_PhysicsProcess` and applied in `_Process` at process priority 100, after `ChunkCycler` has applied its world origin shift, so the camera moves with the board through the shift instead of sweeping across it. During a crash bail `Frozen` holds the camera's position and turns its aim toward `LookTarget`, the ragdoll's pelvis, at `CrashLookRate` (6/s); when the pelvis ends up more than `CrashFollowDistance` (7 m) away, the camera closes in along the line of sight. The camera reads the board through `IChaseCameraTarget`; any other `Node3D` is followed along its velocity.
 
 The effect of the camera on visible motion is measured in [speed-feel.md](speed-feel.md).
+
+## Crash Ragdoll and Replay
+
+On a crash or a grind bail, `EnterCrash` turns the rider into a ragdoll and raises `Crashed`. `CrashReplay` records the last seconds of riding and the fall, then pauses the game and plays the recording in a loop, seen through a free camera, until the player presses Reset (R). This restores the crash ragdoll of the Unity version, Hillbomb3D. The construction follows mullet-time: one rigid body per body segment with a hull fitted to the skinned mesh, and a ring buffer of per-step frames played back with the physics paused.
+
+### Ragdoll
+
+`RiderRagdoll` (`assets/Scripts/Rider/RiderRagdoll.cs`) builds the ragdoll on `Activate` and removes it on `Deactivate`, which `Respawn` calls. The segments are listed in `RiderRagdollRig` (`RagdollRig.cs`, engine-free): pelvis, abdomen, chest, head, upper arms, forearms, thighs, shins and feet, 14 in all. Their masses are adult segment shares (Dempster) of `TotalMass` (70 kg).
+
+- **Bodies**: plain `RigidBody3D` nodes, created on activation as children of `RiderRagdoll`. Each has a convex hull fitted once to the skinned mesh in its rest pose: the vertices skinned mostly to the segment's bones, reduced to their extreme points in `HullDirections` (96) directions. The segments do not collide with each other or with the board.
+- **Start**: the bodies start in the pose last shown, leg IK included. Each starts with the board's velocity after the impact plus a share of the velocity the impact took away: `FeetMomentumFraction` (0.6) at the feet, rising to all of it at the head, so the upper body carries on over the obstacle.
+- **Joints**: frames and limits are taken from the rest pose (`RagdollMath`), so the limits are the same whatever pose the rider crashes in. Spine, neck, shoulders, hips and ankles are six-DOF joints with twist and swing ranges. Elbows and knees are hinge joints: under load a hinge holds its two other rotations far more firmly than a six-DOF joint with a narrow range. The animations bend the elbows about axes between forward and up, so each hinge first turns its frame about the limb until the bend of the crash pose lies in the hinge's plane (`RagdollMath.HingeRoll`). A limit that the crash pose already exceeds is widened to include it, plus `LimitMarginDeg` (3°). Each joint resists turning with `JointFrictionPerKg` (0.6 N·m per kg of the segment it carries).
+- **Skin**: each physics step (priority 50) the bone poses are set from the bodies, and the `Rider` node, top level while the ragdoll is active, follows the pelvis. The animation player and the leg IK are stopped while the ragdoll is active and restart on `Deactivate`.
+
+During the bail the board collides with its deck and truck shapes only (`UseBoardColliders`), and chunk triggers ignore it (`ChunkTrigger.IsRidingPlayer`), so no chunk is recycled during the bail or its replay.
+
+### Replay
+
+`CrashReplay` (`assets/Scripts/Replay/CrashReplay.cs`) appends one frame of floats to a ring buffer (`ReplayBuffer`) every physics step, after the board and the ragdoll have moved (physics priority 100). Each channel writes its part of the frame:
+
+| Channel | Recorded per frame |
+|---|---|
+| `RiderReplayChannel` | the board's transform and shown deck tilt; the `Rider` node's transform; every rider bone's final pose |
+| `RigidActorReplayChannel` | every car in the group `MovableObstacles`: visibility and transform |
+| `SkinnedActorReplayChannel` | every pedestrian in `MovableObstacles`: visibility, transform and final bone poses |
+
+Bone poses produced by skeleton modifiers (the rider's leg IK, a pedestrian's physical bones) exist only during the skeleton update that follows a physics step. `SkeletonPoseTap` copies them in `skeleton_updated`, and the channels write them into the newest frame then.
+
+The replay has three states:
+1. **Riding**: the buffer keeps the last `PreCrashSeconds` (4 s: 241 frames at 60 Hz).
+2. **Falling**: from `Crashed` on the buffer keeps every frame, for at most `MaxFallSeconds` (10 s). The fall ends when every body has stayed slower than `RestLinearSpeed` (0.3 m/s) and `RestAngularSpeed` (1.5 rad/s) for `RestSeconds` (0.75 s), or every body sleeps, but not before `MinFallSeconds` (1.5 s) (`RestDetector`).
+3. **Replaying**: the scene tree pauses and the recording loops. The playhead advances with real time and interpolates between the two frames around it (lerp for positions, slerp for rotations); the last frame stays for `LoopHoldSeconds` (1 s). Playback sets the recorded state directly: car `sync_to_physics` is off and pedestrian skeleton modifiers have zero influence until the replay ends. `FreeFlyCamera` takes over the view from the current camera, and `ReplayHud` shows the replay time and the controls.
+
+The Reset action ends a fall or a replay: the scene is shown at the last recorded frame, the settings changed for playback are restored, the tree unpauses and `BoardController.Respawn` puts the rider back on the board, animated. With `CrashReplay` in the scene `BoardController.HoldBailUntilRespawn` is set, so a bail lasts until the reset instead of `CrashBailDuration`.
+
+| Parameter (`CrashReplay`) | Default | Effect |
+|---|---|---|
+| `PreCrashSeconds` | 4 | Riding kept before the crash, s |
+| `MaxFallSeconds` | 10 | Longest fall recorded; the replay then starts even if the ragdoll still moves, s |
+| `RecordTraffic`, `RecordPedestrians` | true | Record the cars and pedestrians in `MovableObstacles` |
+| `RestLinearSpeed`, `RestAngularSpeed` | 0.3, 1.5 | Speeds below which a body counts as still, m/s and rad/s |
+| `RestSeconds` | 0.75 | Time every body must stay still, s |
+| `MinFallSeconds` | 1.5 | Shortest fall before the replay starts, s |
+| `LoopHoldSeconds` | 1 | Time the last frame stays before the replay starts over, s |
+
+Limitations:
+- Cars and pedestrians are collected from `MovableObstacles` at the first physics step. `TrafficPool` and `HumanNpcSpawner` create their pools in `_Ready`, so pooled actors are recorded; an actor added to the group later is not.
+- A world origin shift by `ChunkCycler` inside the recorded seconds is not compensated: frames before the shift show the board and the actors at their positions before it.
+- Under a hard impact the solver lets joints give for a few steps; see Verification.
+- Pedestrians knocked down by the board stay ragdolls after a reset: `MobileNpc.Unragdoll()` exists, but nothing calls it.
 
 ## Scene Structure
 
@@ -230,10 +280,14 @@ BoardController (CharacterBody3D, Setup = street.tres)
 │   │   └── Armature/Skeleton3D
 │   │       └── RiderLegIK (feet on the deck, upright torso)
 │   └── RiderAnimationPlayer (Ride / Ollie / Ollie_001, autoplays Ride)
-├── CollisionShape3D (capsule at COM height)
-├── DeckCollisionShape, FrontTruckCollisionShape, FrontTruckCollisionShape2 (box and cylinders, disabled)
-└── CameraController (chase camera, top level)
-    └── Camera3D
+├── CollisionShape3D (capsule at COM height; disabled during a bail)
+├── CameraController (chase camera, top level)
+│   └── Camera3D
+├── DeckCollisionShape, FrontTruckCollisionShape, FrontTruckCollisionShape2 (box and cylinders; enabled during a bail only)
+├── RiderRagdoll (Rider = ../Rider; holds the segment bodies during a bail)
+└── CrashReplay (records, then replays the crash; runs while paused)
+    ├── SpectatorCamera (Camera3D, FreeFlyCamera, top level)
+    └── ReplayHud (CanvasLayer)
 ```
 
 ### Proportions
@@ -277,4 +331,20 @@ Equipment is tuned in the setup resource (see Board Setup). `BoardController` ex
 
 - `dotnet test tests/BoardPhysics.Tests`: 47 tests. 35 of them test the kinematics, the setup mapping and the motion model, among them the analytic terminal speed, the truck-limited radius at tightness 0, 0.5 and 1, the rider-limited side force at speed, grip never exceeded and skid at the sliding grip, soft wheels holding a full-input turn at speed where hard wheels skid, bushing time constants at 78A, 90A and 100A, powerslide deceleration equal to μ_k·g at 78A and 101A and regrip after release, wobble onset by stiffness, agreement between 60 Hz and 240 Hz steps, cornering drag, rolling backward, air spin and a sideways landing. The other 12 test the leg IK: the ankle on a reachable target with the bone lengths kept, the knee bending toward the pole, the leg straightening toward a target out of reach, the shortest rotation between two directions, the animated pose kept when nothing moves, the bone rotations carrying the animated bones onto the solution, the bend side kept, and the hip drop.
 - `tools/rider_ik_check.gd`: the leg IK in `BoardController.tscn` under fixed deck tilts and leans (see Rider Leg IK); exits with code 1 if a check fails. Run with `godot --headless --path . -s res://tools/rider_ik_check.gd`.
+- `dotnet test tests/CrashReplay.Tests`: 58 tests of the engine-free parts of the crash replay and the ragdoll. The ring buffer keeps the newest frames up to its limit, clamps reads to the recorded ticks and restarts at tick 0 when cleared; the playhead moves with real time, holds the last frame, loops and pauses; the rest detector waits for the still time and the minimum time, accepts sleep and stops at the maximum time; poses interpolate along the shorter arc and jump across a teleport. For the ragdoll: the segments list each parent first, share the whole mass, mirror left and right and make hinges of the elbows and knees; joint frames are square and right-handed; the joint angles split swing and twist as Jolt does; the hinge roll puts a bend on Z in the flexion direction; limits are negated and swapped for Jolt and widened only where needed; the launch velocity keeps more momentum higher up; the hull points are corners of the point set.
+- `tools/crash_replay_check.gd`: `BoardController.tscn` rolls down a 14° slope into a wall at 9.9 m/s, with a car driven past and a pedestrian beside the run, twice. It checks the recording, the ragdoll, the replay and its controls, and the reset; exits with code 1 if a check fails. Run with `godot --headless --path . --fixed-fps 60 -s res://tools/crash_replay_check.gd`; with a display, `-- --shots=<directory>` saves screenshots and `-- --trace` prints the ragdoll's joints in every step of the fall. Measured in both runs:
+
+| Check | Result |
+|---|---|
+| Recording | 241 frames of riding before the crash (4 s at 60 Hz); 332 frames in all: 241 + 90 of the fall + 1 |
+| Ragdoll at the crash | 14 bodies with convex hulls; joints closed to 2·10⁻⁶ m and within their limits |
+| Joints through the impact | largest gap 0.053 m (right elbow); largest excess 24.9° past a limit (right ankle twist −39.9° against ±15°), for a few steps |
+| Joints at rest | largest gap 0.6 mm; largest excess 0.7° (left shoulder) |
+| Rest | detected 1.50 s after the crash (minimum 1.5 s), not by the 10 s time limit |
+| Skin | the Head bone within 0.028 m of its body's origin |
+| Replay against the recording | board, rider, car and pedestrian positions equal (difference below 10⁻⁶ m); Head bone within 2·10⁻⁶ m; pedestrian bone rotation equal |
+| Controls | P pauses and resumes; W and E move the camera by speed × time; the right mouse button turns it by 0.003 rad per pixel; the replay loops |
+| Reset (R) | tree unpaused; board at the respawn point; ragdoll removed; rider on the board with its animation and leg IK; board camera current; car and pedestrian settings restored; recording restarted |
+
+The check fails when the joints give more than 0.10 m or 45° through the impact, or more than 0.01 m or 5° at rest. Raising Jolt's position and velocity iterations did not reduce the impact figures consistently, so the project keeps Jolt's defaults.
 - `tools/speed_feel/board_sim.gd`: the full controller on a synthetic 17° slope with scripted input (straight, step, step_slow, tap, slalom, slide); writes a CSV per physics step, which `step_metrics.py` summarises. `render_frames.gd` and `optical_flow.py` measure the visible motion of camera setups. See [speed-feel.md](speed-feel.md).

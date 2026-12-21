@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Engine-free tests of the crash replay (frame buffer, playhead, rest detection, pose
+    interpolation) and of the rider ragdoll's rig and joint geometry. Compiles those sources
+    directly; not part of HillBomb3d.sln, so Godot builds skip it.
+    Run: dotnet test tests/CrashReplay.Tests
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>HillBomb3d.Replay.Tests</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../assets/Scripts/Replay/Core/**/*.cs" Link="Replay/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../../assets/Scripts/Rider/RagdollRig.cs" Link="Rider/RagdollRig.cs" />
+    <Compile Include="../../assets/Scripts/Rider/RagdollMath.cs" Link="Rider/RagdollMath.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>
