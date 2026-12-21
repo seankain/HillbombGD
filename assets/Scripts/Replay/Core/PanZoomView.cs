@@ -4,8 +4,8 @@ using System.Numerics;
 namespace HillBomb3d.Replay
 {
 	/// <summary>
-	/// The view of a camera that stands still and turns and zooms to keep a moving subject framed, as
-	/// a camera on a tripod does. <see cref="Yaw"/> and <see cref="Pitch"/> aim at the subject, and
+	/// The view of a camera that stands still and turns, without rolling, and zooms to keep a moving
+	/// subject framed. <see cref="Yaw"/> and <see cref="Pitch"/> aim at the subject, and
 	/// <see cref="Fov"/> narrows as the subject moves away, so that <see cref="SubjectHeight"/> fills
 	/// <see cref="Framing"/> of the view height, within <see cref="MinFov"/> and <see cref="MaxFov"/>.
 	/// After <see cref="Start"/> or <see cref="PanOver"/> the view turns and zooms from where it is to
@@ -13,9 +13,9 @@ namespace HillBomb3d.Replay
 	/// </summary>
 	/// <remarks>
 	/// Y is up. At yaw and pitch 0 the view looks along −Z; a positive yaw turns it toward −X and a
-	/// positive pitch tilts it up. Fields of view are vertical, in degrees. Zoom eases evenly in the
-	/// logarithm of the tangent of half the field of view, so that each step changes the size of the
-	/// subject on screen by the same factor. Engine-free.
+	/// positive pitch tilts it up. Fields of view are vertical, in degrees. Zoom eases in the logarithm
+	/// of the tangent of half the field of view, in which equal steps change the size of the subject on
+	/// screen by equal factors. Engine-free.
 	/// </remarks>
 	public sealed class PanZoomView
 	{
@@ -164,7 +164,7 @@ namespace HillBomb3d.Replay
 
 		/// <summary>
 		/// Moves the field of view <paramref name="fov"/> toward <paramref name="target"/> at
-		/// <paramref name="rate"/>, 1/s, over <paramref name="seconds"/>, evenly in zoom; a rate of 0 or
+		/// <paramref name="rate"/>, 1/s, over <paramref name="seconds"/>, eased in zoom; a rate of 0 or
 		/// less reaches it at once.
 		/// </summary>
 		public static float EaseFov(float fov, float target, float rate, double seconds)

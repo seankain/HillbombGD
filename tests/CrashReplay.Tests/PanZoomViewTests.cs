@@ -226,7 +226,7 @@ namespace HillBomb3d.Replay.Tests
 		}
 
 		[Fact]
-		public void EaseFov_MovesEvenlyInZoom()
+		public void EaseFov_EasesInZoom()
 		{
 			float eased = PanZoomView.EaseFov(10f, 40f, 2f, 0.5);
 			AssertNear(Zoom(10f) + ((Zoom(40f) - Zoom(10f)) * (1f - MathF.Exp(-1f))), Zoom(eased));
