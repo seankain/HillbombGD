@@ -183,6 +183,8 @@ public partial class ChunkCycler : Node3D
 				var pos = chunk.GlobalPosition;
 				var distance = pos.DistanceTo(Vector3.Zero);
 				chunk.GlobalPosition -= pos;
+				// The player has already been put at this chunk's respawn point.
+				Player.GlobalPosition -= pos;
 				PlaceContent(chunk);
 				chunk.CycleObstacles();
 				chunk.Occupied = true;
