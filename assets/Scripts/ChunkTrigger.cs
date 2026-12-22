@@ -76,8 +76,11 @@ public partial class ChunkTrigger : Area3D
 		};
 		this.BodyExited += (body) =>
 		{
-			if (IsRidingPlayer(body))
+			// A respawn takes the player out of the trigger too, back up the hill. That passes no chunk.
+			if (IsRidingPlayer(body) && body.GlobalPosition.Z > GlobalPosition.Z)
+			{
 				OnChunkExited(new ChunkTransitEventArgs());
+			}
 		};
 	}
 

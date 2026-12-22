@@ -59,7 +59,7 @@ The 20 instances contain 765 mesh surfaces and 83 579 triangles; CSG nodes are n
 
 ### Chunk cycling and navigation
 
-- `ChunkCycler.MoveChunk`, `MoveChunkToPosition` and `ResetChunks` place chunks and call `HillChunk.CycleObstacles()` for every placement (`ChunkCycler.cs:173-207`, `:238-264`). Before step 4, `ChunkCycler._Ready` placed nothing; it now gives the starting chunks their houses (`ChunkCycler.cs:96-102`, see [Chunk cycling integration](#chunk-cycling-integration)).
+- `ChunkCycler.MoveChunk`, `MoveChunkToPosition` and `ResetChunks` place chunks and call `HillChunk.CycleObstacles()` for every placement (`ChunkCycler.cs:173-208`, `:239-265`). Before step 4, `ChunkCycler._Ready` placed nothing; it now gives the starting chunks their houses (`ChunkCycler.cs:96-102`, see [Chunk cycling integration](#chunk-cycling-integration)).
 - `MoveChunk` runs from `ChunkTrigger.BodyExited`, inside an `Area3D` signal callback (`ChunkTrigger.cs:77`, `HillChunk.cs:92-97`).
 - `CycleObstacles()` returns cars and pedestrians, then requests a navigation rebake (`HillChunk.cs:61-74`). `PedestrianNavigationRegion.Rebake()` defers the bake with `CallDeferred`, so the bake reads the scene as it is at the end of the frame (`PedestrianNavigationRegion.cs:137-154`).
 - The bake cuts the collision shapes of nodes in group `PedestrianObstacles` below the chunk out of the sidewalk corridor. It skips disabled shapes, shapes under an `Area3D`, and shapes whose bounds miss the corridor. It reads the geometry of each `Shape3D` resource once per bake (`PedestrianNavigationRegion.cs:242-356`).

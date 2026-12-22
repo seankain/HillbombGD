@@ -188,6 +188,7 @@ public partial class ChunkCycler : Node3D
 				PlaceContent(chunk);
 				chunk.CycleObstacles();
 				chunk.Occupied = true;
+				chunk.Passed = false;
 			}
 			else
 			{
