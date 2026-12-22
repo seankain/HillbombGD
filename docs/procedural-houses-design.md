@@ -66,7 +66,7 @@ The 20 instances contain 765 mesh surfaces and 83 579 triangles; CSG nodes are n
 
 ### Lighting and palette
 
-- No scene used by the game contains a light node (only `assets/Scenes/Debug/` scenes do). The level `Environment` has white ambient light and a procedural sky background (`level.tscn`). Ambient light is uniform, so every face receives the same diffuse light; apart from sky reflections, shading comes from the textures.
+- No scene used by the game contains a light node (only `assets/Scenes/Debug/` scenes do). The level `Environment` has white ambient light and an HDRI sky background (`level.tscn`). Ambient light is uniform, so every face receives the same diffuse light; apart from sky reflections, shading comes from the textures.
 - All building pieces use the same 256 × 256 palette image, stored as 15 identical copies in the buildings folder (MD5 `f980947b356c2059f248c4b5497caeed`). The paint shader uses one more copy, `assets/materials/house_palette.png` (see [Shader](#shader)). The image is an 8 × 8 grid of 32 px cells. Every cell is a vertical gradient: each row is uniform and luminance does not increase from top to bottom (64 of 64 cells, `inspect_assets.py palette`). The cell centre holds the base colour.
 - `default_cube.glb` and `single_bay.glb` each map every vertex to one UV point near the top-left corner of cell (3, 4), at in-cell offsets (0.021, 0.018) and (0.026, 0.031). Both points sample the near-white top row of the cell, (255, 255, 216), not its base colour #c19671. The palette is imported with mipmaps (`mipmaps/generate=true`), so from mip level 1 up the sample also mixes in texels of the cells above and to the left.
 
