@@ -45,7 +45,11 @@ public partial class ChunkCycler : Node3D
 
 	public float ChunkLength = 100;
 	public float HillAngle = 17;
-	public float WaterPlaneOffset = 30;
+	/// <summary>
+	/// Water below the street. It keeps its distance to the player, because the street descends
+	/// without end and would run through water at a fixed height.
+	/// </summary>
+	[Export]
 	public Node3D WaterPlane;
 	public List<HillChunk> ChunkPool;
 	private List<HillChunk> FrontPool;
@@ -66,6 +70,7 @@ public partial class ChunkCycler : Node3D
 
 	private TrafficSimulator _trafficSimulator;
 	private uint _placementIndex;
+	private Vector3 _waterPlaneOffset;
 
 	/// <summary>The seed in use: <see cref="RunSeed"/>, or the one drawn at startup.</summary>
 	public uint ActiveRunSeed { get; private set; }
@@ -94,6 +99,11 @@ public partial class ChunkCycler : Node3D
 		foreach (HillChunk chunk in ChunkPool.OrderBy(c => c.GlobalPosition.Z))
 		{
 			PlaceContent(chunk);
+		}
+
+		if (WaterPlane != null)
+		{
+			_waterPlaneOffset = WaterPlane.GlobalPosition - Player.GlobalPosition;
 		}
 
 		playerController.PlayerRespawned += ChunkCycler_PlayerRespawned;
@@ -142,6 +152,11 @@ public partial class ChunkCycler : Node3D
 				Player.GlobalPosition -= pos;
 				MoveObstacles(chunk, pos);
 			}
+		}
+
+		if (WaterPlane != null)
+		{
+			WaterPlane.GlobalPosition = Player.GlobalPosition + _waterPlaneOffset;
 		}
 	}
 
@@ -275,16 +290,6 @@ public partial class ChunkCycler : Node3D
 		var moveableObstacles = GetTree().GetNodesInGroup("MovableObstacles");
 		foreach (var moveableObstacle in moveableObstacles)
 		{
-		}
-	}
-
-	IEnumerator<object> LowerWaterPlane()
-	{
-		var min = FindMinChunkEnd() - new Vector3(0, WaterPlaneOffset, 0);
-		while (WaterPlane.GlobalPosition.Y > min.Y - WaterPlaneOffset)
-		{
-			WaterPlane.GlobalPosition.MoveToward(min, (float)this.GetPhysicsProcessDeltaTime() * 5f);
-			yield return null;
 		}
 	}
 

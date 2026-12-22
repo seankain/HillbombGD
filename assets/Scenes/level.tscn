@@ -87,12 +87,13 @@ shader_parameter/color3 = Color(0.059, 0.389, 0.85, 1)
 shader_parameter/color4 = Color(0, 0.267, 1, 1)
 
 [sub_resource type="QuadMesh" id="QuadMesh_do663"]
-size = Vector2(2000, 2000)
+size = Vector2(8000, 8000)
 
 [node name="Level" type="Node3D" unique_id=2058151846]
 
-[node name="HillChunks" type="Node3D" parent="." unique_id=1831514362 node_paths=PackedStringArray("Player", "playerController", "TrafficPool")]
+[node name="HillChunks" type="Node3D" parent="." unique_id=1831514362 node_paths=PackedStringArray("WaterPlane", "Player", "playerController", "TrafficPool")]
 script = ExtResource("1_xfd5p")
+WaterPlane = NodePath("../MeshInstance3D")
 Player = NodePath("../BoardController")
 playerController = NodePath("../BoardController")
 TrafficPool = NodePath("../TrafficPool")
@@ -130,7 +131,7 @@ RollingResistance = 0.0
 [node name="DebugUI" parent="." unique_id=1987570788 instance=ExtResource("5_i5gl0")]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1256504814]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -108, 0)
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, -108, 0)
 material_override = SubResource("ShaderMaterial_se5ev")
 mesh = SubResource("QuadMesh_do663")
 
