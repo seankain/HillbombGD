@@ -7,16 +7,15 @@
 [ext_resource type="PackedScene" uid="uid://ppi68pxhxesa" path="res://assets/Scenes/Debug/DebugHud.tscn" id="5_i5gl0"]
 [ext_resource type="Script" uid="uid://pg56adpv6qbo" path="res://assets/Scripts/TrafficPool.cs" id="6_do663"]
 [ext_resource type="PackedScene" uid="uid://bnkgpyjloynji" path="res://assets/Scenes/NpcCar.tscn" id="7_htp6r"]
+[ext_resource type="Shader" uid="uid://p35a72iaw54u" path="res://assets/materials/hdri_sky.gdshader" id="8_hdsky"]
+[ext_resource type="Texture2D" uid="uid://krbvconttqdq" path="res://assets/thirdparty/sky_23_2k.exr" id="9_skyex"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_57r8s"]
-sky_top_color = Color(0.163067, 0.363137, 1, 1)
-sky_horizon_color = Color(1.09738e-05, 0.737746, 0.982431, 1)
-ground_bottom_color = Color(1, 1, 1, 1)
-ground_horizon_color = Color(0.495317, 0.613257, 1, 1)
-sun_angle_max = 90.0
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hdsky"]
+shader = ExtResource("8_hdsky")
+shader_parameter/panorama = ExtResource("9_skyex")
 
 [sub_resource type="Sky" id="Sky_ev13y"]
-sky_material = SubResource("ProceduralSkyMaterial_57r8s")
+sky_material = SubResource("ShaderMaterial_hdsky")
 
 [sub_resource type="Environment" id="Environment_ghquh"]
 background_mode = 2
