@@ -20,9 +20,9 @@ sky_material = SubResource("ShaderMaterial_hdsky")
 [sub_resource type="Environment" id="Environment_ghquh"]
 background_mode = 2
 sky = SubResource("Sky_ev13y")
-ambient_light_color = Color(0.88, 0.93, 1, 1)
+ambient_light_color = Color(0.8, 0.87, 1, 1)
 ambient_light_sky_contribution = 0.0
-ambient_light_energy = 0.76
+ambient_light_energy = 0.7
 reflected_light_source = 2
 glow_enabled = true
 glow_intensity = 1.0
@@ -37,8 +37,6 @@ fog_depth_curve = 0.9
 fog_depth_begin = 30.0
 fog_depth_end = 420.0
 volumetric_fog_density = 0.5026
-adjustment_enabled = true
-adjustment_saturation = 1.15
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_i5gl0"]
 render_priority = 0
@@ -131,7 +129,7 @@ environment = SubResource("Environment_ghquh")
 [node name="Sun" type="DirectionalLight3D" parent="." unique_id=1403817265]
 transform = Transform3D(0.90644616, -0.28258824, 0.31384602, 0, 0.74314487, 0.6691306, -0.4223215, -0.6065309, 0.67362076, 0, 20, 0)
 light_color = Color(1, 0.93, 0.8, 1)
-light_energy = 0.2
+light_energy = 0.42
 light_specular = 0.2
 shadow_enabled = true
 directional_shadow_mode = 1
