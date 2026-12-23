@@ -1,5 +1,7 @@
 [gd_scene format=3 uid="uid://wpoc1b7uvu1v"]
 
+[ext_resource type="Shader" uid="uid://b8bj785xjuemb" path="res://assets/materials/toon.gdshader" id="1_toon"]
+
 [sub_resource type="Curve3D" id="Curve3D_l0oni"]
 _data = {
 "points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 12.155, 0, 0, 0, 0, 0, 0, 0, 0, -11.655),
@@ -7,8 +9,10 @@ _data = {
 }
 point_count = 2
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_l0oni"]
-albedo_color = Color(0.6862745, 0, 0, 1)
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_toon"]
+render_priority = 0
+shader = ExtResource("1_toon")
+shader_parameter/albedo = Color(0.6862745, 0, 0, 1)
 
 [node name="Node3D" type="Node3D" unique_id=657898662 groups=["Grindable"]]
 
@@ -20,4 +24,4 @@ curve = SubResource("Curve3D_l0oni")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.20000029)
 use_collision = true
 size = Vector3(1, 1, 23.800001)
-material = SubResource("StandardMaterial3D_l0oni")
+material = SubResource("ShaderMaterial_toon")

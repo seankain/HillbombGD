@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://b785fqs7kvalw"]
+
+[ext_resource type="Shader" uid="uid://b8bj785xjuemb" path="res://assets/materials/toon.gdshader" id="1_toon"]
+
+[resource]
+resource_name = "toon_glass"
+render_priority = 0
+shader = ExtResource("1_toon")
+shader_parameter/albedo = Color(0.9063, 0.9063, 0.9063, 1)
+shader_parameter/metallic = 1.0
+shader_parameter/roughness = 0.08
+shader_parameter/specular = 0.5
+shader_parameter/highlight_strength = 1.5
+shader_parameter/highlight_size = 0.06

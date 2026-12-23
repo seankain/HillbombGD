@@ -1,7 +1,12 @@
-[gd_resource type="StandardMaterial3D" format=3 uid="uid://j05afey6oe3i"]
+[gd_resource type="ShaderMaterial" format=3 uid="uid://j05afey6oe3i"]
+
+[ext_resource type="Shader" uid="uid://b8bj785xjuemb" path="res://assets/materials/toon.gdshader" id="1_toon"]
 
 [resource]
 resource_name = "house_fire_escape"
-albedo_color = Color(0.16, 0.165, 0.17, 1)
-metallic = 0.5
-roughness = 0.6
+render_priority = 0
+shader = ExtResource("1_toon")
+shader_parameter/albedo = Color(0.16, 0.165, 0.17, 1)
+shader_parameter/metallic = 0.5
+shader_parameter/roughness = 0.6
+shader_parameter/specular = 0.5

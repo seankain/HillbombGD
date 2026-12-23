@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://b4qtx1hvjb2r6"]
+
+[ext_resource type="Shader" uid="uid://b8bj785xjuemb" path="res://assets/materials/toon.gdshader" id="1_toon"]
+[ext_resource type="Texture2D" uid="uid://qdwjhorxgah7" path="res://assets/materials/house_palette.png" id="2_albedo"]
+
+[resource]
+resource_name = "toon_scenery"
+render_priority = 0
+shader = ExtResource("1_toon")
+shader_parameter/albedo_texture = ExtResource("2_albedo")
