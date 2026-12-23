@@ -17,9 +17,9 @@ uniform sampler2D palette : source_color, filter_linear_mipmap, repeat_enable;
 uniform uvec2 body_cells = uvec2(0u, 8u);
 uniform uvec2 trim_cells = uvec2(1u, 0u);
 
-// Direction toward a virtual sun, in world space. The level has no light nodes; this only
-// selects the shade row of replaced cells. Default: azimuth 65 degrees from +X toward +Z (down
-// the hill), elevation 10 degrees; see the design document, "Shading".
+// Direction toward a virtual sun, in world space. This only selects the shade row of replaced
+// cells; the level's Sun light has the same azimuth and adds to it. Default: azimuth 65 degrees
+// from +X toward +Z (down the hill), elevation 10 degrees; see the design document, "Shading".
 uniform vec3 light_direction = vec3(0.416, 0.174, 0.893);
 // Shade rows within a cell, 0 at its top edge, for faces toward and away from light_direction.
 uniform float shade_lit : hint_range(0.0, 1.0) = 0.3;

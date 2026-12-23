@@ -11,7 +11,7 @@ A JavaScript reference implementation of the grammar is in `tools/house-grammar-
 Status: steps 1 to 5 of the [implementation plan](#implementation-plan) are done; step 6, new pieces from the [art requests](#art-requests), waits for the art. The C# generator is in `assets/Scripts/Buildings/Generation/` with unit tests in `tests/HouseGenerator.Tests/`. The piece catalog, the grammar parameters, the paint shader, the `BuildingLot` node with its editor preview, and `ChunkBuildings` with its collision pool are in `assets/Scripts/Buildings/`, `assets/materials/`, and `house_piece_catalog.tres` and `house_style.tres` in `assets/models/Environment/Buildings/`. `HillChunk.tscn` holds 24 lots, and `ChunkCycler` gives every chunk it places new houses (see [Chunk cycling integration](#chunk-cycling-integration)). Two debug scenes use the same nodes: `assets/Scenes/Debug/BuildingLotPreview.tscn` previews ten lots, and `assets/Scenes/Debug/ChunkBuildingsTest.tscn` shows one `HillChunk` with camera views and reseeding (see [Runtime Realization](#runtime-realization)).
 
 ![Street preview](images/procedural-houses/street-preview.jpg)
-*Prototype render of the HillChunk layout: 12 lots of 8 m per side on the 17° section, run seed 7. The prototype adds a directional light for legibility. The level has no light nodes (see [Lighting and palette](#lighting-and-palette)).*
+*Prototype render of the HillChunk layout: 12 lots of 8 m per side on the 17° section, run seed 7. The prototype adds a directional light for legibility. The level had no light nodes when this was rendered (see [Lighting and palette](#lighting-and-palette)).*
 
 ## Goals and Non-Goals
 
@@ -66,7 +66,9 @@ The 20 instances contain 765 mesh surfaces and 83 579 triangles; CSG nodes are n
 
 ### Lighting and palette
 
-- No scene used by the game contains a light node (only `assets/Scenes/Debug/` scenes do). The level `Environment` has white ambient light and an HDRI sky background (`level.tscn`). Ambient light is uniform, so every face receives the same diffuse light; apart from sky reflections, shading comes from the textures.
+- `level.tscn` has one light, the directional light `Sun`, with shadows up to 160 m in two splits. It shines from the azimuth of `light_direction` in the paint shader (see [Shader](#shader)), at an elevation of 42°. The sun in the sky is at 14°; light from that height would put half of the road in the shadow of the houses, against none at 42° (ray casts against the collision boxes from 660 points of the first chunk, up to 5 m from the centre line). The Compatibility renderer adds a light with shadows after sRGB encoding, so it looks brighter than its energy of 0.2 suggests, and brighter than in Forward+.
+- The level `Environment` has uniform, slightly blue ambient light, glow, depth fog and an HDR sky, `assets/thirdparty/sky_23_relit.exr`. `tools/bake_relit_sky.py` makes the sky from the painting `sky_23_2k.png`; its colours, sun and rotation are constants in the script.
+- The houses were designed before the `Sun` light was added, when the level had only white ambient light and all shading came from the textures. The measurements in [Shading](#shading) and [Performance](#performance) are from that state unless they say otherwise.
 - All building pieces use the same 256 × 256 palette image, stored as 15 identical copies in the buildings folder (MD5 `f980947b356c2059f248c4b5497caeed`). The paint shader uses one more copy, `assets/materials/house_palette.png` (see [Shader](#shader)). The image is an 8 × 8 grid of 32 px cells. Every cell is a vertical gradient: each row is uniform and luminance does not increase from top to bottom (64 of 64 cells, `inspect_assets.py palette`). The cell centre holds the base colour.
 - `default_cube.glb` and `single_bay.glb` each map every vertex to one UV point near the top-left corner of cell (3, 4), at in-cell offsets (0.021, 0.018) and (0.026, 0.031). Both points sample the near-white top row of the cell, (255, 255, 216), not its base colour #c19671. The palette is imported with mipmaps (`mipmaps/generate=true`), so from mip level 1 up the sample also mixes in texels of the cells above and to the left.
 
@@ -575,7 +577,7 @@ Setup: `ChunkBuildingsTest.tscn` with pedestrians off, chunk seed 1, 1280 × 720
 | Generated houses alone | 8 | 8 | 8 | 8 |
 
 - The generated houses take one draw call per part with instances: 8 for 24 row houses, 10 when fire escapes occur, which 8 m lots never have. Objects equal draw calls in every view. The draw calls of the whole frame drop by 55%, 23%, 57% and 69%.
-- A MultiMesh "can draw thousands of instances with a single draw call" (class reference). Without light nodes no shadow passes are drawn.
+- A MultiMesh "can draw thousands of instances with a single draw call" (class reference). Shadow passes of a light draw the instances again (see [Along the run](#along-the-run)).
 
 Triangles:
 
@@ -622,6 +624,7 @@ Setup: `level.tscn` at 1280 × 720 on the machine and renderer above, Debug asse
 
 - Averaged over each 25 m of the run, draw calls without pedestrians or traffic were 2 327 before and 1 042 after over the first 25 m, and 841 to 1 541 before and 381 to 699 after from 200 m on. With pedestrians and traffic: 2 331 and 1 042 over the first 25 m, 888 to 1 565 and 429 to 752 from 200 m on.
 - Two 3 000 m runs after step 4 at 640 × 360 (`RunSeed` 99, 23 cycles each) kept the same level: draw calls mean 568, 95th percentile 700, max 1 044 without pedestrians or traffic; mean 624, 95th percentile 761, max 1 099 with them.
+- With the `Sun` light, added later, the whole frame has about twice the draw calls: 1 782 against 920 on average, and 562 000 against 243 000 primitives, over four frames of a ride (at 2, 6, 11 and 17 s, `RunSeed` 777).
 - Primitives rise. The generated houses of a chunk have 83 614 triangles at full detail (chunk seed 1) against 47 683 for the 18 hand-placed houses they replace (see [Measured in the engine](#measured-in-the-engine)).
 - In the level a placement's regeneration (`LastRegenerationUsec`), inside the chunk trigger's `BodyExited` callback, took 0.81 to 2.06 ms over the 14 cycles of the two 1 000 m runs, median 1.05 ms. In `ChunkBuildingsTest.tscn` a regeneration in every physics frame of a rendering scene took a median of 0.97 ms with the same assemblies. One regeneration of the 14 exceeded the 2 ms target, by 0.06 ms. The optimized assemblies were not measured in the level.
 
@@ -663,7 +666,7 @@ Instances per part over 500 run seeds (`chunkstats.mjs`):
 
 - The level takes longer to start: a median of 980 ms against 731 ms (see [Level startup](#level-startup)). Loading the catalog takes 88 to 94 ms and the first build 36 to 37 ms, both before the first chunk shows houses; the longer first two frames were not broken down.
 - In the level one regeneration of 14 took 2.06 ms with the Debug assemblies, above the 2 ms target; the optimized assemblies, as in an exported game, were not measured there.
-- A MultiMesh is one object for the maximum-lights-per-object limit (class reference). This does not matter while the level has no lights, but must be revisited if street lights are added.
+- A MultiMesh is one object for the maximum-lights-per-object limit (class reference). This does not matter while the level has one light, but must be revisited if street lights are added.
 
 ## Data Types
 

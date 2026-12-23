@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://krbvconttqdq"
-path.bptc="res://.godot/imported/sky_23_2k.exr-5b7f6e506553aef1ea486d25b663c3cb.bptc.ctex"
+uid="uid://b5pdfqh7wt0q1"
+path.bptc="res://.godot/imported/sky_23_relit.exr-8b82a5bf1371a5a4a91b0404f31613b0.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/thirdparty/sky_23_2k.exr"
-dest_files=["res://.godot/imported/sky_23_2k.exr-5b7f6e506553aef1ea486d25b663c3cb.bptc.ctex"]
+source_file="res://assets/thirdparty/sky_23_relit.exr"
+dest_files=["res://.godot/imported/sky_23_relit.exr-8b82a5bf1371a5a4a91b0404f31613b0.bptc.ctex"]
 
 [params]
 
