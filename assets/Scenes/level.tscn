@@ -8,7 +8,7 @@
 [ext_resource type="Script" uid="uid://pg56adpv6qbo" path="res://assets/Scripts/TrafficPool.cs" id="6_do663"]
 [ext_resource type="PackedScene" uid="uid://bnkgpyjloynji" path="res://assets/Scenes/NpcCar.tscn" id="7_htp6r"]
 [ext_resource type="Shader" uid="uid://p35a72iaw54u" path="res://assets/materials/hdri_sky.gdshader" id="8_hdsky"]
-[ext_resource type="Texture2D" uid="uid://krbvconttqdq" path="res://assets/thirdparty/sky_23_2k.exr" id="9_skyex"]
+[ext_resource type="Texture2D" uid="uid://b5pdfqh7wt0q1" path="res://assets/thirdparty/sky_23_relit.exr" id="9_skyex"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_hdsky"]
 shader = ExtResource("8_hdsky")
@@ -20,10 +20,25 @@ sky_material = SubResource("ShaderMaterial_hdsky")
 [sub_resource type="Environment" id="Environment_ghquh"]
 background_mode = 2
 sky = SubResource("Sky_ev13y")
-ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_color = Color(0.88, 0.93, 1, 1)
 ambient_light_sky_contribution = 0.0
+ambient_light_energy = 0.76
 reflected_light_source = 2
+glow_enabled = true
+glow_intensity = 1.0
+glow_strength = 1.25
+glow_bloom = 0.03
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.6, 0.8, 0.98, 1)
+fog_density = 0.6
+fog_sky_affect = 0.0
+fog_depth_curve = 0.9
+fog_depth_begin = 30.0
+fog_depth_end = 420.0
 volumetric_fog_density = 0.5026
+adjustment_enabled = true
+adjustment_saturation = 1.15
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_i5gl0"]
 render_priority = 0
@@ -112,6 +127,15 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -58.5, 247.3)
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=987081032]
 environment = SubResource("Environment_ghquh")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1403817265]
+transform = Transform3D(0.90644616, -0.28258824, 0.31384602, 0, 0.74314487, 0.6691306, -0.4223215, -0.6065309, 0.67362076, 0, 20, 0)
+light_color = Color(1, 0.93, 0.8, 1)
+light_energy = 0.2
+light_specular = 0.2
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 160.0
 
 [node name="CSGMesh3D" type="CSGMesh3D" parent="." unique_id=1674100991]
 transform = Transform3D(500, 0, 0, 0, 1, 0, 0, 0, 500, -3, -108, 2)
