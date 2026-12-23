@@ -8,7 +8,7 @@ namespace HillBomb3d.Buildings
 	/// <summary>A mesh of a catalog piece, ready to be instanced.</summary>
 	public sealed class HousePart
 	{
-		internal HousePart(int index, PieceId piece, string name, Mesh mesh, Transform3D transform, Material material)
+		internal HousePart(int index, PieceId piece, string name, Mesh mesh, Transform3D transform, Material material, bool usesPaint)
 		{
 			Index = index;
 			Piece = piece;
@@ -16,6 +16,7 @@ namespace HillBomb3d.Buildings
 			Mesh = mesh;
 			Transform = transform;
 			Material = material;
+			UsesPaint = usesPaint;
 		}
 
 		/// <summary>Position in <see cref="HousePartSet.Parts"/>.</summary>
@@ -35,10 +36,10 @@ namespace HillBomb3d.Buildings
 		public Material Material { get; }
 
 		/// <summary>
-		/// Whether instances carry paint in INSTANCE_CUSTOM: true when <see cref="Material"/> is a
-		/// <see cref="ShaderMaterial"/>, as the paint material is.
+		/// Whether instances carry paint in INSTANCE_CUSTOM: true when <see cref="Material"/> has the
+		/// shader of the catalog's paint material.
 		/// </summary>
-		public bool UsesPaint => Material is ShaderMaterial;
+		public bool UsesPaint { get; }
 	}
 
 	/// <summary>The parts of a <see cref="HousePieceCatalog"/>, grouped by piece.</summary>
@@ -137,13 +138,15 @@ namespace HillBomb3d.Buildings
 						throw new InvalidOperationException($"Piece {def.Piece}: part name {name} is used twice; give the parts distinct labels.");
 					}
 
+					Material material = MaterialOf(catalog, def, partDef);
 					HousePart part = new(
 						parts.Count,
 						def.Piece,
 						name,
 						meshNode.Mesh,
 						def.Adapter * TransformInScene(meshNode, root),
-						MaterialOf(catalog, def, partDef));
+						material,
+						IsPaint(catalog, material));
 					parts.Add(part);
 					pieceParts.Add(part);
 				}
@@ -164,6 +167,14 @@ namespace HillBomb3d.Buildings
 					?? throw new InvalidOperationException($"Piece {def.Piece}: part \"{partDef.MeshNode}\" has no material override."),
 				_ => null,
 			};
+		}
+
+		// Parts may override the paint material with another one of the same shader.
+		private static bool IsPaint(HousePieceCatalog catalog, Material material)
+		{
+			return material is ShaderMaterial shaderMaterial
+				&& catalog.PaintMaterial is ShaderMaterial paint
+				&& shaderMaterial.Shader == paint.Shader;
 		}
 
 		// Transform from the node's space to the space the scene root is placed in.

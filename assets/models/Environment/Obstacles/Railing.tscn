@@ -1,12 +1,14 @@
 [gd_scene format=3 uid="uid://dvihxldhw0isd"]
 
 [ext_resource type="ArrayMesh" uid="uid://dhkbjqeyvsxd7" path="res://assets/models/Environment/Obstacles/railing_Cylinder.res" id="1_5b3c5"]
+[ext_resource type="Shader" uid="uid://b8bj785xjuemb" path="res://assets/materials/toon.gdshader" id="2_toon"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5b3c5"]
-albedo_color = Color(0, 0.44705883, 1, 1)
-metallic = 1.0
-metallic_specular = 0.32
-roughness = 0.4
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_toon"]
+render_priority = 0
+shader = ExtResource("2_toon")
+shader_parameter/albedo = Color(0, 0.44705883, 1, 1)
+shader_parameter/highlight_strength = 1.0
+shader_parameter/highlight_size = 0.04
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_qci5s"]
 size = Vector3(0.06573486, 1.0374756, 3.0131989)
@@ -24,7 +26,7 @@ point_count = 2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 mesh = ExtResource("1_5b3c5")
 skeleton = NodePath("")
-surface_material_override/0 = SubResource("StandardMaterial3D_5b3c5")
+surface_material_override/0 = SubResource("ShaderMaterial_toon")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=428068408]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0009460449, 0.5187378, -0.0018692017)

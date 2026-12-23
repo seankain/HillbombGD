@@ -4,7 +4,7 @@
 // The palette is an 8 x 8 grid of 32 px cells. Each cell is a vertical gradient that does not
 // get lighter from top to bottom. Fragments whose UV lies in a body or trim source cell take the
 // house's body or trim cell instead, sampled at a shade row chosen from the world normal. All
-// other cells keep their authored texels.
+// other cells keep their authored texels. The light is cel-shaded; see docs/cel-shading.md.
 shader_type spatial;
 // The imported materials of the pieces are double-sided.
 render_mode cull_disabled;
@@ -25,9 +25,11 @@ uniform vec3 light_direction = vec3(0.416, 0.174, 0.893);
 uniform float shade_lit : hint_range(0.0, 1.0) = 0.3;
 uniform float shade_dark : hint_range(0.0, 1.0) = 0.8;
 
-// Surface values of the imported piece materials.
+// These control only the reflection of the sky; specular 0 turns it off.
 uniform float roughness : hint_range(0.0, 1.0) = 0.4;
-uniform float specular : hint_range(0.0, 1.0) = 0.5;
+uniform float specular : hint_range(0.0, 1.0) = 0.0;
+
+#include "res://assets/materials/toon_lighting.gdshaderinc"
 
 // Body (x) and trim (y) cell index of the instance.
 varying flat vec2 paint_cells;

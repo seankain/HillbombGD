@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://ca7opywg48i40" path="res://assets/models/Npcs/MobileNpc.cs" id="1_1uygd"]
 [ext_resource type="ArrayMesh" uid="uid://cgqxaudrhv87i" path="res://assets/models/Npcs/Sketchfab_Scene_lpMaleG_peopleColors_0.res" id="1_mg5ne"]
 [ext_resource type="Animation" uid="uid://cfpxaven7l0hl" path="res://assets/models/Npcs/WalkPhone.res" id="3_xv77i"]
+[ext_resource type="Material" uid="uid://bw6atk6ccm3yh" path="res://assets/materials/toon_pedestrian.tres" id="toon_ped"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_vyvgh"]
 
@@ -609,6 +610,7 @@ bones/30/scale = Vector3(1, 1, 1)
 [node name="Object_9" type="MeshInstance3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton" unique_id=115599]
 mesh = ExtResource("1_mg5ne")
 skin = SubResource("Skin_li6o7")
+surface_material_override/0 = ExtResource("toon_ped")
 
 [node name="PhysicalBoneSimulator3D" type="PhysicalBoneSimulator3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton" unique_id=2012960867]
 active = false

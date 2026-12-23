@@ -20,6 +20,7 @@
 [ext_resource type="Script" uid="uid://n8o2undoxa4n" path="res://assets/Scripts/PedestrianNavigationRegion.cs" id="26_pnr"]
 [ext_resource type="Script" uid="uid://bsi3kflk0f66v" path="res://assets/Scripts/Buildings/ChunkBuildings.cs" id="27_f8gsy"]
 [ext_resource type="Script" uid="uid://b4uwuwc36tl0y" path="res://assets/Scripts/Buildings/BuildingLot.cs" id="28_9sowa"]
+[ext_resource type="Material" uid="uid://dfwi38rqqqvjw" path="res://assets/materials/toon_street.tres" id="29_toon"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ag2bn"]
 
@@ -247,6 +248,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, -28.9, 109.7)
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Intersection" unique_id=1595159687]
 mesh = ExtResource("8_4mkfs")
+surface_material_override/0 = ExtResource("29_toon")
 
 [node name="StaticBody3D" type="StaticBody3D" parent="Intersection/MeshInstance3D" unique_id=433127153]
 
