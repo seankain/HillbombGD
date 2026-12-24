@@ -443,7 +443,7 @@ An 8 m lot always holds a `RowHouse` with one bay column and one entry, so each 
 Checked in `ChunkBuildingsTest.tscn`:
 
 - Physics point queries at the centres of all 72 active boxes find each box. After a regeneration inside an `Area3D.body_exited` callback, which runs during the physics step (`Engine.IsInPhysicsFrame()` returns true; Jolt Physics), all 72 are found again at their new positions, and no error is printed. `MoveChunk` therefore does not need to be deferred.
-- The navigation bake counts 25 obstructions with the generated houses, 1 when the lots' bodies are left out of the obstacle group, and 10 with the hand-placed houses that step 4 removed.
+- The navigation bake counts 25 obstructions with the generated houses, 1 when the lots' bodies are left out of the obstacle group, and 10 with the hand-placed houses that step 4 removed. One of them in each count, here and in the counts below, is a tree that then stood in every chunk; trees are now placed by the obstacle pool ([obstacles.md](obstacles.md)), and the chunk alone counts 24.
 - For each right-hand stoop, the distance D from the box centre to the closest point of the navigation mesh (`NavigationServer3D.MapGetClosestPoint`) exceeds half the box diagonal R by at least 0.348 m, over chunk seeds 1, 7, 4242 and 123456789. The distance to the mesh changes by at most the distance moved, so every point of the box is at least D − R from the mesh: no point of a stoop box lies on it.
 
 ### Chunk cycling integration

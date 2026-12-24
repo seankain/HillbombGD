@@ -8,7 +8,6 @@
 [ext_resource type="PackedScene" uid="uid://yky24s2kse7d" path="res://assets/Scenes/traffic_signal.tscn" id="11_sed2y"]
 [ext_resource type="Script" uid="uid://bbf44cu3gnh1n" path="res://assets/Scripts/ChunkTrigger.cs" id="13_0kkut"]
 [ext_resource type="PackedScene" uid="uid://df6i2vde8dtm3" path="res://assets/models/Environment/Buildings/Prefab/House3.tscn" id="14_owvnk"]
-[ext_resource type="PackedScene" uid="uid://bymc4e6ft43ia" path="res://assets/models/Environment/Obstacles/tree1.tscn" id="18_i3o57"]
 [ext_resource type="Script" uid="uid://cancwvqkx5mm4" path="res://assets/Scripts/TrafficSpawner.cs" id="19_sed2y"]
 [ext_resource type="Script" uid="uid://1mdi1d2lewqh" path="res://assets/Scripts/TrafficLightController.cs" id="20_tlc"]
 [ext_resource type="Script" uid="uid://cxiwbpeieqd4j" path="res://assets/Scripts/TrafficWaypoint.cs" id="21_twp"]
@@ -22,6 +21,7 @@
 [ext_resource type="Script" uid="uid://b4uwuwc36tl0y" path="res://assets/Scripts/Buildings/BuildingLot.cs" id="28_9sowa"]
 [ext_resource type="Material" uid="uid://dfwi38rqqqvjw" path="res://assets/materials/toon_street.tres" id="29_toon"]
 [ext_resource type="Script" uid="uid://8cdt34w1267g" path="res://assets/Scripts/Obstacles/ObstacleSpawnPoint.cs" id="30_spawn"]
+[ext_resource type="PackedScene" uid="uid://ejifyq40pslc" path="res://assets/models/Environment/Obstacles/StreetLight.tscn" id="31_lamp"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ag2bn"]
 
@@ -448,9 +448,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, -29, 113)
 script = ExtResource("21_twp")
 NextWaypoints = []
 
-[node name="Tree1" parent="." unique_id=1084456319 instance=ExtResource("18_i3o57")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, -9.8, 34)
-
 [node name="TrafficSpawner" type="Node3D" parent="." unique_id=85039066 node_paths=PackedStringArray("SpawnPoints")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.51660156, -21.0153, 105.982)
 script = ExtResource("19_sed2y")
@@ -553,6 +550,7 @@ MaxTurnDeg = 0.0
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -7.8, -27.8805, 93.5)
 script = ExtResource("30_spawn")
 ObstacleType = 0
+Scenes = [ExtResource("31_lamp")]
 MaxTurnDeg = 0.0
 
 [node name="StaticSpawnR00" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=759659213]
@@ -583,6 +581,7 @@ MaxTurnDeg = 0.0
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -27.8805, 93.5)
 script = ExtResource("30_spawn")
 ObstacleType = 0
+Scenes = [ExtResource("31_lamp")]
 MaxTurnDeg = 0.0
 
 [editable path="Street/street_apron"]
