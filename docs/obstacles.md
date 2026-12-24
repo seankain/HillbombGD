@@ -1,6 +1,6 @@
 # Obstacles
 
-Obstacles stand at marked places in the street chunks. Each time a chunk is placed or recycled, every spawn point in it draws whether an obstacle stands there, and a pool supplies the obstacle. The first obstacle is the recycling bin, a `RigidBody3D` that is knocked away by what hits it. Cars and pedestrians have spawners of their own (see [TrafficSystem.md](TrafficSystem.md)).
+Obstacles stand at marked places in the street chunks. Each time a chunk is placed or recycled, every spawn point in it draws whether an obstacle stands there, and a pool supplies the obstacle. There are two kinds: movable obstacles, such as the recycling bin, are knocked away by what hits them; static ones, such as the streetlight, do not move. Cars and pedestrians have spawners of their own (see [TrafficSystem.md](TrafficSystem.md)).
 
 ## Overview
 
@@ -9,11 +9,12 @@ level.tscn
 ├── HillChunks (ChunkCycler, ObstaclePool = ../ObstaclePool)
 │   ├── HillChunk (HillChunk)
 │   │   ├── ObstacleSpawnPoints
-│   │   │   └── SpawnL00 … SpawnR04 (ObstacleSpawnPoint x10)
+│   │   │   ├── SpawnL00 … SpawnR04 (ObstacleSpawnPoint x10, MovableProp)
+│   │   │   └── StaticSpawnL00 … StaticSpawnR04 (ObstacleSpawnPoint x10, StaticProp)
 │   │   └── placed obstacles
 │   ├── HillChunk2 ...
 │   └── HillChunk3 ...
-└── ObstaclePool (ObstacleScenes = [RecyclingBin.tscn], PoolSize = 30)
+└── ObstaclePool (ObstacleScenes = [RecyclingBin.tscn, StreetLight.tscn], PoolSize = 30)
     └── stored obstacles (hidden, outside the physics space)
 ```
 
@@ -22,10 +23,12 @@ level.tscn
 | `assets/Scripts/Obstacles/ObstacleSpawnPoint.cs` | marks a place where an obstacle may stand |
 | `assets/Scripts/Obstacles/ObstaclePool.cs` | creates the obstacles once, places them and takes them back |
 | `assets/Scripts/Obstacles/MovableObstacle.cs` | root of an obstacle that can be knocked away |
+| `assets/Scripts/Obstacles/StaticObstacle.cs` | root of an obstacle that does not move |
 | `assets/Scripts/HillChunk.cs` | `PlaceObstacles`: the draws for one chunk |
 | `assets/Scripts/ChunkCycler.cs` | `PlaceContent`: calls it for every placement of a chunk |
-| `assets/Scenes/BoardController.cs` | `PushObstacles`: contact with the board |
+| `assets/Scenes/BoardController.cs` | `PushObstacles`: contact with movable obstacles; `CheckForCrash`: impact on static ones |
 | `assets/models/Environment/Obstacles/RecyclingBin.tscn` | the recycling bin |
+| `assets/models/Environment/Obstacles/StreetLight.tscn` | the streetlight |
 | `tools/obstacle_check.gd` | headless check |
 
 ## Types
@@ -35,7 +38,7 @@ A spawn point names the type of obstacle that may stand there, and `IObstacleTyp
 | `ObstacleType` | Root node | Obstacles |
 |---|---|---|
 | `MovableProp` | `MovableObstacle` (`RigidBody3D`) | recycling bin |
-| `StaticProp` | none yet, see [Static](#static) | planned: street signs, street lights |
+| `StaticProp` | `StaticObstacle` (`StaticBody3D`) | streetlight |
 | `Vehicle`, `Human` | | cars and pedestrians, not placed by the pool |
 
 ## Spawn points
@@ -43,14 +46,18 @@ A spawn point names the type of obstacle that may stand there, and `IObstacleTyp
 `ObstacleSpawnPoint` is a `Marker3D`. Obstacles are placed at these nodes only. To add one, add an `ObstacleSpawnPoint` anywhere below the root of `HillChunk.tscn`, or duplicate one below `ObstacleSpawnPoints`, and set its transform:
 
 - The origin lies on the ground.
-- +Y points up from the ground, on the slope at a right angle to it.
+- +Y points up from the ground. For a movable obstacle it is at a right angle to the slope, for a static one that stands upright, such as the streetlight, it is vertical.
 - +Z points to where the front of the obstacle faces. The present points face the street.
 
 | Export | Default | Effect |
 |---|---|---|
 | `ObstacleType` | `MovableProp` | Type of the obstacles that may stand here |
 | `SpawnChance` | 0.5 | Chance of an obstacle, drawn at every placement of the chunk |
-| `MaxTurnDeg` | 10 | Largest turn about +Y to either side, drawn with it, degrees |
+| `MaxTurnDeg` | 10 | Largest turn about +Y to either side, drawn with it, degrees; 0 at the static points |
+
+The seed of a point's draws contains its index in the scene tree. Add new points after the existing ones, or the obstacles of a given `RunSeed` change.
+
+### Movable points
 
 Obstacles stand on the collision surface of the ground, which is not everywhere the visible one. Measured on the slope of the chunk (z 0–95 m, 760 samples per strip):
 
@@ -60,7 +67,18 @@ Obstacles stand on the collision surface of the ground, which is not everywhere 
 | Right sidewalk, x 8.3–12.0 m | 76 % | 0.005 and 0.50 m |
 | Left sidewalk, x −12.0 to −8.3 m | 18 % | 0.115 and 0.52 m |
 
-The ten points, seven at the edges of the road and three on the sidewalks, stand where the surfaces agree within 6 mm. At other places an obstacle can appear to float.
+The ten movable points, seven at the edges of the road and three on the sidewalks, stand where the surfaces agree within 6 mm. At other places an obstacle can appear to float.
+
+### Static points
+
+The ten static points stand on the kerb, 7.8 m from the middle of the street, where both surfaces agree within 0.1 mm:
+
+| z in the chunk | 3.5 | 19.5 | 38.5 | 57.5 | 76.5 | 93.5 |
+|---|---|---|---|---|---|---|
+| Left | yes | yes | yes | no: 3 m after the end of the rail | yes | yes |
+| Right | yes | no: inside the grind box | yes | yes | yes | yes |
+
+The kerb is lowered for driveways every 19 m (z 6–13, 26–33, 45–52, 64–71 and 84–91 m). The points lie between these places.
 
 ## Placement and pool
 
@@ -72,7 +90,7 @@ The ten points, seven at the edges of the road and three on the sidewalks, stand
 
 The draws come from `HouseRandom`, seeded by the chunk seed and the point's index, so the same `RunSeed` and the same sequence of placements give the same obstacles (see [Determinism and Seeding](procedural-houses-design.md#determinism-and-seeding)).
 
-The pool creates `PoolSize` instances of each scene in `ObstacleScenes` at startup. Afterwards obstacles only change their parent, so recycling a chunk creates no nodes. A stored obstacle is hidden and disabled, which also takes it out of the physics space. `PoolSize` 30 equals the number of spawn points in the three chunks. If no obstacle is left for a point, the point stays empty and the pool prints a warning once.
+The pool creates `PoolSize` instances of each scene in `ObstacleScenes` at startup. Afterwards obstacles only change their parent, so recycling a chunk creates no nodes. A stored obstacle is hidden and disabled, which also takes it out of the physics space. `PoolSize` 30 equals the number of spawn points of each type in the three chunks. If no obstacle is left for a point, the point stays empty and the pool prints a warning once.
 
 The placement precedes `CycleObstacles`. The navigation rebake requested there cuts out the places of the nodes in the group `PedestrianObstacles`, so pedestrians walk around the obstacles.
 
@@ -82,7 +100,7 @@ The placement precedes `CycleObstacles`. The navigation rebake requested there c
 
 | Layer | Bodies | Movable obstacles collide with them |
 |---|---|---|
-| 1 | ground, houses, cars, pedestrians, board | yes, except with the board |
+| 1 | ground, houses, static obstacles, cars, pedestrians, board | yes, except with the board |
 | 2 | movable obstacles | yes |
 | 3 | cars, besides layer 1 | through layer 1 |
 | 5 | the rider's ragdoll | yes |
@@ -115,6 +133,18 @@ A hit is a crash when v · M·m / (M + m) reaches `CrashImpactThreshold` (450 kg
 - The ragdoll of a crashed rider collides with the obstacles; the loose board does not.
 - `CrashReplay` records the obstacles (`RecordObstacles`), which it finds in the group `MovableObstacles`.
 
+## Static obstacles
+
+A static obstacle is on collision layer 1, like the houses. The board collides with it through the physics engine, and `BoardController.CheckForCrash` compares closing speed × `Mass` with `CrashImpactThreshold`: a crash from 6.0 m/s along the contact normal. A slower contact, or one at the edge, lets the board slide past. The ragdoll, the loose board and movable obstacles collide with it as well. Cars move kinematically and are not stopped by it; their lanes do not reach the kerb. `CrashReplay` does not record static obstacles, since they stay in place.
+
+`StreetLight.tscn`:
+
+- The origin of the model lies between the post and the lamp. The scene shifts it by 1.17 m, so that the post stands on the spawn point, and turns it, so that the arm points to +Z, over the street.
+- The model is lowered by 0.05 m. On the 17° slope the ground falls by 0.04 m from the middle of the post to its lower edge.
+- The collision shape is a cylinder around the post, 0.27 m wide and 6.9 m high. The arm, 6.6 m and more above the ground, has none.
+
+Known effect: after a hit at less than 6 m/s exactly in the middle of the post, the board stands still, but the motion model does not take the stop over. It gains speed until that counts as a crash, 2.2 s after a hit at 0.3 m/s and 0.9 s after one at 3.9 m/s. The same happens at walls. From 0.2 m off the middle the board slides past.
+
 ## Adding an obstacle
 
 ### Movable
@@ -126,23 +156,14 @@ A hit is a crash when v · M·m / (M + m) reaches `CrashImpactThreshold` (450 kg
 
 ### Static
 
-The pool, the spawn points and the placement take any `Node3D` that implements `IObstacleType`. A static obstacle needs a class for its root:
-
-```csharp
-[GlobalClass]
-public partial class StaticObstacle : StaticBody3D, IObstacleType
-{
-	public ObstacleType ObstacleType => ObstacleType.StaticProp;
-}
-```
-
-Then create its scene on collision layer 1, in the group `PedestrianObstacles`, add it to `ObstacleScenes`, and add spawn points of the type `StaticProp`. A trial with a post on half of the spawn points placed posts and bins at the points of their types only, and the board crashed into a post as into a wall.
-
-One effect to expect: a slower hit stops the board, but the motion model does not take the stop over. On a slope it gains speed while the board stands still, until that counts as a crash: on 17°, 1.8 s after a hit at 1.3 m/s. The same happens at walls.
+1. Create a scene like `StreetLight.tscn`: the root is a `StaticBody3D` with the script `StaticObstacle.cs`, its origin on the ground below the model, the front toward +Z. Keep the collision layer 1.
+2. Add a collision shape for the part that can be hit. If the obstacle stands upright, let the model reach below the origin, so that no gap shows on the lower side.
+3. Add the root to the group `PedestrianObstacles`.
+4. Add the scene to `ObstacleScenes` of `ObstaclePool` in `level.tscn`. The spawn points of the type `StaticProp` then draw from all static obstacles.
 
 ## Verification
 
-`tools/obstacle_check.gd` lets the board ride through `level.tscn` until three chunks are recycled and resets it, with the obstacles knocked about, and checks placement, rest, pool and seeds. Then it lets the board roll into a bin on a slope: in the middle and off it, fast enough to crash, and with the bin against a wall. It makes 57 checks and exits with code 1 if one fails:
+`tools/obstacle_check.gd` lets the board ride through `level.tscn` until three chunks are recycled and resets it, with the obstacles knocked about, and checks placement, rest, pool and seeds. Then it lets the board roll into a bin on a slope: in the middle and off it, fast enough to crash, and with the bin against a wall. Last it lets the board roll into a streetlight, in the middle and at its edge. It makes 67 checks and exits with code 1 if one fails:
 
 ```
 godot --headless --path . --fixed-fps 60 -s res://tools/obstacle_check.gd
@@ -162,6 +183,15 @@ Measured with the recycling bin:
 | 261 hits at the spawn points of `level.tscn`, nine combinations of speed (4–20.5 m/s) and direction | no bin got stuck in a house or in the ground, or below it |
 | Bin between the board and a wall | the bin moves by at most 0.1 m; the board goes on at 0.3 m/s or less |
 | 45 s with 20 cars, 15 pedestrians and a bin at every point | no bin moved; pedestrians kept 1.16 m from the bins' centres and stood still for at most 0.1 s |
+
+Measured with the streetlight:
+
+| Case | Result |
+|---|---|
+| Hits on a 17° slope at 9.0–24.2 m/s, 0, 0.2 and 0.4 m off the middle | crash in the step of the contact; the light does not move, and the board stays in front of it |
+| 0.5 m off the middle | rolls past at 9.1 m/s, crash from 13.6 m/s |
+| 0.6 m off the middle | rolls past up to 18.0 m/s, crash at 24.2 m/s |
+| Navigation with an obstacle at every point, two run seeds, three chunks each | pedestrian paths along the right sidewalk reach the same targets as without the lights and pass at least 2.0 m from the posts |
 
 `backface_collision` is on for the collision shape of the intersection in `HillChunk.tscn`. At two of the corners the triangles of its mesh face down, and Jolt ignores the back of a triangle. Without it, 6 of 120 hits at 17 and 20.5 m/s left a bin stuck or lost there, and the board sank 0.39 m into the sidewalk.
 

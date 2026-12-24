@@ -525,4 +525,64 @@ script = ExtResource("30_spawn")
 transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 8.6, -23.132, 78)
 script = ExtResource("30_spawn")
 
+[node name="StaticSpawnL00" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=253743903]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -7.8, -0.3647, 3.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnL01" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=690054912]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -7.8, -5.2564, 19.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnL02" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=180429842]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -7.8, -11.0653, 38.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnL03" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1143587999]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -7.8, -22.6831, 76.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnL04" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=25054199]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -7.8, -27.8805, 93.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnR00" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=759659213]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -0.3647, 3.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnR01" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=270795925]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -11.0653, 38.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnR02" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=523929889]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -16.8742, 57.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnR03" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1946985370]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -22.6831, 76.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnR04" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1335347758]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -27.8805, 93.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+MaxTurnDeg = 0.0
+
 [editable path="Street/street_apron"]

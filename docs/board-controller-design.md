@@ -374,5 +374,5 @@ Equipment is tuned in the setup resource (see Board Setup). `BoardController` ex
 The check fails when the joints give more than 0.10 m or 45° through the impact, or more than 0.01 m or 5° at rest. Raising Jolt's position and velocity iterations did not reduce the impact figures consistently, so the project keeps Jolt's defaults.
 
 In `level.tscn`, with a wall placed in the board's path at 11.8 m/s, the camera moved the full 2.5 m aside; the rider came within 2.56 m of it (0.20 m of the view position at the crash), the zoom ranged from 12.2° to 69.6°, and the hips stayed within 0.194 view heights of the centre after the pan.
-- `tools/obstacle_check.gd`: obstacles in `level.tscn` and hits on a recycling bin. See [obstacles.md](obstacles.md#verification).
+- `tools/obstacle_check.gd`: obstacles in `level.tscn` and hits on a recycling bin and a streetlight. See [obstacles.md](obstacles.md#verification).
 - `tools/speed_feel/board_sim.gd`: the full controller on a synthetic 17° slope with scripted input (straight, step, step_slow, tap, slalom, slide); writes a CSV per physics step, which `step_metrics.py` summarises. `render_frames.gd` and `optical_flow.py` measure the visible motion of camera setups. See [speed-feel.md](speed-feel.md).

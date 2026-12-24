@@ -11,6 +11,7 @@
 [ext_resource type="Texture2D" uid="uid://b5pdfqh7wt0q1" path="res://assets/thirdparty/sky_23_relit.exr" id="9_skyex"]
 [ext_resource type="Script" uid="uid://d1dd1cmams0aw" path="res://assets/Scripts/Obstacles/ObstaclePool.cs" id="10_obpool"]
 [ext_resource type="PackedScene" uid="uid://clt0xxofjxbwi" path="res://assets/models/Environment/Obstacles/RecyclingBin.tscn" id="11_bin"]
+[ext_resource type="PackedScene" uid="uid://ejifyq40pslc" path="res://assets/models/Environment/Obstacles/StreetLight.tscn" id="12_lamp"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_hdsky"]
 shader = ExtResource("8_hdsky")
@@ -166,4 +167,4 @@ NpcCarScene = ExtResource("7_htp6r")
 
 [node name="ObstaclePool" type="Node3D" parent="." unique_id=1869532336]
 script = ExtResource("10_obpool")
-ObstacleScenes = [ExtResource("11_bin")]
+ObstacleScenes = [ExtResource("11_bin"), ExtResource("12_lamp")]

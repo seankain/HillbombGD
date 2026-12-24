@@ -17,6 +17,7 @@ The level is drawn with flat, hard-edged tones of light and no outlines, in the 
 | `toon_vehicle.tres`, `toon_glass.tres` | cars and windows, with a highlight |
 | `toon_board.tres` | skateboard, with a rim and a highlight |
 | `toon_recycling_bin.tres` | recycling bin, with the texture of its model |
+| `toon_streetlight.tres` | streetlight, with the texture of its model |
 | `toon_rider.tres`, `toon_pedestrian.tres` | characters: two tones and a rim |
 | `house_fire_escape.tres` | fire escapes |
 
