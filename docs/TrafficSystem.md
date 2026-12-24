@@ -4,7 +4,7 @@
 
 The traffic system spawns NPC cars from an object pool, drives them along a directed waypoint graph within terrain chunks, and returns them to the pool when they reach a terminal waypoint. Cars serve as the primary mobile obstacle the player must dodge while skateboarding downhill.
 
-A central `TrafficSimulator` prevents cars from clipping through each other using world-space proximity checks. Cars navigate between `TrafficWaypoint` nodes that form a directed graph with branching support — intersection waypoints can route cars straight through or onto turning lanes. Traffic lights at each intersection cycle between straight and cross-traffic phases, and cars stop at designated stop-line waypoints when the light is red.
+A central `TrafficSimulator` keeps the cars apart: every car brakes and accelerates so that it stays a time gap behind the car ahead on its route (see [Spacing](#spacing)). Cars navigate between `TrafficWaypoint` nodes that form a directed graph with branching support — intersection waypoints can route cars straight through or onto turning lanes. Traffic lights at each intersection cycle between straight and cross-traffic phases, and cars stop at designated stop-line waypoints when the light is red.
 
 ## Architecture
 
@@ -61,32 +61,37 @@ level.tscn
 
 **Type:** `AnimatableBody3D` — kinematic body that reports velocity to colliding bodies.
 
+**Exports:**
+- `float FrontLength`, `float RearLength` — distance from the car's origin to its front and rear bumper. The origin is near the front axle. All gaps are measured between bumpers, so a scene with another car model needs its own values; `tools/traffic_check.gd` prints the measured ones.
+
 **Key mechanics:**
-- Navigates between waypoints using linear interpolation: `GlobalPosition = CurrentWaypoint.Lerp(TargetWaypoint, segmentProgress)`
+- Plans its route 80 m ahead (`Route`), across chunk borders, and picks the branches while planning
+- Changes its speed each physics step by `TrafficSimulator.ChooseAcceleration()` and moves along the straight line to `TargetWaypoint`
 - Rotation smoothed via quaternion Slerp between segment orientations
-- On arrival at a waypoint:
-  1. If `IsStopLine` and light is red/yellow → stop at the exact waypoint position
-  2. If `NextWaypoints` has entries → pick one (random for branches) and advance
-  3. If no next waypoints but `LaneId` is set → try cross-chunk transition
-  4. Otherwise → `CarReachedSink` (return to pool)
-- Checks `TrafficSimulator.IsBlocked()` each physics frame to maintain follow distance
+- On arrival at a waypoint it goes on to the next one of the route. At the end of the route → `CarReachedSink` (return to pool)
+- `TryActivate()` places the car in the traffic, or returns false if there is no room
 
 ### TrafficSimulator (`assets/Scripts/TrafficSimulator.cs`)
 
-**Type:** `Node` — central collision-prevention manager.
+**Type:** `Node` — keeps the cars apart.
 
 **Key mechanics:**
 - Maintains a `HashSet<NpcCar>` of all active cars
-- `IsBlocked(car)` — returns true if any car is within `MinFollowDistance` ahead (world-space dot product check with car's forward direction)
-- `CanSpawnAt(position)` — returns true if no active car is within `MinFollowDistance` of the position
+- `ChooseAcceleration(car)` — the lowest acceleration that the cars ahead on the route and the closed stop lines on it allow
+- `CanJoin(car)` — whether a car that is about to be spawned has enough room ahead, behind and to the next closed stop line
+
+### CarFollowing (`assets/Scripts/Traffic/CarFollowing.cs`)
+
+Engine-free. Computes the acceleration from the speeds and the gap with the Intelligent Driver Model, and the braking for a stop line. Holds the tuning of the gaps.
 
 ### TrafficPool (`assets/Scripts/TrafficPool.cs`)
 
 **Type:** `Node3D` — object pool of pre-instantiated cars.
 
-- `Checkout()` → pop from available stack, set simulator; the car stays disabled until `NpcCar.Activate()` has placed it
+- `Checkout()` → pop from available stack, set simulator; the car stays disabled until `NpcCar.TryActivate()` has placed it
 - `Return(car)` → reset, disable, push back to available
 - `ReturnAll()` → return all active cars (player respawn)
+- `ReturnCarsOn(chunk)` → return the cars on a recycled chunk; the others plan their routes anew
 
 ### TrafficSpawner (`assets/Scripts/TrafficSpawner.cs`)
 
@@ -97,7 +102,7 @@ level.tscn
 - `float MinSpawnInterval/MaxSpawnInterval` — timer range per spawn point
 - `float MinCarSpeed/MaxCarSpeed` — speed range
 
-**Behavior:** On timer expiry, checks `simulator.CanSpawnAt()` and stop-line light state, then spawns a car at the waypoint.
+**Behavior:** On timer expiry, takes a car from the pool and calls `NpcCar.TryActivate()`. If the traffic leaves no room, the car goes back to the pool and the timer starts over.
 
 ### TrafficLight (`assets/Scripts/TrafficLight.cs`)
 
@@ -149,28 +154,35 @@ CrossLeftEntry (-50, -29, 113)  [spawn]
 
 ## Cross-Chunk Transitions
 
-When a car reaches a boundary waypoint (has `LaneId`, no `NextWaypoints`):
-1. NpcCar asks `ChunkCycler.TryGetNeighborChunk()` for the adjacent chunk
+When a route reaches a boundary waypoint (has `LaneId`, no `NextWaypoints`):
+1. While planning its route, NpcCar asks `ChunkCycler.TryGetNeighborChunk()` for the adjacent chunk
 2. `ChunkCycler.FindEntryWaypoint()` searches the neighbor for a waypoint with matching `LaneId` and `IsSpawnPoint`
 3. The car drives across the gap to that waypoint and continues from there
 
-A car must not jump while it is enabled. The physics engine takes a new transform of an `AnimatableBody3D` for a movement within one step, so a jump throws whatever it touches, such as a recycling bin, at the speed of the jump. For the same reason `Activate()` places a car before it enables it.
+A car must not jump while it is enabled. The physics engine takes a new transform of an `AnimatableBody3D` for a movement within one step, so a jump throws whatever it touches, such as a recycling bin, at the speed of the jump. For the same reason `TryActivate()` places a car before it enables it, and the cars on a chunk return to the pool when the chunk is recycled.
 
 Direction is determined by the `LaneId`: names containing "Oncoming" → Inbound, others → Outbound.
 
 ## Stop Line Behavior
 
-- Cars check the light only on arrival at a stop-line waypoint (`_segmentProgress >= 1.0`)
-- If the light is red or yellow, the car stops at the exact waypoint position
-- Cars already past the stop line continue through the intersection
-- When the light turns green, stopped cars resume
+- A stop line is closed while its light is yellow or red, and on green while the junction behind it is not clear: a crossing car is still on it or cannot stop any more, or a car on the own route crawls (< 3 m/s) within 35 m behind the line
+- A car brakes for a closed line and stops with its origin at the waypoint
+- A car that would have to brake harder than 4 m/s² drives on. From 15 m/s it passes the line at most 1.9 s later, within the 2 s of yellow
+- Cars past the stop line do not wait for crossing cars, so two cars on a junction never block each other
 
-## Collision Prevention
+## Spacing
 
-- `TrafficSimulator.IsBlocked()` — world-space forward dot-product check prevents advancing into a car ahead within `MinFollowDistance` (6m)
-- `TrafficSimulator.CanSpawnAt()` — prevents spawning within `MinFollowDistance` of any active car
-- Traffic lights create natural gaps between conflicting traffic streams
-- NPC cars use `collision_layer = 5` (layers 1 and 3). Player-car collisions happen via `MoveAndSlide()`
+`CarFollowing` implements the Intelligent Driver Model (Treiber, Hennecke and Helbing, 2000). A car at speed `v`, closing in on the car ahead at `Δv`, wants the gap
+
+```
+s* = StandingGap + max(0, v · Headway + v · Δv / (2 √(MaxAcceleration · ComfortableBraking)))
+```
+
+and accelerates by `MaxAcceleration · (1 − (v / CruiseSpeed)⁴ − (s* / gap)²)`, limited to `−HardestBraking`. At 10 m/s the gap is at least 21 m, in a queue 3 m.
+
+- **Who is ahead:** a car that drives to a waypoint of the own route and is nearer to it, or that has just left one and still has its rear there. Oncoming and crossing cars do not count.
+- **Spawning:** a car joins only if neither it nor the car behind it has to brake harder than 1.5 m/s². It may join slower than its cruise speed, but not below 7 m/s, so no cars are added to a lane that is backed up.
+- **Capacity:** cars at these gaps need more green time than cars bumper to bumper. If the spawn intervals are shortened or the green phases cut, the lanes fill up and the queues at the lights grow.
 
 ## Object Lifecycle
 
@@ -183,26 +195,25 @@ ChunkCycler._Ready()
   └─ chunk.InitializeTraffic(pool, simulator) for each chunk
 
 SpawnTick() timer expires
-  └─ Simulator.CanSpawnAt(wp.GlobalPosition) check
-  └─ Stop-line light check (skip if red)
   └─ Pool.Checkout() → SetSimulator()
-      └─ car.Activate(waypoint, chunk, speed)
+      └─ car.TryActivate(waypoint, speed)
+          └─ Plan the route
+          └─ Simulator.CanJoin(car) → otherwise Pool.Return(car)
           └─ Simulator.Register(car)
-          └─ AdvanceToNextWaypoint()
           └─ GlobalTransform = spawn waypoint → Enable()
 
 Car._PhysicsProcess()
-  └─ Stop-line check → hold at stop line if red/yellow
-  └─ Simulator.IsBlocked() → hold if car ahead too close
-  └─ Advance segmentProgress, lerp position, slerp rotation
-  └─ On arrival: check stop line, pick next waypoint or cross-chunk
+  └─ Extend the route to 80 m
+  └─ Simulator.ChooseAcceleration() → new speed
+  └─ Advance along the segment, lerp position, slerp rotation
+  └─ On arrival: next waypoint of the route
 
-Car reaches terminal waypoint (no next, no cross-chunk)
+Car reaches the end of the route
   └─ CarReachedSink → Pool.Return(car)
-      └─ Simulator.Unregister(car)
       └─ car.Reset() + Disable()
+          └─ Simulator.Unregister(car)
 
-Chunk recycled → chunk.CycleObstacles() → Spawner.ReturnAllCars()
+Chunk recycled → chunk.CycleObstacles() → Spawner.ReturnCarsOnChunk() → Pool.ReturnCarsOn(chunk)
 Player respawn → TrafficPool.ReturnAll()
 ```
 
@@ -215,18 +226,36 @@ Player respawn → TrafficPool.ReturnAll()
 | `MaxSpawnInterval` | 5.0s | TrafficSpawner | Maximum time between spawns per point |
 | `MinCarSpeed` | 8.0 m/s | TrafficSpawner | Slowest NPC car speed |
 | `MaxCarSpeed` | 15.0 m/s | TrafficSpawner | Fastest NPC car speed |
-| `MinFollowDistance` | 6.0 m | TrafficSimulator | Minimum gap between cars |
+| `StandingGap` | 3.0 m | CarFollowing | Gap between bumpers in a standing queue |
+| `Headway` | 1.8 s | CarFollowing | Time gap to the car ahead, in addition to `StandingGap` |
+| `MaxAcceleration` | 2.5 m/s² | CarFollowing | Acceleration from a standstill |
+| `ComfortableBraking` | 3.0 m/s² | CarFollowing | Deceleration behind a slower car |
+| `StopLineBraking` | 4.0 m/s² | CarFollowing | A car that needs more to stop for a light drives on |
+| `HardestBraking` | 8.0 m/s² | CarFollowing | Limit of the deceleration |
+| `MaxJoinBraking` | 1.5 m/s² | TrafficSimulator | Braking that a spawned car may cause |
+| `MinJoinSpeed` | 7.0 m/s | NpcCar | Lowest speed at which a car is spawned |
 | `GreenDuration` | 8.0s | TrafficLightController | Green phase length |
 | `YellowDuration` | 2.0s | TrafficLightController | Yellow phase length |
 | `AllRedDuration` | 1.0s | TrafficLightController | All-red clearance interval |
+
+## Verification
+
+`dotnet test tests/Traffic.Tests` tests `CarFollowing` without the engine: headway, queues, stops at a line.
+
+`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: overlaps, gaps, headways, trains, jumps, braking, red lights and standing times. With `ride` it moves the board down the street, so that chunks are recycled. One run takes about 25 s:
+
+```bash
+godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride seed=1
+```
 
 ## File Index
 
 | File | Purpose |
 |------|---------|
 | `assets/Scripts/TrafficWaypoint.cs` | Waypoint node: directed graph edges, spawn/stop-line/lane metadata |
-| `assets/Scripts/NpcCar.cs` | Vehicle: waypoint-to-waypoint interpolation, stop-line stops, cross-chunk transitions |
-| `assets/Scripts/TrafficSimulator.cs` | Collision prevention: world-space proximity + direction check |
+| `assets/Scripts/NpcCar.cs` | Vehicle: route planning, movement between waypoints, cross-chunk transitions |
+| `assets/Scripts/TrafficSimulator.cs` | Spacing: cars ahead, stop lines, junctions, room for spawned cars |
+| `assets/Scripts/Traffic/CarFollowing.cs` | Engine-free following model and its tuning |
 | `assets/Scripts/TrafficPool.cs` | Object pool: checkout, return, simulator wiring |
 | `assets/Scripts/TrafficSpawner.cs` | Per-chunk spawner: timer-based spawning at waypoints |
 | `assets/Scripts/TrafficLight.cs` | Individual signal: state + emissive color |
@@ -237,3 +266,5 @@ Player respawn → TrafficPool.ReturnAll()
 | `assets/Scripts/HillChunk.cs` | Chunk container: spawner export, traffic initialization |
 | `assets/Scenes/HillChunk.tscn` | Chunk scene: 14 waypoints, intersection, traffic signals |
 | `assets/Scenes/level.tscn` | Level root: TrafficPool, ChunkCycler wiring |
+| `tests/Traffic.Tests` | Tests of `CarFollowing` |
+| `tools/traffic_check.gd` | Headless check of the spacing in the level |

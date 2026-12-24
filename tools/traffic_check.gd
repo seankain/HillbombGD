@@ -1,0 +1,337 @@
+extends SceneTree
+
+## Headless check of the spacing of the traffic: NpcCar, TrafficSimulator, TrafficSpawner and TrafficPool.
+##
+## Runs level.tscn without pedestrians and obstacles for SECONDS of game time and measures the
+## speeds of the cars and the gaps between them ten times per second. The board does not roll; it is either left at the start,
+## so that the traffic builds up, or moved down the street at RIDE_SPEED, so that chunks are recycled.
+## Checks that:
+## - no two cars overlap, in a lane or across lanes;
+## - cars in a lane keep their distance bumper to bumper, standing and moving;
+## - cars do not drive in trains;
+## - cars do not jump, and they brake and accelerate no harder than a car can;
+## - no car passes a red light;
+## - no car stands still for longer than the lights can hold it.
+##
+## Run from the project root after building the C# project:
+##   godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- [ride] [seed=N]
+## Exits with code 1 if a check fails.
+
+const LEVEL := "res://assets/Scenes/level.tscn"
+
+const SECONDS := 240
+const TICKS_PER_SECOND := 60
+const SAMPLE_TICKS := 6 # between two measurements of speeds and gaps
+const SETTLE_TICKS := 3 # after a car is taken out of the pool, until its node has followed its body
+const RIDE_SPEED := 18.0 # m/s
+const RIDE_SLOPE := 29.3 / 123.6 # of the chunks, start to end
+
+const LANE_OFFSET := 1.5 # m across, at most, between cars in the same lane
+const MIN_GAP := 1.5 # m, bumper to bumper
+const MOVING := 4.0 # m/s
+const MIN_HEADWAY := 0.8 # s, bumper to bumper, behind a car while moving
+const TRAIN_HEADWAY := 1.5 # s, cars closer than that are in one train
+const TRAIN_CARS := 3 # cars that make a train
+const MAX_TRAIN_SHARE := 0.05 # of the moving cars' time
+const QUEUE_GAP := 6.0 # m, bumper to bumper, at most, in a standing queue
+const MAX_STEP := 0.5 # m, in a physics step
+const MAX_BRAKING := 10.0 # m/s2, with what the bends at the waypoints add
+const RED := 2 # TrafficLightState.Red
+const MAX_STANDING := 22.0 # s, one cycle of the lights
+
+var failures := 0
+var tick := 0
+var ride := false
+var run_seed := 1
+
+var level: Node
+var board: CharacterBody3D
+var cars: Array[Node3D] = []
+var front := 0.0 # m, from the origin of a car to its front bumper
+var rear := 0.0
+var half_width := 0.0
+
+var shown_at := {}
+var last_position := {}
+var last_sample := {}
+var last_speed := {}
+var last_passed := {}
+var standing := {}
+
+var smallest_gap := INF
+var smallest_gap_at := ""
+var overlaps := 0 # car pairs, in samples
+var overlap_pairs := {}
+var followers := 0 # in samples, as the ones below
+var close_followers := 0
+var headways: Array[float] = []
+var moving_cars := 0
+var train_cars := 0
+var longest_train := 0
+var jumps := 0
+var hardest_braking := 0.0
+var hardest_acceleration := 0.0
+var lines_passed := 0
+var red_lights_run := 0
+var longest_stand := 0.0
+var most_cars := 0
+var samples := 0
+var car_samples := 0
+var crossing_samples := 0
+var longest_queue := 0
+var speeds := 0.0
+
+
+func _initialize() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument == "ride":
+			ride = true
+		elif argument.begins_with("seed="):
+			run_seed = int(argument.trim_prefix("seed="))
+
+	level = (load(LEVEL) as PackedScene).instantiate()
+	var cycler := level.get_node("HillChunks")
+	cycler.set("RunSeed", run_seed)
+	cycler.set("ObstaclePool", null)
+	board = level.get_node("BoardController") as CharacterBody3D
+	board.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
+	board.process_mode = Node.PROCESS_MODE_DISABLED
+	for chunk in cycler.get_children():
+		(chunk.get("PedestrianSpawner") as Node).process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(level)
+
+	# Runs after the cars in every physics step.
+	var source := GDScript.new()
+	source.source_code = "extends Node\nsignal stepped\nfunc _physics_process(_delta: float) -> void:\n\tstepped.emit()\n"
+	source.reload()
+	var probe := Node.new()
+	probe.set_script(source)
+	probe.process_physics_priority = 200
+	root.add_child(probe)
+	probe.connect("stepped", _after_physics_step)
+
+
+func _physics_process(delta: float) -> bool:
+	tick += 1
+	if tick == 1:
+		start()
+	if ride:
+		board.global_position += Vector3(0.0, -RIDE_SLOPE, 1.0) * RIDE_SPEED * delta
+	if tick > SECONDS * TICKS_PER_SECOND:
+		finish()
+		quit(1 if failures > 0 else 0)
+		return true
+	return false
+
+
+func start() -> void:
+	for car: Node3D in level.get_node("TrafficPool").get_children():
+		cars.append(car)
+		car.visibility_changed.connect(forget.bind(car))
+	measure_body(cars[0])
+
+	# The game draws these seeds by the clock.
+	var generator := RandomNumberGenerator.new()
+	generator.seed = run_seed
+	for car in cars:
+		(car.get("_rng") as RandomNumberGenerator).seed = generator.randi()
+	for chunk in level.get_node("HillChunks").get_children():
+		if chunk.get("Spawner") != null:
+			((chunk.get("Spawner") as Node).get("_rng") as RandomNumberGenerator).seed = generator.randi()
+
+
+## The space a car takes up, model and collision shape together, along and across its heading.
+func measure_body(car: Node3D) -> void:
+	var to_car := car.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
+		extend_body(to_car * mesh.global_transform * mesh.get_aabb())
+	for shape: CollisionShape3D in car.find_children("*", "CollisionShape3D", true, false):
+		extend_body(to_car * shape.global_transform * shape.shape.get_debug_mesh().get_aabb())
+	print("car: %.2f m ahead of its origin, %.2f m behind, %.2f m wide" % [front, rear, half_width * 2.0])
+
+
+func extend_body(box: AABB) -> void:
+	front = maxf(front, -box.position.z)
+	rear = maxf(rear, box.end.z)
+	half_width = maxf(half_width, maxf(-box.position.x, box.end.x))
+
+
+## A car can return to the pool and leave it again between two physics steps.
+func forget(car: Node3D) -> void:
+	shown_at[car] = tick
+	last_position.erase(car)
+	last_sample.erase(car)
+	last_speed.erase(car)
+	last_passed.erase(car)
+	standing.erase(car)
+
+
+func _after_physics_step() -> void:
+
+	var active: Array[Node3D] = []
+	for car in cars:
+		if car.visible and tick >= shown_at[car] + SETTLE_TICKS:
+			active.append(car)
+			if last_position.has(car) and car.global_position.distance_to(last_position[car]) > MAX_STEP:
+				jumps += 1
+				last_sample.erase(car)
+			last_position[car] = car.global_position
+			watch_light(car)
+	if tick % SAMPLE_TICKS != 0:
+		return
+
+	var speed := {}
+	for car in active:
+		speed[car] = measure_speed(car)
+		speeds += speed[car]
+		if absf(heading(car).x) > 0.7:
+			crossing_samples += 1
+	samples += 1
+	car_samples += active.size()
+	most_cars = maxi(most_cars, active.size())
+	measure_spacing(active, speed)
+
+
+## Cars may pass a line on yellow, if they cannot stop, but not on red.
+func watch_light(car: Node3D) -> void:
+	var passed: Node = car.get("CurrentWaypoint")
+	if last_passed.get(car, passed) != passed and passed.get("IsStopLine") and passed.get("StopLight") != null:
+		lines_passed += 1
+		if (passed.get("StopLight") as Node).get("State") == RED:
+			red_lights_run += 1
+	last_passed[car] = passed
+
+
+func measure_speed(car: Node3D) -> float:
+	var interval := float(SAMPLE_TICKS) / TICKS_PER_SECOND
+	var speed: float = last_speed.get(car, 0.0)
+	if last_sample.has(car):
+		speed = car.global_position.distance_to(last_sample[car]) / interval
+		if last_speed.has(car):
+			hardest_braking = maxf(hardest_braking, (last_speed[car] - speed) / interval)
+			hardest_acceleration = maxf(hardest_acceleration, (speed - last_speed[car]) / interval)
+		last_speed[car] = speed
+	last_sample[car] = car.global_position
+	standing[car] = standing.get(car, 0.0) + interval if speed < 0.1 else 0.0
+	longest_stand = maxf(longest_stand, standing[car])
+	return speed
+
+
+func measure_spacing(active: Array[Node3D], speed: Dictionary) -> void:
+	var leader := {}
+	var gap_to_leader := {}
+	for car in active:
+		var forward := heading(car)
+		for other in active:
+			if other == car:
+				continue
+			var offset := flat(other.global_position - car.global_position)
+			if offset.length() > 60.0:
+				continue
+			if car.get_instance_id() < other.get_instance_id() and overlap(car, other):
+				overlaps += 1
+				overlap_pairs[[car, other]] = true
+			var along := offset.dot(forward)
+			if along <= 0.0 or absf(offset.cross(forward)) > LANE_OFFSET or heading(other).dot(forward) < 0.9:
+				continue
+			var gap := along - front - rear
+			if gap < gap_to_leader.get(car, INF):
+				gap_to_leader[car] = gap
+				leader[car] = other
+
+	var in_train := {}
+	for car: Node3D in leader:
+		var gap: float = gap_to_leader[car]
+		followers += 1
+		if gap < MIN_GAP:
+			close_followers += 1
+		if gap < smallest_gap:
+			smallest_gap = gap
+			smallest_gap_at = "after %.1f s at %.1f m/s behind %.1f m/s" % [
+				float(tick) / TICKS_PER_SECOND, speed[car], speed[leader[car]]]
+		if speed[car] > MOVING:
+			headways.append(gap / speed[car])
+			if gap / speed[car] < TRAIN_HEADWAY and speed[leader[car]] > MOVING:
+				in_train[car] = leader[car]
+
+	var members := {}
+	for car: Node3D in in_train:
+		var train: Array[Node3D] = [car]
+		while in_train.has(train[-1]) and not train.has(in_train[train[-1]]):
+			train.append(in_train[train[-1]])
+		longest_train = maxi(longest_train, train.size())
+		if train.size() >= TRAIN_CARS:
+			for member in train:
+				members[member] = true
+	train_cars += members.size()
+
+	for car: Node3D in leader:
+		var queue := 1
+		var last := car
+		while leader.has(last) and gap_to_leader[last] < QUEUE_GAP and speed[last] < 0.5 and queue <= cars.size():
+			last = leader[last]
+			queue += 1
+		longest_queue = maxi(longest_queue, queue)
+	moving_cars += active.filter(func(car: Node3D) -> bool: return speed[car] > MOVING).size()
+
+
+func flat(vector: Vector3) -> Vector2:
+	return Vector2(vector.x, vector.z)
+
+
+func heading(car: Node3D) -> Vector2:
+	return flat(-car.global_basis.z).normalized()
+
+
+## Whether the bodies of two cars overlap, seen from above.
+func overlap(a: Node3D, b: Node3D) -> bool:
+	var corners_a := corners(a)
+	var corners_b := corners(b)
+	for axis: Vector2 in [heading(a), heading(a).orthogonal(), heading(b), heading(b).orthogonal()]:
+		var range_a := extent(corners_a, axis)
+		var range_b := extent(corners_b, axis)
+		if range_a.y <= range_b.x or range_b.y <= range_a.x:
+			return false
+	return true
+
+
+func corners(car: Node3D) -> Array[Vector2]:
+	var at := flat(car.global_position)
+	var forward := heading(car)
+	var side := forward.orthogonal() * half_width
+	return [at + forward * front + side, at + forward * front - side, at - forward * rear + side, at - forward * rear - side]
+
+
+func extent(points: Array[Vector2], axis: Vector2) -> Vector2:
+	var result := Vector2(INF, -INF)
+	for point in points:
+		result.x = minf(result.x, point.dot(axis))
+		result.y = maxf(result.y, point.dot(axis))
+	return result
+
+
+func finish() -> void:
+	print("== %s, seed %d, %d s: at most %d cars, on average %.1f on the street and %.1f on cross streets, at %.1f m/s" % [
+		"ride" if ride else "board at the start", run_seed, SECONDS, most_cars, float(car_samples - crossing_samples) / samples,
+		float(crossing_samples) / samples, speeds / maxi(car_samples, 1)])
+	check("%d pairs of cars overlapped, for %.1f s in all" % [overlap_pairs.size(), float(overlaps) * SAMPLE_TICKS / TICKS_PER_SECOND], overlaps == 0)
+	check("smallest gap in a lane %.2f m (%s); %.1f %% of followers closer than %.1f m" % [
+		smallest_gap, smallest_gap_at, 100.0 * close_followers / maxi(followers, 1), MIN_GAP], smallest_gap >= MIN_GAP)
+	headways.sort()
+	if headways.is_empty():
+		check("cars followed each other", false)
+	else:
+		check("moving followers: headway %.2f s at the least, %.2f s for 5 %%, %.2f s at the median" % [
+			headways[0], headways[headways.size() / 20], headways[headways.size() / 2]], headways[0] >= MIN_HEADWAY)
+	check("trains of %d or more cars: %.1f %% of the driving time, the longest had %d cars" % [
+		TRAIN_CARS, 100.0 * train_cars / maxi(moving_cars, 1), longest_train], train_cars <= MAX_TRAIN_SHARE * moving_cars)
+	check("%d jumps; braked at up to %.1f m/s2, accelerated at up to %.1f m/s2" % [jumps, hardest_braking, hardest_acceleration],
+		jumps == 0 and hardest_braking <= MAX_BRAKING and hardest_acceleration <= MAX_BRAKING)
+	check("%d stop lines passed, %d of them on red" % [lines_passed, red_lights_run], lines_passed > 0 and red_lights_run == 0)
+	check("longest stand %.1f s; longest standing queue %d cars" % [longest_stand, longest_queue], longest_stand <= MAX_STANDING)
+
+
+func check(what: String, passed: bool) -> void:
+	print(("  ok    " if passed else "  FAIL  ") + what)
+	if not passed:
+		failures += 1

@@ -1,5 +1,4 @@
 using Godot;
-using System.Collections.Generic;
 
 public partial class TrafficSpawner : Node3D
 {
@@ -19,16 +18,12 @@ public partial class TrafficSpawner : Node3D
 	public float MaxCarSpeed = 15.0f;
 
 	private TrafficPool _pool;
-	private TrafficSimulator _simulator;
-	private List<NpcCar> _activeCars;
 	private float[] _spawnTimers;
 	private RandomNumberGenerator _rng;
 
-	public void Initialize(TrafficPool pool, TrafficSimulator simulator = null)
+	public void Initialize(TrafficPool pool)
 	{
 		_pool = pool;
-		_simulator = simulator;
-		_activeCars = new List<NpcCar>();
 		_rng = new RandomNumberGenerator();
 		_rng.Randomize();
 
@@ -63,11 +58,6 @@ public partial class TrafficSpawner : Node3D
 
 				var wp = SpawnPoints[i];
 
-				if (_simulator != null && !_simulator.CanSpawnAt(wp.GlobalPosition))
-				{
-					continue;
-				}
-
 				if (wp.IsStopLine && wp.StopLight != null &&
 					wp.StopLight.State == TrafficLightState.Red)
 				{
@@ -80,25 +70,20 @@ public partial class TrafficSpawner : Node3D
 					continue;
 				}
 
-				var chunk = GetParent<HillChunk>();
-				float speed = _rng.RandfRange(MinCarSpeed, MaxCarSpeed);
-				car.Activate(wp, chunk, speed);
-				_activeCars.Add(car);
+				if (!car.TryActivate(wp, _rng.RandfRange(MinCarSpeed, MaxCarSpeed)))
+				{
+					_pool.Return(car);
+				}
 			}
 		}
 	}
 
-	public void ReturnAllCars()
+	/// <summary>
+	/// Clears the chunk of cars, wherever they were spawned. Call it when the chunk has moved: the
+	/// cars on it would jump with it.
+	/// </summary>
+	public void ReturnCarsOnChunk()
 	{
-		if (_pool == null || _activeCars == null)
-		{
-			return;
-		}
-
-		foreach (var car in _activeCars)
-		{
-			_pool.Return(car);
-		}
-		_activeCars.Clear();
+		_pool?.ReturnCarsOn(GetParent<HillChunk>());
 	}
 }

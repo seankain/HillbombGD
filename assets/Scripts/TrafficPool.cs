@@ -35,7 +35,7 @@ public partial class TrafficPool : Node3D
 		_simulator = simulator;
 	}
 
-	/// <summary>Takes a car out of the pool, still disabled; <see cref="NpcCar.Activate"/> places and enables it.</summary>
+	/// <summary>Takes a car out of the pool, still disabled; <see cref="NpcCar.TryActivate"/> places and enables it.</summary>
 	public NpcCar Checkout()
 	{
 		if (_available.Count == 0)
@@ -69,6 +69,25 @@ public partial class TrafficPool : Node3D
 		foreach (var car in carsToReturn)
 		{
 			Return(car);
+		}
+	}
+
+	/// <summary>
+	/// Returns the cars on a chunk that has moved. The other cars plan their routes anew, as these may
+	/// lead over that chunk.
+	/// </summary>
+	public void ReturnCarsOn(HillChunk chunk)
+	{
+		foreach (NpcCar car in new List<NpcCar>(_active))
+		{
+			if (car.IsOn(chunk))
+			{
+				Return(car);
+			}
+			else
+			{
+				car.ForgetRoute();
+			}
 		}
 	}
 
