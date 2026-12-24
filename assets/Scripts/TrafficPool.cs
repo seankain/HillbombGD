@@ -35,7 +35,8 @@ public partial class TrafficPool : Node3D
 		_simulator = simulator;
 	}
 
-	public NpcCar Checkout(Vector3 spawnPosition)
+	/// <summary>Takes a car out of the pool, still disabled; <see cref="NpcCar.Activate"/> places and enables it.</summary>
+	public NpcCar Checkout()
 	{
 		if (_available.Count == 0)
 		{
@@ -44,8 +45,6 @@ public partial class TrafficPool : Node3D
 
 		var car = _available.Pop();
 		_active.Add(car);
-		car.GlobalPosition = spawnPosition;
-		car.Enable();
 		if (_simulator != null)
 			car.SetSimulator(_simulator);
 		return car;
