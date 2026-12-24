@@ -37,7 +37,8 @@ namespace HillBomb3d.Rider
 		/// <summary>Surface of the bodies; null uses friction 0.8 and bounce 0.05.</summary>
 		[Export] public PhysicsMaterial Material;
 		[Export(PropertyHint.Layers3DPhysics)] public uint CollisionLayer = 1u << 4;
-		[Export(PropertyHint.Layers3DPhysics)] public uint CollisionMask = 1u;
+		/// <summary>The world on layer 1 and the movable obstacles on layer 2.</summary>
+		[Export(PropertyHint.Layers3DPhysics)] public uint CollisionMask = 1u | (1u << 1);
 		/// <summary>Directions sampled to pick hull corners; each hull has at most this many points.</summary>
 		[Export(PropertyHint.Range, "16,256,1")] public int HullDirections = 96;
 

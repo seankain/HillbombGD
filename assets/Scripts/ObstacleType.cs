@@ -2,5 +2,6 @@ public enum ObstacleType
 {
     StaticProp,
     Vehicle,
-    Human
+    Human,
+    MovableProp
 }

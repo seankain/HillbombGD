@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://bv1mt6mtak75y"]
+
+[ext_resource type="Shader" uid="uid://b8bj785xjuemb" path="res://assets/materials/toon.gdshader" id="1_toon"]
+[ext_resource type="Texture2D" uid="uid://dppmqqte0nn7d" path="res://assets/models/Environment/Obstacles/recycling_bin_0.png" id="2_albedo"]
+
+[resource]
+resource_name = "toon_recycling_bin"
+render_priority = 0
+shader = ExtResource("1_toon")
+shader_parameter/albedo_texture = ExtResource("2_albedo")

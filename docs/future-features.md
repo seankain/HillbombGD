@@ -50,11 +50,11 @@ The main challenge is entry detection — the transition from ground to wall nee
 
 ## Crash / Collision Response
 
-**Status: Implemented (crash bail, rider ragdoll, crash replay).** Remaining: tuning, bump response, score display.
+**Status: Implemented (crash bail, rider ragdoll, crash replay).** Remaining: tuning, bump response at fixed obstacles, score display.
 
 Differentiate between minor bumps and crashes based on impact force.
 
-The crash bail is implemented in `BoardController` (`CheckForCrash` / `EnterCrash` / `UpdateCrash`): hard horizontal impacts above `CrashImpactThreshold` disable board and camera control. The rider falls as a ragdoll (`RiderRagdoll`), and `CrashReplay` replays the last seconds of riding and the fall in a loop, with a camera at the crash site that pans and zooms to keep the rider framed until the player takes it, until the player resets (see [board-controller-design.md](board-controller-design.md#crash-ragdoll-and-replay)). Still open: a sub-threshold "bump" response (speed reduction / yaw perturbation) and a score display.
+The crash bail is implemented in `BoardController` (`CheckForCrash` / `EnterCrash` / `UpdateCrash`): hard horizontal impacts above `CrashImpactThreshold` disable board and camera control. The rider falls as a ragdoll (`RiderRagdoll`), and `CrashReplay` replays the last seconds of riding and the fall in a loop, with a camera at the crash site that pans and zooms to keep the rider framed until the player takes it, until the player resets (see [board-controller-design.md](board-controller-design.md#crash-ragdoll-and-replay)). A hit on a movable obstacle below the threshold costs speed and turns the direction of travel ([obstacles.md](obstacles.md#contact-with-the-board)). Still open: such a "bump" response at walls and other fixed obstacles, where the motion model keeps its speed, and a score display.
 
 Possible extensions of the replay:
 - Keep the recording across a `ChunkCycler` world origin shift (offset the frames before it)
@@ -89,13 +89,15 @@ Implementation approach:
 
 Spawn cars, pedestrians, and props within hill chunks as the player progresses.
 
+**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians, and movable props, which are placed at spawn points when a chunk is recycled ([obstacles.md](obstacles.md)). Remaining: static props such as street signs and street lights, and the difficulty curve.
+
 Implementation approach:
 - Each `HillChunk` defines spawn points / lanes for different obstacle types
 - `ChunkCycler` populates obstacles when recycling a chunk to the front
 - Obstacle density increases with distance (difficulty curve)
 - Cars follow lane paths at set speeds using `PathFollow3D`
 - Pedestrians walk on sidewalks with simple patrol behavior
-- Static props are placed at authored positions within chunks
+- Static props are placed at authored positions within chunks: they need a class and scenes, the spawn points and the pool exist ([obstacles.md](obstacles.md#static))
 
 ## Score / UI
 

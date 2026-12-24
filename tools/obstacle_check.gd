@@ -1,0 +1,402 @@
+extends SceneTree
+
+## Headless check of the movable obstacles: ObstacleSpawnPoint, ObstaclePool, their placement by
+## HillChunk and ChunkCycler, and BoardController.PushObstacles.
+##
+## Lets the board ride through level.tscn, without cars and pedestrians, and knocks the obstacles of
+## passed chunks about. Checks that:
+## - placed obstacles stand on their chunk's spawn points, one on each, turned no more than the point
+##   allows, and do not slide down the slope;
+## - stored obstacles are hidden and out of the physics space;
+## - a recycled chunk has obstacles at rest on its points, although the old ones were in motion, and
+##   none was created for it;
+## - Reset puts the obstacles of all chunks back on spawn points;
+## - the pool is large enough for all spawn points at once;
+## - a chunk seed gives the same obstacles again, and another seed gives others.
+##
+## Then lets the board roll down a slope into a recycling bin and checks that:
+## - it knocks the bin away and rolls on, slower, on the ground, without a crash and without a gain
+##   of momentum;
+## - a hit at more than CRASH_SPEED ends in a crash;
+## - a bin against a wall stops the board and is not pressed into the wall.
+##
+## Run from the project root after building the C# project:
+##   godot --headless --path . --fixed-fps 60 -s res://tools/obstacle_check.gd
+## Exits with code 1 if a check fails.
+
+const LEVEL := "res://assets/Scenes/level.tscn"
+const BOARD_SCENE := "res://assets/Scenes/BoardController.tscn"
+const BIN_SCENE := "res://assets/models/Environment/Obstacles/RecyclingBin.tscn"
+
+const RUN_SEED := 7
+const REST_TICKS := 120 # after the start, before the obstacles are checked for sliding
+const RECYCLES := 3
+const RIDE_TIMEOUT := 3000 # ticks
+const POSITION_TOLERANCE := 0.002 # m
+const TURN_TOLERANCE := 0.1 # degrees
+const REST_TOLERANCE := 0.02 # m, settling on the collision hull
+const REST_SPEED := 0.05 # m/s and rad/s
+
+const BOARD_MASS := 75.0 # kg, BoardController.Mass
+const CRASH_SPEED := 21.0 # m/s, straight at the bin, for 30 kg, 75 kg and the threshold of 450 kg m/s
+const RIDE_HEIGHT := 0.2 # m, at most, between the slope and the board's origin on the ground
+const WALL_THICKNESS := 2.0 # m
+const HIT_TIMEOUT := 900 # ticks
+# The board starts at rest and reaches the bin "at" metres down the slope; "ticks" are watched after it.
+const HITS := [
+	{"name": "hit in the middle of the bin", "slope": 17.0, "at": 17.0, "ticks": 120},
+	{"name": "hit off the middle, the bin turned as on the left of the street", "slope": 17.0, "at": 17.0, "ticks": 120, "aside": 0.3, "turn": 90.0},
+	{"name": "hit fast enough to crash", "slope": 30.0, "at": 59.0, "ticks": 30, "crash": true},
+	{"name": "bin against a wall", "slope": 17.0, "at": 4.0, "ticks": 240, "wall": true},
+]
+
+var failures := 0
+var tick := 0
+var phase := "ride"
+
+var level: Node
+var cycler: Node
+var pool: Node3D
+var board: CharacterBody3D
+var chunks: Array[Node3D] = []
+var chunk_position := {}
+var recycles := 0
+var recheck := {}
+var fastest := {}
+var obstacle_count := 0
+
+var stage: Node3D
+var hit_index := -1
+var bin: RigidBody3D
+var tilt := Basis.IDENTITY
+var wall_front := INF
+var hit_tick := 0
+var hit_at := Vector3.ZERO # of the bin, along the slope
+var speed_before := 0.0
+var speed_after := 0.0
+var momentum_after := 0.0
+var highest := 0.0
+var crashed_at := 0
+var watching := false
+
+
+func _initialize() -> void:
+	level = (load(LEVEL) as PackedScene).instantiate()
+	cycler = level.get_node("HillChunks")
+	cycler.set("RunSeed", RUN_SEED)
+	cycler.set("TrafficPool", null)
+	pool = level.get_node("ObstaclePool") as Node3D
+	board = level.get_node("BoardController") as CharacterBody3D
+	for chunk in cycler.get_children():
+		chunks.append(chunk as Node3D)
+		(chunk.get("PedestrianSpawner") as Node).process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(level)
+
+	# Runs after the board in every physics step.
+	var source := GDScript.new()
+	source.source_code = "extends Node\nsignal stepped\nfunc _physics_process(_delta: float) -> void:\n\tstepped.emit()\n"
+	source.reload()
+	var probe := Node.new()
+	probe.set_script(source)
+	probe.process_physics_priority = 200
+	root.add_child(probe)
+	probe.connect("stepped", _after_physics_step)
+
+
+func _physics_process(_delta: float) -> bool:
+	tick += 1
+	match phase:
+		"ride":
+			run_ride()
+		"reset":
+			run_reset()
+		"hits":
+			return run_hits()
+	return false
+
+
+func obstacles() -> Array:
+	return get_nodes_in_group("MovableObstacles").filter(func(node: Node) -> bool: return node is RigidBody3D)
+
+
+func placed(chunk: Node) -> Array:
+	return obstacles().filter(func(node: Node) -> bool: return node.get_parent() == chunk)
+
+
+func spawn_points(chunk: Node) -> Array:
+	return chunk.find_children("*", "Marker3D", true, false).filter(func(node: Node) -> bool: return node.get("SpawnChance") != null)
+
+
+## The spawn point nearest to an obstacle and how far the obstacle stands from it and is turned.
+func placement(chunk: Node, obstacle: Node3D) -> Dictionary:
+	var nearest: Node3D
+	for point: Node3D in spawn_points(chunk):
+		if nearest == null or point.global_position.distance_to(obstacle.global_position) < nearest.global_position.distance_to(obstacle.global_position):
+			nearest = point
+	var relative := nearest.global_transform.affine_inverse() * obstacle.global_transform
+	return {
+		"point": nearest,
+		"distance": relative.origin.length(),
+		"tilt": rad_to_deg(relative.basis.y.angle_to(Vector3.UP)),
+		"turn": absf(rad_to_deg(relative.basis.get_euler().y)),
+	}
+
+
+func check_placement(title: String, only: Array[Node3D], tolerance: float) -> void:
+	var count := 0
+	var points := 0
+	var distance := 0.0
+	var tilted := 0.0
+	var turned_over := 0.0
+	var speed := 0.0
+	var taken := {}
+	for chunk in only:
+		points += spawn_points(chunk).size()
+		for obstacle: RigidBody3D in placed(chunk):
+			var found := placement(chunk, obstacle)
+			count += 1
+			taken[found["point"]] = true
+			distance = maxf(distance, found["distance"])
+			tilted = maxf(tilted, found["tilt"])
+			turned_over = maxf(turned_over, found["turn"] - float((found["point"] as Node).get("MaxTurnDeg")))
+			speed = maxf(speed, maxf(obstacle.linear_velocity.length(), obstacle.angular_velocity.length()))
+	check("%s: %d obstacles on %d of %d spawn points" % [title, count, taken.size(), points],
+		count > 0 and taken.size() == count)
+	check("%s: at most %.4f m from their points, tilted %.2f deg, %.2f deg past the allowed turn, moving at %.3f" % [
+		title, distance, tilted, maxf(turned_over, 0.0), speed],
+		distance < tolerance and tilted < 1.0 and turned_over < TURN_TOLERANCE and speed < REST_SPEED)
+
+
+func check_stored(title: String) -> void:
+	var stored := pool.get_children().filter(func(node: Node) -> bool: return node is RigidBody3D)
+	var shown := stored.filter(func(node: Node) -> bool: return (node as Node3D).visible)
+	var solid := stored.filter(func(node: Node) -> bool: return PhysicsServer3D.body_get_space((node as RigidBody3D).get_rid()).is_valid())
+	check("%s: %d stored, %d of them visible, %d in the physics space" % [title, stored.size(), shown.size(), solid.size()],
+		shown.is_empty() and solid.is_empty())
+	check("%s: %d obstacles in all (%d at the start)" % [title, obstacles().size(), obstacle_count], obstacles().size() == obstacle_count)
+
+
+func fastest_of(bodies: Array) -> float:
+	var speed := 0.0
+	for body: RigidBody3D in bodies:
+		speed = maxf(speed, body.linear_velocity.length())
+	return speed
+
+
+func knock(chunk: Node) -> void:
+	for obstacle: RigidBody3D in placed(chunk):
+		obstacle.apply_impulse(Vector3(60.0 if obstacle.global_position.x < 0.0 else -60.0, 100.0, 200.0), Vector3(0.0, 0.9, 0.2))
+
+
+func run_ride() -> void:
+	if tick == 1:
+		for chunk in chunks:
+			chunk_position[chunk] = chunk.global_position
+		obstacle_count = obstacles().size()
+		print("== start")
+		var known := obstacles().filter(func(node: Node) -> bool: return (node as RigidBody3D).get_collision_exceptions().has(board))
+		check("%d of %d obstacles leave the board's body out of their collisions" % [known.size(), obstacle_count],
+			obstacle_count > 0 and known.size() == obstacle_count)
+		check_placement("placed", chunks, POSITION_TOLERANCE)
+		check_stored("pool")
+		return
+	if tick == REST_TICKS:
+		check_placement("after %d steps" % REST_TICKS, chunks, REST_TOLERANCE)
+
+	for chunk in chunks:
+		if chunk.get("Passed") and tick % 60 == 0:
+			knock(chunk)
+		if chunk.global_position.distance_to(chunk_position[chunk]) > 1.0:
+			chunk_position[chunk] = chunk.global_position
+			recycles += 1
+			recheck[chunk] = tick + 10
+			print("== %s recycled after %d steps, its obstacles moving at up to %.1f m/s" % [chunk.name, tick, fastest[chunk]])
+			check("they were in motion", fastest[chunk] > 1.0)
+			check_placement("placed", [chunk], POSITION_TOLERANCE)
+			check_stored("pool")
+		if recheck.get(chunk, 0) == tick:
+			check_placement("10 steps later", [chunk], REST_TOLERANCE)
+			if recycles >= RECYCLES:
+				for other in chunks:
+					knock(other)
+				phase = "reset"
+				tick = 0
+				return
+		fastest[chunk] = fastest_of(placed(chunk))
+	if tick > RIDE_TIMEOUT:
+		check("%d chunks recycled within %d steps (%d were)" % [RECYCLES, RIDE_TIMEOUT, recycles], false)
+		start_hits()
+
+
+func run_reset() -> void:
+	match tick:
+		15:
+			print("== reset with obstacles moving at up to %.1f m/s" % fastest_of(obstacles()))
+			var event := InputEventAction.new()
+			event.action = "Reset"
+			event.pressed = true
+			Input.parse_input_event(event)
+		18:
+			check_placement("placed", chunks, POSITION_TOLERANCE)
+			check_stored("pool")
+		30:
+			check_placement("12 steps later", chunks, REST_TOLERANCE)
+
+			print("== seeds")
+			var first := layout(5)
+			var second := layout(6)
+			var again := layout(5)
+			check("chunk seed 5 places %d obstacles, then the same ones again" % first.size(), first.size() > 0 and first == again)
+			check("chunk seed 6 places others: %d" % second.size(), first != second)
+
+			print("== every spawn point in use")
+			var points := 0
+			for chunk in chunks:
+				for point: Node in spawn_points(chunk):
+					point.set("SpawnChance", 1.0)
+					points += 1
+			cycler.call("ResetChunks")
+			var count := 0
+			for chunk in chunks:
+				count += placed(chunk).size()
+			check("the pool serves all of them: %d obstacles on %d points" % [count, points], count == points)
+			start_hits()
+
+
+## Where a chunk seed puts obstacles in the first chunk, by the points' names, with their turns.
+func layout(chunk_seed: int) -> Dictionary:
+	chunks[0].call("PlaceObstacles", pool, chunk_seed)
+	var result := {}
+	for obstacle: RigidBody3D in placed(chunks[0]):
+		var found := placement(chunks[0], obstacle)
+		result[(found["point"] as Node).name] = snappedf(found["turn"], 0.001)
+	return result
+
+
+func start_hits() -> void:
+	level.queue_free()
+	phase = "hits"
+	tick = 0
+
+
+func run_hits() -> bool:
+	if stage != null:
+		if watching and tick <= HIT_TIMEOUT:
+			return false
+		# The next hit is built in the next step, when this board is gone: a bin looks for the board.
+		report_hit(HITS[hit_index])
+		stage.queue_free()
+		stage = null
+		return false
+	hit_index += 1
+	if hit_index < HITS.size():
+		build_hit(HITS[hit_index])
+		return false
+	print("%s: %d failed checks" % ["FAIL" if failures > 0 else "PASS", failures])
+	quit(1 if failures > 0 else 0)
+	return true
+
+
+func build_hit(hit: Dictionary) -> void:
+	tilt = Basis(Vector3.RIGHT, deg_to_rad(hit["slope"])) # +Z runs down the slope
+	stage = Node3D.new()
+	root.add_child(stage)
+	add_box(Vector3(40.0, 1.0, 400.0), Transform3D(tilt, tilt * Vector3(0.0, -0.5, 180.0)))
+	var respawn := Marker3D.new()
+	respawn.add_to_group("Respawn")
+	stage.add_child(respawn)
+
+	board = (load(BOARD_SCENE) as PackedScene).instantiate() as CharacterBody3D
+	board.position = Vector3(0.0, 0.12, 0.0)
+	stage.add_child(board)
+	# It would pause the tree for its replay after the fall.
+	board.get_node("CrashReplay").process_mode = Node.PROCESS_MODE_DISABLED
+
+	# After the board, as in the level, where the pool creates the obstacles.
+	bin = (load(BIN_SCENE) as PackedScene).instantiate() as RigidBody3D
+	var bin_start := Vector3(hit.get("aside", 0.0), 0.0, hit["at"])
+	bin.transform = Transform3D(tilt * Basis(Vector3.UP, deg_to_rad(hit.get("turn", 0.0))), tilt * bin_start)
+	stage.add_child(bin)
+
+	wall_front = INF
+	if hit.has("wall"):
+		# Upright, as the houses are, and touching the bin's back.
+		var back := tilt * (bin_start + Vector3(0.0, 0.0, 0.5))
+		wall_front = back.z
+		add_box(Vector3(10.0, 6.0, WALL_THICKNESS), Transform3D(Basis.IDENTITY, back + Vector3(0.0, 1.0, 0.5 * WALL_THICKNESS)))
+
+	tick = 0
+	hit_tick = 0
+	speed_before = 0.0
+	speed_after = 0.0
+	momentum_after = 0.0
+	highest = 0.0
+	crashed_at = 0
+	watching = true
+
+
+func add_box(size: Vector3, at: Transform3D) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	body.transform = at
+	stage.add_child(body)
+
+
+## Follows the board and the bin. An impulse shows in the physics server's state at once.
+func _after_physics_step() -> void:
+	if not watching:
+		return
+	var speed: float = board.get("Speed")
+	var state := PhysicsServer3D.body_get_direct_state(bin.get_rid())
+	if hit_tick == 0 and speed < speed_before - 0.1:
+		hit_tick = tick
+		hit_at = tilt.inverse() * state.transform.origin
+		speed_after = speed
+		momentum_after = BOARD_MASS * speed + bin.mass * (tilt.inverse() * state.linear_velocity).z
+	if hit_tick == 0:
+		speed_before = speed
+		return
+	if board.get("IsCrashed"):
+		crashed_at = tick if crashed_at == 0 else crashed_at
+	else:
+		highest = maxf(highest, (tilt.inverse() * board.global_position).y)
+	if tick >= hit_tick + int(HITS[hit_index]["ticks"]):
+		watching = false
+
+
+func report_hit(hit: Dictionary) -> void:
+	print("== %s" % hit["name"])
+	check("the board reaches the bin at %.1f m/s" % speed_before, hit_tick > 0)
+	if hit_tick == 0:
+		return
+	var moved := (tilt.inverse() * bin.global_position).distance_to(hit_at)
+	if hit.has("crash"):
+		check("crash %d steps after the hit" % (crashed_at - hit_tick), speed_before > CRASH_SPEED and crashed_at > 0 and crashed_at - hit_tick < 2)
+		check("the bin moves %.1f m" % moved, moved > 1.0)
+		return
+
+	check("no crash", crashed_at == 0)
+	check("the board stays on the slope: %.2f m at most" % highest, highest < RIDE_HEIGHT)
+	if hit.has("wall"):
+		var centre := bin.to_global(bin.center_of_mass)
+		check("the bin moves %.2f m and stays in front of the wall: centre %.2f m before it" % [moved, wall_front - centre.z],
+			moved < 0.3 and centre.z < wall_front)
+		check("the board stops: %.2f m/s, %.2f m before the wall" % [board.get("Speed"), wall_front - board.global_position.z],
+			float(board.get("Speed")) < 0.5 and board.global_position.z < wall_front)
+		return
+
+	var loss := 1.0 - speed_after / speed_before
+	check("the board loses %.0f %% of its speed" % (100.0 * loss), loss > 0.03 and loss < 0.5)
+	check("momentum down the slope: %.0f kg m/s before the hit, %.0f after it" % [BOARD_MASS * speed_before, momentum_after],
+		momentum_after < 1.01 * BOARD_MASS * speed_before)
+	check("the bin moves %.1f m" % moved, moved > 1.0)
+
+
+func check(text: String, ok: bool) -> void:
+	print("   %s %s" % ["ok  " if ok else "FAIL", text])
+	if not ok:
+		failures += 1
