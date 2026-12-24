@@ -180,9 +180,9 @@ namespace HillBomb3d.Replay
 	}
 
 	/// <summary>
-	/// Bodies that move rigidly, such as cars: each one's visibility and transform. Cars move by
-	/// physics-synchronised transforms, which a paused physics server never applies, so playback
-	/// moves them directly.
+	/// Bodies that move rigidly, such as cars and movable obstacles: each one's visibility and
+	/// transform. Cars move by physics-synchronised transforms, which a paused physics server never
+	/// applies, so playback moves them directly.
 	/// </summary>
 	public sealed class RigidActorReplayChannel : ReplayChannel
 	{

@@ -148,6 +148,21 @@ namespace HillBomb3d.Board.Physics
 			Powersliding = false;
 		}
 
+		/// <summary>
+		/// Changes the velocity at once, as a bump does, by <paramref name="along"/> in the direction of
+		/// travel and <paramref name="left"/> to its left, m/s. The board keeps pointing where it did, so
+		/// after a bump from the side the wheels skid until they grip again.
+		/// </summary>
+		public void Bump(float along, float left)
+		{
+			float forward = Speed + along;
+			Speed = MathF.Sqrt((forward * forward) + (left * left));
+			if (Speed > RestSpeed)
+			{
+				TravelYaw = WrapAngle(TravelYaw + MathF.Atan2(left, forward));
+			}
+		}
+
 		/// <summary>Advances the board on the ground by <paramref name="dt"/> seconds.</summary>
 		public BoardStepReport StepGrounded(
 			in SkateboardSetup setup,

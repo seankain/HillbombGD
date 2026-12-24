@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO.Pipes;
 using System.Linq;
 using HillBomb3d.Buildings.Generation;
+using HillBomb3d.Obstacles;
 
 
 public enum TravelDirection
@@ -61,9 +62,13 @@ public partial class ChunkCycler : Node3D
 	[Export]
 	public TrafficPool TrafficPool;
 
+	/// <summary>Obstacles for the chunks' <see cref="ObstacleSpawnPoint"/>s; without it they stay empty.</summary>
+	[Export]
+	public ObstaclePool ObstaclePool;
+
 	/// <summary>
-	/// Seed of the run's houses: every chunk placement builds the chunk's houses from it and
-	/// the placement's index. 0 draws a seed at startup.
+	/// Seed of the run's houses and obstacles: every chunk placement draws the chunk's houses and
+	/// obstacles from it and the placement's index. 0 draws a seed at startup.
 	/// </summary>
 	[Export]
 	public uint RunSeed;
@@ -93,7 +98,7 @@ public partial class ChunkCycler : Node3D
 		PassedPool = new Queue<HillChunk>();
 		FrontPool.AddRange(ChunkPool);
 
-		// Printed so that a run's houses can be reproduced by setting RunSeed.
+		// Printed so that a run's houses and obstacles can be reproduced by setting RunSeed.
 		ActiveRunSeed = (RunSeed != 0) ? RunSeed : GD.Randi();
 		GD.Print($"Run seed {ActiveRunSeed}");
 		foreach (HillChunk chunk in ChunkPool.OrderBy(c => c.GlobalPosition.Z))
@@ -264,12 +269,17 @@ public partial class ChunkCycler : Node3D
 		chunk.CycleObstacles();
 	}
 
-	// Gives a placed chunk new houses. Called before the chunk's CycleObstacles, so that the
-	// navigation rebake requested there includes the houses' collision boxes.
+	// Gives a placed chunk new houses and obstacles. Called before the chunk's CycleObstacles, so
+	// that the navigation rebake requested there includes their collision shapes.
 	private void PlaceContent(HillChunk chunk)
 	{
 		_placementIndex++;
-		chunk.RegenerateBuildings(HouseHash.Combine(ActiveRunSeed, _placementIndex));
+		uint chunkSeed = HouseHash.Combine(ActiveRunSeed, _placementIndex);
+		chunk.RegenerateBuildings(chunkSeed);
+		if (ObstaclePool != null)
+		{
+			chunk.PlaceObstacles(ObstaclePool, chunkSeed);
+		}
 	}
 
 	Vector3 FindMinChunkEnd()

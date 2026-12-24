@@ -46,7 +46,7 @@ Score increases proportional to distance traveled down the hill. Resets to zero 
 
 A crash occurs when a collision's impact force exceeds a threshold. Light bumps (glancing off a trash can, clipping a curb) should jostle the player but not end the run. Head-on collisions with cars, walls, or pedestrians at speed should crash.
 
-The crash bail is implemented in `BoardController`: after `MoveAndSlide()`, each slide collision's closing speed (relative velocity into the surface) is scaled by mass to an impact force. Near-vertical contacts (floors, landings) are ignored so only roughly head-on impacts crash. Above `CrashImpactThreshold` the rider enters a bail: input is ignored, the rider leaves the board as a ragdoll with the momentum of the ride, and the board slides on alone. Without a `CrashReplay` node the rider respawns after `CrashBailDuration`.
+The crash bail is implemented in `BoardController`: after `MoveAndSlide()`, each slide collision's closing speed (relative velocity into the surface) is scaled by mass to an impact force. Near-vertical contacts (floors, landings) are ignored so only roughly head-on impacts crash. Obstacles that can be knocked away, such as the recycling bin, take part of the board's momentum instead of stopping it, and the impact counts only the mass that gives way: a hit on a 30 kg bin is a crash from 21 m/s, one on a wall from 6 m/s (see [obstacles.md](obstacles.md#contact-with-the-board)). Above `CrashImpactThreshold` the rider enters a bail: input is ignored, the rider leaves the board as a ragdoll with the momentum of the ride, and the board slides on alone. Without a `CrashReplay` node the rider respawns after `CrashBailDuration`.
 
 ### Crash Replay
 
@@ -96,9 +96,13 @@ The game should convey the out-of-control speed of a steep hill. Measurements of
 - **Pedestrians**: walking on sidewalks, occasionally crossing. Smaller hitbox but still crash-worthy at speed
 - **Other skaters / cyclists**: moving in the same direction, slower. Minor collisions = bump, head-on = crash
 
-### Static Props (Planned)
+### Movable Props (Partially Implemented)
+- **Recycling bins** (implemented): 30 kg, knocked over and pushed down the hill. A hit costs speed and is a crash only from 21 m/s. Placed at spawn points from a pool, see [obstacles.md](obstacles.md)
 - **Trash cans**: light, can be knocked over. Minor bump unless hit at high speed
 - **Traffic cones**: very light, mostly visual. Knocked aside on contact
+
+### Static Props (Planned)
+- **Street signs, street lights**: fixed. Crash on direct hit
 - **Fire hydrants / bollards**: fixed, solid. Crash on direct hit
 - **Parked cars**: fixed, large. Crash or grind (if hitting edge at angle)
 

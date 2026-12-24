@@ -90,6 +90,11 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	[ExportGroup("Raycasts")]
 	[Export] public RayCast3D FrontTruckRay;
 	[Export] public RayCast3D RearTruckRay;
+	/// <summary>
+	/// The rider's shape, cast along each step for the movable obstacles it runs into. Its collision
+	/// mask holds their layer, which the board's own mask leaves out: see <see cref="PushObstacles"/>.
+	/// </summary>
+	[Export] public ShapeCast3D ObstacleCast;
 
 	// Physics state ───────────────────────────────────────────────────────────
 	private readonly SkateboardMotion _motion = new SkateboardMotion();
@@ -305,6 +310,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			velocity.Y = _airVelY;
 		}
 
+		// Movable obstacles give way to the board and take some of its momentum.
+		Vector3 approachVelocity = velocity;
+		float obstacleImpact = PushObstacles(ref velocity, grounded && !jumping ? normal : null, dt);
+
 		Velocity = velocity;
 		Vector3 preMoveVelocity = velocity;
 		MoveAndSlide();
@@ -317,6 +326,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		}
 
 		// A hard enough collision this frame ends the run in a crash bail.
+		if (obstacleImpact >= CrashImpactThreshold)
+		{
+			EnterCrash(approachVelocity);
+			return;
+		}
+
 		if (CheckForCrash(preMoveVelocity))
 		{
 			return;
@@ -558,6 +573,76 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 		_riderAnimPlayer.Play(RiderOllieAnimation);
 		_riderAnimPlayer.Queue(RiderRideAnimation);
+	}
+
+	/// <summary>
+	/// Knocks away the movable obstacles, such as recycling bins, that the board runs into in this
+	/// step. The board's own collisions leave them out, because a tipped bin would be a ramp to it.
+	/// Each impulse ends the closing speed at the contact, plus the obstacle's bounce, and its
+	/// reaction changes the board's speed and direction.
+	/// </summary>
+	/// <param name="velocity">Velocity the board is about to move with; changed by the reaction.</param>
+	/// <param name="groundNormal">Normal of the ground the board rolls on; null in the air.</param>
+	/// <returns>
+	/// Hardest impact, closing speed × mass, kg·m/s. The mass is the reduced mass of the rider and the
+	/// obstacle: one that gives way hits less hard than a wall.
+	/// </returns>
+	private float PushObstacles(ref Vector3 velocity, Vector3? groundNormal, float dt)
+	{
+		if (ObstacleCast == null)
+		{
+			return 0f;
+		}
+
+		ObstacleCast.TargetPosition = ObstacleCast.GlobalBasis.Inverse() * (velocity * dt);
+		ObstacleCast.ForceShapecastUpdate();
+		float hardestImpact = 0f;
+		Vector3 change = Vector3.Zero;
+		int count = ObstacleCast.GetCollisionCount();
+		for (int i = 0; i < count; i++)
+		{
+			if (ObstacleCast.GetCollider(i) is not RigidBody3D body)
+			{
+				continue;
+			}
+
+			Vector3 normal = ObstacleCast.GetCollisionNormal(i);
+			Vector3 offset = ObstacleCast.GetCollisionPoint(i) - body.GlobalPosition;
+			PhysicsDirectBodyState3D state = PhysicsServer3D.BodyGetDirectState(body.GetRid());
+			float closingSpeed = (state.GetVelocityAtLocalPosition(offset) - velocity).Dot(normal);
+			if (closingSpeed <= 0f)
+			{
+				continue;
+			}
+
+			// Speed per impulse at the contact: off the centre of mass the obstacle also turns.
+			Vector3 arm = offset - state.CenterOfMass;
+			Vector3 spin = state.InverseInertiaTensor * arm.Cross(normal);
+			float obstacleMobility = state.InverseMass + spin.Cross(arm).Dot(normal);
+			float bounce = body.PhysicsMaterialOverride?.Bounce ?? 0f;
+			float impulse = (1f + bounce) * closingSpeed / ((1f / Mass) + obstacleMobility);
+			body.ApplyImpulse(-impulse * normal, offset);
+			change += impulse / Mass * normal;
+			hardestImpact = Mathf.Max(hardestImpact, closingSpeed * Mass * body.Mass / (Mass + body.Mass));
+		}
+
+		if (change == Vector3.Zero)
+		{
+			return 0f;
+		}
+
+		if (groundNormal is Vector3 ground)
+		{
+			// The ground takes the part that would lift the board or press it down.
+			change -= change.Dot(ground) * ground;
+		}
+
+		Vector3 up = groundNormal ?? Vector3.Up;
+		Vector3 along = ProjectOntoPlane(YawToDirection(_motion.TravelYaw), up);
+		_motion.Bump(change.Dot(along), change.Dot(up.Cross(along)));
+		_airVelY += change.Y;
+		velocity += change;
+		return hardestImpact;
 	}
 
 	/// <summary>

@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" uid="uid://bnkgpyjloynji" path="res://assets/Scenes/NpcCar.tscn" id="7_htp6r"]
 [ext_resource type="Shader" uid="uid://p35a72iaw54u" path="res://assets/materials/hdri_sky.gdshader" id="8_hdsky"]
 [ext_resource type="Texture2D" uid="uid://b5pdfqh7wt0q1" path="res://assets/thirdparty/sky_23_relit.exr" id="9_skyex"]
+[ext_resource type="Script" uid="uid://d1dd1cmams0aw" path="res://assets/Scripts/Obstacles/ObstaclePool.cs" id="10_obpool"]
+[ext_resource type="PackedScene" uid="uid://clt0xxofjxbwi" path="res://assets/models/Environment/Obstacles/RecyclingBin.tscn" id="11_bin"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_hdsky"]
 shader = ExtResource("8_hdsky")
@@ -104,12 +106,13 @@ size = Vector2(8000, 8000)
 
 [node name="Level" type="Node3D" unique_id=2058151846]
 
-[node name="HillChunks" type="Node3D" parent="." unique_id=1831514362 node_paths=PackedStringArray("WaterPlane", "Player", "playerController", "TrafficPool")]
+[node name="HillChunks" type="Node3D" parent="." unique_id=1831514362 node_paths=PackedStringArray("WaterPlane", "Player", "playerController", "TrafficPool", "ObstaclePool")]
 script = ExtResource("1_xfd5p")
 WaterPlane = NodePath("../MeshInstance3D")
 Player = NodePath("../BoardController")
 playerController = NodePath("../BoardController")
 TrafficPool = NodePath("../TrafficPool")
+ObstaclePool = NodePath("../ObstaclePool")
 
 [node name="HillChunk" parent="HillChunks" unique_id=1859208055 instance=ExtResource("1_wcm61")]
 unique_name_in_owner = true
@@ -160,3 +163,7 @@ mesh = SubResource("QuadMesh_do663")
 [node name="TrafficPool" type="Node3D" parent="." unique_id=1676300259]
 script = ExtResource("6_do663")
 NpcCarScene = ExtResource("7_htp6r")
+
+[node name="ObstaclePool" type="Node3D" parent="." unique_id=1869532336]
+script = ExtResource("10_obpool")
+ObstacleScenes = [ExtResource("11_bin")]

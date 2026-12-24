@@ -2,16 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using HillBomb3d.Obstacles;
 using HillBomb3d.Rider;
 
 namespace HillBomb3d.Replay
 {
 	/// <summary>
 	/// Crash replay. While the player rides, every physics step of the last
-	/// <see cref="PreCrashSeconds"/> is kept: the board, the rider's pose, and the cars and pedestrians
-	/// around. After a crash the recording goes on while the rider falls as a ragdoll, until the
-	/// ragdoll comes to rest or <see cref="MaxFallSeconds"/> pass. Then the game pauses, the view fades
-	/// to black, and the recording plays in a loop, fading in, seen through
+	/// <see cref="PreCrashSeconds"/> is kept: the board, the rider's pose, and the cars, pedestrians and
+	/// movable obstacles around. After a crash the recording goes on while the rider falls as a ragdoll,
+	/// until the ragdoll comes to rest or <see cref="MaxFallSeconds"/> pass. Then the game pauses, the
+	/// view fades to black, and the recording plays in a loop, fading in, seen through
 	/// <see cref="SpectatorCamera"/>, until the player resets (the Reset action), which also ends a fall
 	/// or a fade early. Until the player looks or moves, the camera stands where the view was at the
 	/// crash, <see cref="CrashViewAside"/> aside, and pans and zooms to keep the rider's hips framed; at
@@ -58,6 +59,8 @@ namespace HillBomb3d.Replay
 		[Export] public bool RecordTraffic = true;
 		/// <summary>Records the pedestrians in the group "MovableObstacles".</summary>
 		[Export] public bool RecordPedestrians = true;
+		/// <summary>Records the movable obstacles, such as recycling bins, in the group "MovableObstacles".</summary>
+		[Export] public bool RecordObstacles = true;
 
 		[ExportGroup("Rest")]
 		/// <summary>The ragdoll is at rest when no part moves faster than this, m/s...</summary>
@@ -128,7 +131,7 @@ namespace HillBomb3d.Replay
 
 		public bool PlaybackPaused => _playhead.Paused;
 
-		/// <summary>Cars and pedestrians recorded.</summary>
+		/// <summary>Cars, pedestrians and movable obstacles recorded.</summary>
 		public int RecordedActorCount { get; private set; }
 
 		/// <summary>Where the view was when the board last crashed.</summary>
@@ -312,19 +315,26 @@ namespace HillBomb3d.Replay
 				GD.PushWarning($"{nameof(CrashReplay)}: no rider ragdoll; the rider is not recorded.");
 			}
 
-			List<Node3D> obstacles = GetTree().GetNodesInGroup("MovableObstacles").OfType<Node3D>().ToList();
+			List<Node3D> actors = GetTree().GetNodesInGroup("MovableObstacles").OfType<Node3D>().ToList();
 			if (RecordTraffic)
 			{
-				var cars = new RigidActorReplayChannel(obstacles.OfType<NpcCar>());
+				var cars = new RigidActorReplayChannel(actors.OfType<NpcCar>());
 				RecordedActorCount += cars.ActorCount;
 				_channels.Add(cars);
 			}
 
 			if (RecordPedestrians)
 			{
-				var pedestrians = new SkinnedActorReplayChannel(obstacles.OfType<MobileNpc>());
+				var pedestrians = new SkinnedActorReplayChannel(actors.OfType<MobileNpc>());
 				RecordedActorCount += pedestrians.ActorCount;
 				_channels.Add(pedestrians);
+			}
+
+			if (RecordObstacles)
+			{
+				var obstacles = new RigidActorReplayChannel(actors.OfType<MovableObstacle>());
+				RecordedActorCount += obstacles.ActorCount;
+				_channels.Add(obstacles);
 			}
 
 			int stride = 0;

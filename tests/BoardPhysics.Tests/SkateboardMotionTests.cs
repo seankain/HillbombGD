@@ -271,5 +271,54 @@ namespace HillBomb3d.Board.Physics.Tests
 			Assert.True(motion.Skidding);
 			Assert.Equal(10f - (setup.SlidingGrip * 9.8f * Simulation.Dt), motion.Speed, 2);
 		}
+
+		[Theory]
+		[InlineData(10f, -3f, 0f)]
+		[InlineData(10f, -2f, 1.5f)]
+		[InlineData(10f, -2f, -1.5f)]
+		[InlineData(2f, -5f, 0.5f)] // thrown back
+		[InlineData(0f, 1f, -1f)] // hit at rest
+		public void Bump_AddsToTheVelocity_AndLeavesTheBoardHeading(float speed, float along, float left)
+		{
+			float yaw = Simulation.Deg(150f);
+			var motion = new SkateboardMotion();
+			motion.SetRolling(speed, yaw);
+
+			motion.Bump(along, left);
+
+			// Forward is (sin yaw, cos yaw) in (x, z) and left is (cos yaw, -sin yaw).
+			float expectedX = ((speed + along) * MathF.Sin(yaw)) + (left * MathF.Cos(yaw));
+			float expectedZ = ((speed + along) * MathF.Cos(yaw)) - (left * MathF.Sin(yaw));
+			Assert.Equal(expectedX, motion.Speed * MathF.Sin(motion.TravelYaw), 4);
+			Assert.Equal(expectedZ, motion.Speed * MathF.Cos(motion.TravelYaw), 4);
+			Assert.Equal(yaw, motion.BoardYaw, 6);
+		}
+
+		[Fact]
+		public void BumpToAStandstill_KeepsTheDirectionOfTravel()
+		{
+			var motion = new SkateboardMotion();
+			motion.SetRolling(4f, 1f);
+
+			motion.Bump(-4f, 0f);
+
+			Assert.Equal(0f, motion.Speed);
+			Assert.Equal(1f, motion.TravelYaw, 6);
+		}
+
+		[Fact]
+		public void SidewaysBump_SkidsUntilTheWheelsRegrip()
+		{
+			var motion = new SkateboardMotion();
+			motion.SetRolling(10f, 0f);
+			motion.Bump(-1f, 3f);
+
+			List<Sample> samples = Simulation.Run(motion, SkateboardSetup.Street, Simulation.Frictionless(), 0f, 2f, _ => Simulation.Steer(0f));
+
+			Assert.True(samples[0].Skidding);
+			Assert.False(samples[^1].Skidding);
+			Assert.Equal(0f, SkateboardMotion.WrapAngle(motion.BoardYaw - motion.TravelYaw), 3);
+			Assert.True(motion.Speed <= MathF.Sqrt(90f), "the skid gives no speed");
+		}
 	}
 }

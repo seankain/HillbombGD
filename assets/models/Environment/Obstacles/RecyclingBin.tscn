@@ -1,0 +1,25 @@
+[gd_scene format=3 uid="uid://clt0xxofjxbwi"]
+
+[ext_resource type="Script" uid="uid://cnk5yiejc7wag" path="res://assets/Scripts/Obstacles/MovableObstacle.cs" id="1_movable"]
+[ext_resource type="PackedScene" uid="uid://qrkxghbmkecg" path="res://assets/models/Environment/Obstacles/recycling_bin.fbx" id="2_model"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_bin"]
+friction = 0.6
+bounce = 0.2
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_bin"]
+points = PackedVector3Array(-0.35, 0, -0.3, 0.35, 0, -0.3, -0.26, 0, 0.28, 0.26, 0, 0.28, -0.36, 0.14, -0.42, 0.36, 0.14, -0.42, -0.25, 0.53, 0.38, 0.25, 0.53, 0.38, -0.35, 1.3, 0.42, 0.35, 1.3, 0.42, -0.4, 1.3, 0.37, 0.4, 1.3, 0.37, -0.39, 1.4, -0.3, 0.39, 1.4, -0.3, -0.31, 1.4, -0.39, 0.31, 1.4, -0.39, -0.37, 1.41, 0.17, 0.37, 1.41, 0.17, -0.3, 1.5, -0.3, 0.3, 1.5, -0.3)
+
+[node name="RecyclingBin" type="RigidBody3D" unique_id=623909902 groups=["PedestrianObstacles"]]
+collision_layer = 2
+collision_mask = 19
+mass = 30.0
+physics_material_override = SubResource("PhysicsMaterial_bin")
+center_of_mass_mode = 1
+center_of_mass = Vector3(0, 0.6, 0)
+script = ExtResource("1_movable")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=470147885]
+shape = SubResource("ConvexPolygonShape3D_bin")
+
+[node name="recycling_bin" parent="." unique_id=1543663028 instance=ExtResource("2_model")]

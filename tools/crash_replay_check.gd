@@ -3,8 +3,9 @@ extends SceneTree
 ## Headless check of the crash ragdoll and the crash replay (RiderRagdoll, CrashReplay) in
 ## BoardController.tscn.
 ##
-## Builds a slope that ends at a wall, with a car that this script drives and a pedestrian beside
-## the run, and lets the board roll into the wall three times. Checks that:
+## Builds a slope that ends at a wall, with a car that this script drives and a pedestrian and a
+## recycling bin beside the run, and lets the board roll into the wall three times. The script throws
+## the bin at each crash. Checks that:
 ## - the recording keeps CrashReplay.PreCrashSeconds of riding;
 ## - the crash turns the rider into a ragdoll of fitted convex hulls whose joints start closed and
 ##   within their limits; the skeleton follows the bodies;
@@ -13,7 +14,7 @@ extends SceneTree
 ## - the ragdoll comes to rest, the tree pauses and the view fades to black over
 ##   CrashReplay.FadeOutSeconds; the replay then starts in the spectator camera and the view fades
 ##   back in over CrashReplay.FadeInSeconds;
-## - the replay shows the recorded board, rider, car and pedestrian at the ticks it plays;
+## - the replay shows the recorded board, rider, car, pedestrian and bin at the ticks it plays;
 ## - until the first look or move input the spectator camera stands still where the view was at
 ##   the crash, moved CrashReplay.CrashViewAside across the board's travel, and clear of the rider;
 ##   it first looks at the rider at rest, pans over to the rider in FreeFlyCamera.PanSeconds, then
@@ -38,6 +39,7 @@ extends SceneTree
 const SCENE := "res://assets/Scenes/BoardController.tscn"
 const CAR_SCENE := "res://assets/Scenes/NpcCar.tscn"
 const PEDESTRIAN_SCENE := "res://assets/models/Npcs/HumanNpc.tscn"
+const BIN_SCENE := "res://assets/models/Environment/Obstacles/RecyclingBin.tscn"
 
 const SLOPE_DEG := 14.0
 const SLOPE_LENGTH := 60.0 # m
@@ -45,6 +47,10 @@ const SLOPE_WIDTH := 14.0 # m
 const START_AT := 1.5 # m down the slope
 const WALL_AT := 26.0 # m down the slope
 const CAR_SPEED := 2.0 # m/s along the slope
+const BIN_AT := 18.0 # m down the slope
+const BIN_VELOCITY := Vector3(0.0, 2.0, 4.0) # m/s, at the crash
+const BIN_SPIN := Vector3(5.0, 1.0, 0.0) # rad/s, at the crash
+const BIN_MIN_MOVE := 1.0 # m, in the part of the recording that is compared
 const SEGMENT_COUNT := 14
 
 const RIDE_TIMEOUT := 20.0 # s
@@ -97,6 +103,7 @@ var car: Node3D
 var pedestrian: Node3D
 var pedestrian_skeleton: Skeleton3D
 var pedestrian_bone := 0
+var bin: RigidBody3D
 var respawn: Marker3D
 var rider_rest: Transform3D
 var head_bone := -1
@@ -117,6 +124,7 @@ var rec_head := {}
 var rec_car := {}
 var rec_pedestrian_position := {}
 var rec_pedestrian_bone := {}
+var rec_bin := {}
 var crash_tick := -1
 var frames_before_crash := 0
 
@@ -130,7 +138,7 @@ var max_follow := 0.0
 
 # Replay comparison.
 var compared := 0
-var compare_errors := {"board": 0.0, "rider": 0.0, "head": 0.0, "car": 0.0, "pedestrian": 0.0, "bone": 0.0}
+var compare_errors := {"board": 0.0, "rider": 0.0, "head": 0.0, "car": 0.0, "pedestrian": 0.0, "bone": 0.0, "bin": 0.0, "bin_axes": 0.0}
 var compare_head_frames := 0
 var compare_pedestrian_frames := 0
 var step := 0
@@ -203,6 +211,10 @@ func _initialize() -> void:
 	pedestrian_skeleton = pedestrian.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	pedestrian_bone = mini(5, pedestrian_skeleton.get_bone_count() - 1)
 
+	bin = (load(BIN_SCENE) as PackedScene).instantiate() as RigidBody3D
+	root.add_child(bin)
+	stand_bin()
+
 	# Runs after CrashReplay (priority 100) in every physics step, also while paused.
 	var source := GDScript.new()
 	source.source_code = "extends Node\nsignal stepped\nfunc _physics_process(_delta: float) -> void:\n\tstepped.emit()\n"
@@ -272,6 +284,13 @@ func move_car() -> void:
 	car.global_transform = Transform3D(Basis.IDENTITY, slope_point(car_s) + Vector3(-5.0, 0.7, 0.0))
 
 
+## Puts the bin at rest beside the run.
+func stand_bin() -> void:
+	bin.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(SLOPE_DEG)), slope_point(BIN_AT) + Vector3(3.0, 0.0, 0.0))
+	bin.linear_velocity = Vector3.ZERO
+	bin.angular_velocity = Vector3.ZERO
+
+
 ## Runs in every physics step after CrashReplay has recorded it.
 func _after_physics_step() -> void:
 	if paused:
@@ -283,6 +302,7 @@ func _after_physics_step() -> void:
 		rec_rider[tick] = rider.global_transform
 		rec_car[tick] = car.global_position
 		rec_pedestrian_position[tick] = pedestrian.global_position
+		rec_bin[tick] = bin.global_transform
 		# A pedestrian's bone poses are recorded after the step, when its skeleton updates; this
 		# step's pose is the one the previous tick ended with.
 		rec_pedestrian_bone[tick - 1] = pedestrian_skeleton.get_bone_pose_rotation(pedestrian_bone)
@@ -397,6 +417,8 @@ func begin(next: String) -> void:
 
 func on_crash() -> void:
 	saved["crash_frame"] = frame
+	bin.linear_velocity = BIN_VELOCITY
+	bin.angular_velocity = BIN_SPIN
 	crash_tick = replay.get("LastRecordedTick")
 	var pre_seconds: float = replay.get("PreCrashSeconds")
 	var expected := int(ceil(pre_seconds * Engine.physics_ticks_per_second)) + 1
@@ -505,7 +527,7 @@ func on_replay_started() -> void:
 		crash_tick - int(replay.get("FirstRecordedTick")) == frames_before_crash)
 	check("tree paused", paused)
 	check("spectator camera current", spectator.current)
-	check("cars and pedestrians recorded: %d" % replay.get("RecordedActorCount"), replay.get("RecordedActorCount") == 2)
+	check("cars, pedestrians and movable obstacles recorded: %d" % replay.get("RecordedActorCount"), replay.get("RecordedActorCount") == 3)
 	check("car sync to physics off during the replay", not car.get("sync_to_physics"))
 	var fade_frames := frame - int(saved.get("fade_frame", frame))
 	var expected_fade := int(round(float(replay.get("FadeOutSeconds")) * FPS))
@@ -687,6 +709,11 @@ func run_replay_steps() -> bool:
 					compare_errors["pedestrian"], compare_errors["bone"]],
 					compare_errors["pedestrian"] < REPLAY_POSITION_TOLERANCE and compare_errors["bone"] < REPLAY_ROTATION_TOLERANCE
 					and compare_pedestrian_frames > 0)
+				var bin_move := (rec_bin[crash_tick] as Transform3D).origin.distance_to((rec_bin[compare_to] as Transform3D).origin)
+				check("replay shows the recorded bin, which moved %.2f m: position %.6f m, axes %.6f" % [
+					bin_move, compare_errors["bin"], compare_errors["bin_axes"]],
+					compare_errors["bin"] < REPLAY_POSITION_TOLERANCE and compare_errors["bin_axes"] < REPLAY_ROTATION_TOLERANCE
+					and bin_move > BIN_MIN_MOVE)
 				check_tracking()
 				if run == 1:
 					next_step(6)
@@ -904,6 +931,10 @@ func compare_shown_tick() -> void:
 	compare_errors["rider"] = maxf(compare_errors["rider"], rider.global_position.distance_to((rec_rider[t] as Transform3D).origin))
 	compare_errors["car"] = maxf(compare_errors["car"], car.global_position.distance_to(rec_car[t]))
 	compare_errors["pedestrian"] = maxf(compare_errors["pedestrian"], pedestrian.global_position.distance_to(rec_pedestrian_position[t]))
+	var bin_expected: Transform3D = rec_bin[t]
+	compare_errors["bin"] = maxf(compare_errors["bin"], bin.global_position.distance_to(bin_expected.origin))
+	for axis in 3:
+		compare_errors["bin_axes"] = maxf(compare_errors["bin_axes"], bin.global_basis[axis].distance_to(bin_expected.basis[axis]))
 	if rec_head.has(t):
 		compare_head_frames += 1
 		var head := skeleton.global_transform * skeleton.get_bone_global_pose(head_bone).origin
@@ -943,6 +974,8 @@ func check_reset() -> void:
 	rec_car.clear()
 	rec_pedestrian_position.clear()
 	rec_pedestrian_bone.clear()
+	rec_bin.clear()
+	stand_bin()
 	frames_before_crash = 0
 	fall_ticks = 0
 	max_gap = 0.0

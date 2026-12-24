@@ -14,7 +14,8 @@ extends SceneTree
 ##   OLD_CAMERA        emulate the camera before the chase camera: fixed world
 ##                     offset (0, 1.5, -3) looking +Z, 30 % lerp per step, 75° FOV
 ##   NO_SHAKE          disable camera shake
-##   NO_NPCS           remove traffic and pedestrians, which spawn differently every run
+##   NO_NPCS           remove traffic, pedestrians and movable obstacles, which spawn differently
+##                     every run
 ##   HIDE_HUD          hide the debug HUD
 ##   ROAD_TEXTURE      test only: world-space noise texture on the street meshes
 ##   CAM_SLOPE_FOLLOW  value for CameraController.SlopeLookFollow, e.g. 0.5
