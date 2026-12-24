@@ -13,6 +13,9 @@ namespace HillBomb3d.Obstacles
 		/// <summary>Type of the obstacles that may stand here.</summary>
 		[Export] public ObstacleType ObstacleType = ObstacleType.MovableProp;
 
+		/// <summary>The scenes of the pool that may stand here; empty allows all of the type.</summary>
+		[Export] public PackedScene[] Scenes = [];
+
 		/// <summary>Chance of an obstacle standing here, drawn each time the chunk is placed.</summary>
 		[Export(PropertyHint.Range, "0,1,0.05")] public float SpawnChance = 0.5f;
 

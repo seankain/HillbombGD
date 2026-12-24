@@ -5,14 +5,17 @@ extends SceneTree
 ##
 ## Lets the board ride through level.tscn, without cars and pedestrians, and knocks the movable
 ## obstacles of passed chunks about. Checks that:
-## - placed obstacles stand on their chunk's spawn points of their type, one on each, turned no more
-##   than the point allows, and do not slide down the slope; the static ones do not move at all;
+## - placed obstacles stand on their chunk's spawn points, one on each, only where the point allows
+##   them, turned no more than it allows, and do not slide down the slope; the static ones do not
+##   move at all;
 ## - stored obstacles are hidden and out of the physics space;
 ## - a recycled chunk has obstacles at rest on its points, although the old ones were in motion, and
 ##   none was created for it;
 ## - Reset puts the obstacles of all chunks back on spawn points;
 ## - the pool is large enough for all spawn points at once;
-## - a chunk seed gives the same obstacles again, and another seed gives others.
+## - a chunk seed gives the same obstacles again after others have been placed, and another seed
+##   gives others;
+## - every scene of the pool is drawn.
 ##
 ## Then lets the board roll down a slope into a recycling bin and checks that:
 ## - it knocks the bin away and rolls on, slower, on the ground, without a crash and without a gain
@@ -20,8 +23,8 @@ extends SceneTree
 ## - a hit at more than CRASH_SPEED ends in a crash;
 ## - a bin against a wall stops the board and is not pressed into the wall.
 ##
-## Then lets it roll into a streetlight and checks that the light does not move, that a hit in the
-## middle is a crash in front of it, and that the board rolls past it after touching its edge.
+## Then lets it roll into a streetlight and into a tree and checks that they do not move, that a hit
+## in the middle is a crash in front of them, and that the board rolls past after touching their edge.
 ##
 ## Run from the project root after building the C# project:
 ##   godot --headless --path . --fixed-fps 60 -s res://tools/obstacle_check.gd
@@ -31,11 +34,13 @@ const LEVEL := "res://assets/Scenes/level.tscn"
 const BOARD_SCENE := "res://assets/Scenes/BoardController.tscn"
 const BIN_SCENE := "res://assets/models/Environment/Obstacles/RecyclingBin.tscn"
 const LIGHT_SCENE := "res://assets/models/Environment/Obstacles/StreetLight.tscn"
+const TREE_SCENE := "res://assets/models/Environment/Obstacles/tree1.tscn"
 
 const RUN_SEED := 7
 const REST_TICKS := 120 # after the start, before the obstacles are checked for sliding
 const RECYCLES := 3
 const RIDE_TIMEOUT := 3000 # ticks
+const DRAWN_SEEDS := 40 # chunk seeds whose obstacles are compared
 const POSITION_TOLERANCE := 0.002 # m
 const TURN_TOLERANCE := 0.1 # degrees
 const REST_TOLERANCE := 0.02 # m, settling on the collision hull
@@ -47,13 +52,16 @@ const RIDE_HEIGHT := 0.2 # m, at most, between the slope and the board's origin 
 const WALL_THICKNESS := 2.0 # m
 const HIT_TIMEOUT := 900 # ticks
 # The board starts at rest and reaches the obstacle "at" metres down the slope; "ticks" are watched after it.
+# The middle of a "static" obstacle's collision shape is "aside" metres from the board's line.
 const HITS := [
 	{"name": "hit in the middle of the bin", "slope": 17.0, "at": 17.0, "ticks": 120},
 	{"name": "hit off the middle, the bin turned as on the left of the street", "slope": 17.0, "at": 17.0, "ticks": 120, "aside": 0.3, "turn": 90.0},
 	{"name": "hit fast enough to crash", "slope": 30.0, "at": 59.0, "ticks": 30, "crash": true},
 	{"name": "bin against a wall", "slope": 17.0, "at": 4.0, "ticks": 240, "wall": true},
-	{"name": "hit in the middle of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 30, "static": true, "crash": true},
-	{"name": "hit on the edge of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 60, "static": true, "aside": 0.55},
+	{"name": "hit in the middle of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 30, "static": LIGHT_SCENE, "crash": true},
+	{"name": "hit on the edge of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 60, "static": LIGHT_SCENE, "aside": 0.55},
+	{"name": "hit in the middle of a tree, turned as on the left of the street", "slope": 17.0, "at": 17.0, "ticks": 30, "static": TREE_SCENE, "turn": 90.0, "crash": true},
+	{"name": "hit on the edge of a tree, turned as on the right", "slope": 17.0, "at": 17.0, "ticks": 60, "static": TREE_SCENE, "turn": -90.0, "aside": 0.75},
 ]
 
 var failures := 0
@@ -73,7 +81,7 @@ var obstacle_count := 0
 
 var stage: Node3D
 var hit_index := -1
-var struck: PhysicsBody3D # the bin or the streetlight
+var struck: PhysicsBody3D # the bin, the streetlight or the tree
 var tilt := Basis.IDENTITY
 var wall_front := INF
 var hit_tick := 0
@@ -155,6 +163,13 @@ func placement(chunk: Node, obstacle: Node3D) -> Dictionary:
 	}
 
 
+## Whether a spawn point is for obstacles of this type and scene.
+func allows(point: Node, obstacle: Node) -> bool:
+	var scenes: Array = point.get("Scenes")
+	return point.get("ObstacleType") == obstacle.get("ObstacleType") and (scenes.is_empty()
+		or scenes.any(func(scene: PackedScene) -> bool: return scene.resource_path == obstacle.scene_file_path))
+
+
 func check_placement(title: String, only: Array[Node3D], tolerance: float) -> void:
 	var count := 0
 	var points := 0
@@ -172,7 +187,7 @@ func check_placement(title: String, only: Array[Node3D], tolerance: float) -> vo
 			var found := placement(chunk, obstacle)
 			count += 1
 			taken[found["point"]] = true
-			if (found["point"] as Node).get("ObstacleType") != obstacle.get("ObstacleType"):
+			if not allows(found["point"], obstacle):
 				misplaced += 1
 			if obstacle is StaticBody3D:
 				fixed += 1
@@ -182,7 +197,7 @@ func check_placement(title: String, only: Array[Node3D], tolerance: float) -> vo
 			turned_over = maxf(turned_over, found["turn"] - float((found["point"] as Node).get("MaxTurnDeg")))
 			if obstacle is RigidBody3D:
 				speed = maxf(speed, maxf(obstacle.linear_velocity.length(), obstacle.angular_velocity.length()))
-	check("%s: %d obstacles, %d of them static, on %d of %d spawn points, %d on a point of another type" % [
+	check("%s: %d obstacles, %d of them static, on %d of %d spawn points, %d on a point that does not allow them" % [
 		title, count, fixed, taken.size(), points, misplaced],
 		fixed > 0 and count > fixed and taken.size() == count and misplaced == 0)
 	check("%s: at most %.4f m from their points, tilted %.2f deg, %.2f deg past the allowed turn, moving at %.3f" % [
@@ -268,11 +283,7 @@ func run_reset() -> void:
 			check_placement("12 steps later", chunks, REST_TOLERANCE)
 
 			print("== seeds")
-			var first := layout(5)
-			var second := layout(6)
-			var again := layout(5)
-			check("chunk seed 5 places %d obstacles, then the same ones again" % first.size(), first.size() > 0 and first == again)
-			check("chunk seed 6 places others: %d" % second.size(), first != second)
+			check_seeds()
 
 			print("== every spawn point in use")
 			var points := 0
@@ -300,14 +311,39 @@ func check_static_unmoved() -> void:
 	check("%d static obstacles at most %.4f m from their points" % [count, distance], count > 0 and distance < POSITION_TOLERANCE)
 
 
-## Where a chunk seed puts obstacles in the first chunk, by the points' names, with their turns.
+## Which obstacles a chunk seed puts in the first chunk, by the points' names, with their turns.
 func layout(chunk_seed: int) -> Dictionary:
 	chunks[0].call("PlaceObstacles", pool, chunk_seed)
 	var result := {}
 	for obstacle: PhysicsBody3D in placed(chunks[0]):
 		var found := placement(chunks[0], obstacle)
-		result[(found["point"] as Node).name] = snappedf(found["turn"], 0.001)
+		result[(found["point"] as Node).name] = [obstacle.scene_file_path, snappedf(found["turn"], 0.001)]
 	return result
+
+
+## What DRAWN_SEEDS chunk seeds put in the first chunk, in two rounds.
+func check_seeds() -> void:
+	var layouts: Array[Dictionary] = []
+	var different := 0
+	var repeated := 0
+	var misplaced := 0
+	var drawn := {}
+	for scene: PackedScene in pool.get("ObstacleScenes"):
+		drawn[scene.resource_path] = 0
+	for chunk_seed in DRAWN_SEEDS:
+		var first := layout(chunk_seed)
+		different += 0 if layouts.has(first) else 1
+		layouts.append(first)
+		for obstacle: PhysicsBody3D in placed(chunks[0]):
+			drawn[obstacle.scene_file_path] += 1
+			misplaced += 0 if allows(placement(chunks[0], obstacle)["point"], obstacle) else 1
+	for chunk_seed in DRAWN_SEEDS:
+		repeated += 1 if layout(chunk_seed) == layouts[chunk_seed] else 0
+	check("%d chunk seeds place %d different sets of obstacles" % [DRAWN_SEEDS, different], different == DRAWN_SEEDS)
+	check("%d of them place the same obstacles in a second round" % repeated, repeated == DRAWN_SEEDS)
+	for scene: String in drawn:
+		check("%s is placed %d times" % [scene.get_file(), drawn[scene]], drawn[scene] > 0)
+	check("%d of the obstacles stand on a point that does not allow them" % misplaced, misplaced == 0)
 
 
 func start_hits() -> void:
@@ -350,11 +386,14 @@ func build_hit(hit: Dictionary) -> void:
 	board.get_node("CrashReplay").process_mode = Node.PROCESS_MODE_DISABLED
 
 	# After the board, as in the level, where the pool creates the obstacles.
-	struck = (load(LIGHT_SCENE if hit.has("static") else BIN_SCENE) as PackedScene).instantiate() as PhysicsBody3D
+	struck = (load(hit.get("static", BIN_SCENE)) as PackedScene).instantiate() as PhysicsBody3D
 	var start := Vector3(hit.get("aside", 0.0), 0.0, hit["at"])
-	# A streetlight stands upright, a bin at a right angle to the slope.
+	var turned := Basis(Vector3.UP, deg_to_rad(hit.get("turn", 0.0)))
+	# A static obstacle stands upright, a bin at a right angle to the slope.
 	var ground := Basis.IDENTITY if hit.has("static") else tilt
-	struck.transform = Transform3D(ground * Basis(Vector3.UP, deg_to_rad(hit.get("turn", 0.0))), tilt * start)
+	if hit.has("static"):
+		start.x -= (turned * (struck.get_node("CollisionShape3D") as Node3D).position).x
+	struck.transform = Transform3D(ground * turned, tilt * start)
 	stage.add_child(struck)
 
 	wall_front = INF
@@ -450,7 +489,7 @@ func report_hit(hit: Dictionary) -> void:
 
 
 func report_static_hit(hit: Dictionary, moved: float) -> void:
-	check("the streetlight moves %.4f m" % moved, moved < 0.0001)
+	check("the obstacle moves %.4f m" % moved, moved < 0.0001)
 	var past := (tilt.inverse() * board.global_position).z - hit_at.z
 	if hit.has("crash"):
 		check("crash %d steps after the hit" % (crashed_at - hit_tick), crashed_at > 0 and crashed_at - hit_tick < 2)

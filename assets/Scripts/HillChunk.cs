@@ -95,7 +95,7 @@ public partial class HillChunk : Node3D
 
 			float turn = Mathf.DegToRad((float)random.Range(-point.MaxTurnDeg, point.MaxTurnDeg));
 			Transform3D place = point.GlobalTransform.Orthonormalized() * new Transform3D(new Basis(Vector3.Up, turn), Vector3.Zero);
-			Node3D placed = pool.Place(point.ObstacleType, ref random, this, place);
+			Node3D placed = pool.Place(point, ref random, this, place);
 			if (placed != null)
 			{
 				_obstacles.Add(placed);
