@@ -74,7 +74,7 @@ public partial class TrafficSpawner : Node3D
 					continue;
 				}
 
-				var car = _pool.Checkout(wp.GlobalPosition);
+				var car = _pool.Checkout();
 				if (car == null)
 				{
 					continue;

@@ -84,7 +84,7 @@ level.tscn
 
 **Type:** `Node3D` — object pool of pre-instantiated cars.
 
-- `Checkout()` → pop from available stack, enable, set simulator
+- `Checkout()` → pop from available stack, set simulator; the car stays disabled until `NpcCar.Activate()` has placed it
 - `Return(car)` → reset, disable, push back to available
 - `ReturnAll()` → return all active cars (player respawn)
 
@@ -152,7 +152,9 @@ CrossLeftEntry (-50, -29, 113)  [spawn]
 When a car reaches a boundary waypoint (has `LaneId`, no `NextWaypoints`):
 1. NpcCar asks `ChunkCycler.TryGetNeighborChunk()` for the adjacent chunk
 2. `ChunkCycler.FindEntryWaypoint()` searches the neighbor for a waypoint with matching `LaneId` and `IsSpawnPoint`
-3. Car transfers to that waypoint and continues driving
+3. The car drives across the gap to that waypoint and continues from there
+
+A car must not jump while it is enabled. The physics engine takes a new transform of an `AnimatableBody3D` for a movement within one step, so a jump throws whatever it touches, such as a recycling bin, at the speed of the jump. For the same reason `Activate()` places a car before it enables it.
 
 Direction is determined by the `LaneId`: names containing "Oncoming" → Inbound, others → Outbound.
 
@@ -168,7 +170,7 @@ Direction is determined by the `LaneId`: names containing "Oncoming" → Inbound
 - `TrafficSimulator.IsBlocked()` — world-space forward dot-product check prevents advancing into a car ahead within `MinFollowDistance` (6m)
 - `TrafficSimulator.CanSpawnAt()` — prevents spawning within `MinFollowDistance` of any active car
 - Traffic lights create natural gaps between conflicting traffic streams
-- NPC cars use `collision_layer = 4`. Player-car collisions happen via `MoveAndSlide()`
+- NPC cars use `collision_layer = 5` (layers 1 and 3). Player-car collisions happen via `MoveAndSlide()`
 
 ## Object Lifecycle
 
@@ -183,10 +185,11 @@ ChunkCycler._Ready()
 SpawnTick() timer expires
   └─ Simulator.CanSpawnAt(wp.GlobalPosition) check
   └─ Stop-line light check (skip if red)
-  └─ Pool.Checkout() → Enable() → SetSimulator()
+  └─ Pool.Checkout() → SetSimulator()
       └─ car.Activate(waypoint, chunk, speed)
           └─ Simulator.Register(car)
           └─ AdvanceToNextWaypoint()
+          └─ GlobalTransform = spawn waypoint → Enable()
 
 Car._PhysicsProcess()
   └─ Stop-line check → hold at stop line if red/yellow

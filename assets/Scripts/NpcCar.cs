@@ -92,6 +92,10 @@ public partial class NpcCar : AnimatableBody3D
 
 		var spawnPos = startWaypoint.GlobalPosition;
 		GlobalTransform = new Transform3D(new Basis(_targetRotation), spawnPos);
+
+		// Enabled only now: a body that is turned while it is in the physics space sweeps through the
+		// turn in one step and throws whatever is near.
+		Enable();
 	}
 
 	public void SetSimulator(TrafficSimulator simulator)
@@ -161,7 +165,6 @@ public partial class NpcCar : AnimatableBody3D
 		if (CurrentWaypoint.NextWaypoints == null || CurrentWaypoint.NextWaypoints.Length == 0)
 			return false;
 
-		var previousRotation = _targetRotation;
 		TrafficWaypoint nextWp = null;
 
 		if (CurrentWaypoint.NextWaypoints.Length == 1)
@@ -189,16 +192,21 @@ public partial class NpcCar : AnimatableBody3D
 			return false;
 		}
 
-		TargetWaypoint = nextWp;
+		DriveTo(nextWp);
+		return true;
+	}
+
+	/// <summary>Starts the segment from <see cref="CurrentWaypoint"/> to <paramref name="target"/>.</summary>
+	private void DriveTo(TrafficWaypoint target)
+	{
+		TargetWaypoint = target;
 		_segmentProgress = 0f;
 		_segmentLength = CurrentWaypoint.GlobalPosition.DistanceTo(TargetWaypoint.GlobalPosition);
 		if (_segmentLength < 0.01f)
 			_segmentLength = 0.01f;
 
-		_currentRotation = previousRotation;
+		_currentRotation = _targetRotation;
 		ComputeTargetRotation();
-
-		return true;
 	}
 
 	private bool TryCrossChunkTransition()
@@ -219,16 +227,10 @@ public partial class NpcCar : AnimatableBody3D
 			var entryWp = cycler.FindEntryWaypoint(neighbor, CurrentWaypoint.LaneId);
 			if (entryWp != null)
 			{
+				// The lanes end short of the chunk borders. Drive the gap: a jump across it in one
+				// physics step would throw whatever the car touches, such as a recycling bin.
 				CurrentChunk = neighbor;
-				CurrentWaypoint = entryWp;
-
-				if (!AdvanceToNextWaypoint())
-				{
-					CarReachedSink?.Invoke(this);
-					return false;
-				}
-				ComputeTargetRotation();
-				GlobalTransform = new Transform3D(new Basis(_targetRotation), entryWp.GlobalPosition);
+				DriveTo(entryWp);
 				return true;
 			}
 		}
