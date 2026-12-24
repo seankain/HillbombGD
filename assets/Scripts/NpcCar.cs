@@ -1,22 +1,59 @@
+using System.Collections.Generic;
 using Godot;
-using System;
 
 public delegate void CarReachedSinkEventHandler(NpcCar car);
 
 public partial class NpcCar : AnimatableBody3D
 {
-	public HillChunk CurrentChunk { get; private set; }
+	/// <summary>
+	/// How far a car plans its route, m. A car at the highest speed has to see a standing queue or a
+	/// red light early enough to brake gently.
+	/// </summary>
+	private const float LookAhead = 80.0f;
+
+	/// <summary>A car does not appear in the traffic slower than this, m/s.</summary>
+	private const float MinJoinSpeed = 7.0f;
+
+	/// <summary>From the car's origin to its front bumper, m. The distance to other cars depends on it.</summary>
+	[Export]
+	public float FrontLength = 1.8f;
+
+	/// <summary>From the car's origin to its rear bumper, m. The distance to other cars depends on it.</summary>
+	[Export]
+	public float RearLength = 5.8f;
+
 	public TrafficWaypoint CurrentWaypoint { get; private set; }
-	public TrafficWaypoint TargetWaypoint { get; private set; }
+	public TrafficWaypoint TargetWaypoint => _route.Count > 0 ? _route[0] : null;
+
+	/// <summary>The waypoints ahead, starting with <see cref="TargetWaypoint"/>.</summary>
+	public IReadOnlyList<TrafficWaypoint> Route => _route;
+
+	public float Speed { get; private set; }
+
+	/// <summary>Speed on a free road, m/s.</summary>
+	public float CruiseSpeed { get; private set; }
+
+	/// <summary>Distance driven since <see cref="CurrentWaypoint"/>, m.</summary>
+	public float DistanceDriven { get; private set; }
+
+	/// <summary>Distance left to <see cref="TargetWaypoint"/>, m.</summary>
+	public float DistanceToTarget => _segmentLength - DistanceDriven;
+
+	/// <summary>
+	/// Where the car is between its waypoints. The node's own position follows a physics step later.
+	/// </summary>
+	public Vector3 RoadPosition => CurrentWaypoint.GlobalPosition.Lerp(TargetWaypoint.GlobalPosition, DistanceDriven / _segmentLength);
+
+	/// <summary>Direction from <see cref="CurrentWaypoint"/> to <see cref="TargetWaypoint"/>.</summary>
+	public Vector3 Heading { get; private set; }
+
 	public event CarReachedSinkEventHandler CarReachedSink;
 
-	private float _speed;
+	private readonly List<TrafficWaypoint> _route = new();
 	private bool _active;
-	private float _segmentProgress;
 	private float _segmentLength;
 	private TrafficSimulator _simulator;
 	private RandomNumberGenerator _rng;
-	private bool _stoppedAtStopLine;
 	private Quaternion _currentRotation;
 	private Quaternion _targetRotation;
 
@@ -34,68 +71,57 @@ public partial class NpcCar : AnimatableBody3D
 	public override void _PhysicsProcess(double delta)
 	{
 		if (!_active || TargetWaypoint == null)
-			return;
-
-		if (_stoppedAtStopLine)
 		{
-			if (CurrentWaypoint.StopLight == null ||
-				CurrentWaypoint.StopLight.State == TrafficLightState.Green)
-			{
-				_stoppedAtStopLine = false;
-			}
-			else
-			{
-				return;
-			}
+			return;
 		}
 
-		if (_simulator != null && _simulator.IsBlocked(this))
-			return;
-
+		PlanRoute();
 		float dt = (float)delta;
-		_segmentProgress += (_speed / _segmentLength) * dt;
-
-		if (_segmentProgress >= 1.0f)
+		float acceleration = _simulator?.ChooseAcceleration(this) ?? 0.0f;
+		Speed = Mathf.Max(Speed + (acceleration * dt), 0.0f);
+		if (Speed > 0.0f)
 		{
-			_segmentProgress = 1.0f;
-			GlobalTransform = new Transform3D(ComputeSmoothedBasis(1.0f), TargetWaypoint.GlobalPosition);
-			ArriveAtWaypoint();
-			return;
+			Drive(Speed * dt);
 		}
-
-		var pos = CurrentWaypoint.GlobalPosition.Lerp(
-			TargetWaypoint.GlobalPosition, _segmentProgress);
-		GlobalTransform = new Transform3D(ComputeSmoothedBasis(_segmentProgress), pos);
 	}
 
-	public void Activate(TrafficWaypoint startWaypoint, HillChunk chunk, float speed)
+	/// <summary>
+	/// Places the car at a waypoint, driving at <paramref name="cruiseSpeed"/> or slower, as the
+	/// traffic ahead allows, and enables it. Returns false and leaves the car disabled if there is no
+	/// road ahead or not enough room in the traffic.
+	/// </summary>
+	public bool TryActivate(TrafficWaypoint startWaypoint, float cruiseSpeed)
 	{
-		CurrentChunk = chunk;
 		CurrentWaypoint = startWaypoint;
-		_speed = speed;
-		_active = true;
-		_stoppedAtStopLine = false;
-		_currentRotation = IdentityQuat;
-		_targetRotation = IdentityQuat;
-
-		_simulator?.Register(this);
-
-		if (!AdvanceToNextWaypoint())
+		CruiseSpeed = cruiseSpeed;
+		_route.Clear();
+		PlanRoute();
+		if (TargetWaypoint == null)
 		{
 			GD.PrintErr($"NpcCar: no valid NextWaypoints on {startWaypoint.Name}, returning to pool");
-			CarReachedSink?.Invoke(this);
-			return;
+			return false;
 		}
 
-		ComputeTargetRotation();
-		_currentRotation = _targetRotation;
+		StartSegment(0.0f);
+		Speed = cruiseSpeed;
+		while (_simulator != null && !_simulator.CanJoin(this))
+		{
+			Speed *= 0.8f;
+			if (Speed < MinJoinSpeed)
+			{
+				return false;
+			}
+		}
 
-		var spawnPos = startWaypoint.GlobalPosition;
-		GlobalTransform = new Transform3D(new Basis(_targetRotation), spawnPos);
+		_simulator?.Register(this);
+		_active = true;
+		_currentRotation = _targetRotation;
+		GlobalTransform = new Transform3D(new Basis(_targetRotation), startWaypoint.GlobalPosition);
 
 		// Enabled only now: a body that is turned while it is in the physics space sweeps through the
 		// turn in one step and throws whatever is near.
 		Enable();
+		return true;
 	}
 
 	public void SetSimulator(TrafficSimulator simulator)
@@ -103,18 +129,32 @@ public partial class NpcCar : AnimatableBody3D
 		_simulator = simulator;
 	}
 
+	/// <summary>Whether the car drives from or to a waypoint of <paramref name="chunk"/>.</summary>
+	public bool IsOn(HillChunk chunk)
+	{
+		return CurrentWaypoint?.GetParent() == chunk || TargetWaypoint?.GetParent() == chunk;
+	}
+
+	/// <summary>Plans the route after <see cref="TargetWaypoint"/> anew, because chunks have moved.</summary>
+	public void ForgetRoute()
+	{
+		if (_route.Count > 1)
+		{
+			_route.RemoveRange(1, _route.Count - 1);
+		}
+	}
+
 	public void Reset()
 	{
 		_simulator?.Unregister(this);
 
 		_active = false;
-		_speed = 0f;
-		CurrentChunk = null;
+		Speed = 0f;
+		CruiseSpeed = 0f;
 		CurrentWaypoint = null;
-		TargetWaypoint = null;
-		_segmentProgress = 0f;
+		_route.Clear();
+		DistanceDriven = 0f;
 		_segmentLength = 0f;
-		_stoppedAtStopLine = false;
 		_currentRotation = IdentityQuat;
 		_targetRotation = IdentityQuat;
 	}
@@ -137,116 +177,113 @@ public partial class NpcCar : AnimatableBody3D
 		SetCollisionEnabled(true);
 	}
 
-	private void ArriveAtWaypoint()
+	private void Drive(float distance)
 	{
-		CurrentWaypoint = TargetWaypoint;
-
-		if (CurrentWaypoint.IsStopLine && CurrentWaypoint.StopLight != null)
+		DistanceDriven += distance;
+		while (DistanceDriven >= _segmentLength)
 		{
-			var state = CurrentWaypoint.StopLight.State;
-			if (state == TrafficLightState.Red || state == TrafficLightState.Yellow)
-			{
-				_stoppedAtStopLine = true;
-				return;
-			}
-		}
-
-		if (!AdvanceToNextWaypoint())
-		{
-			if (!TryCrossChunkTransition())
+			if (_route.Count < 2)
 			{
 				CarReachedSink?.Invoke(this);
+				return;
 			}
+
+			CurrentWaypoint = _route[0];
+			_route.RemoveAt(0);
+			StartSegment(DistanceDriven - _segmentLength);
 		}
+
+		GlobalTransform = new Transform3D(ComputeSmoothedBasis(DistanceDriven / _segmentLength), RoadPosition);
 	}
 
-	private bool AdvanceToNextWaypoint()
+	/// <summary>
+	/// Starts the segment from <see cref="CurrentWaypoint"/> to <see cref="TargetWaypoint"/>, with
+	/// <paramref name="driven"/> metres of it behind the car.
+	/// </summary>
+	private void StartSegment(float driven)
 	{
-		if (CurrentWaypoint.NextWaypoints == null || CurrentWaypoint.NextWaypoints.Length == 0)
-			return false;
-
-		TrafficWaypoint nextWp = null;
-
-		if (CurrentWaypoint.NextWaypoints.Length == 1)
-		{
-			nextWp = CurrentWaypoint.NextWaypoints[0];
-		}
-		else
-		{
-			var candidates = CurrentWaypoint.NextWaypoints;
-			int startIdx = _rng.RandiRange(0, candidates.Length - 1);
-			for (int i = 0; i < candidates.Length; i++)
-			{
-				var candidate = candidates[(startIdx + i) % candidates.Length];
-				if (candidate != null)
-				{
-					nextWp = candidate;
-					break;
-				}
-			}
-		}
-
-		if (nextWp == null)
-		{
-			GD.PrintErr($"NpcCar: NextWaypoints on {CurrentWaypoint.Name} contains only null refs");
-			return false;
-		}
-
-		DriveTo(nextWp);
-		return true;
-	}
-
-	/// <summary>Starts the segment from <see cref="CurrentWaypoint"/> to <paramref name="target"/>.</summary>
-	private void DriveTo(TrafficWaypoint target)
-	{
-		TargetWaypoint = target;
-		_segmentProgress = 0f;
-		_segmentLength = CurrentWaypoint.GlobalPosition.DistanceTo(TargetWaypoint.GlobalPosition);
-		if (_segmentLength < 0.01f)
-			_segmentLength = 0.01f;
-
+		DistanceDriven = driven;
+		_segmentLength = Mathf.Max(CurrentWaypoint.GlobalPosition.DistanceTo(TargetWaypoint.GlobalPosition), 0.01f);
+		Heading = CurrentWaypoint.GlobalPosition.DirectionTo(TargetWaypoint.GlobalPosition);
 		_currentRotation = _targetRotation;
 		ComputeTargetRotation();
 	}
 
-	private bool TryCrossChunkTransition()
+	/// <summary>Adds waypoints to the route until it reaches <see cref="LookAhead"/> metres ahead or the road ends.</summary>
+	private void PlanRoute()
 	{
-		if (string.IsNullOrEmpty(CurrentWaypoint.LaneId) || CurrentChunk == null)
-			return false;
+		TrafficWaypoint last = CurrentWaypoint;
+		float length = -DistanceDriven;
+		foreach (TrafficWaypoint waypoint in _route)
+		{
+			length += last.GlobalPosition.DistanceTo(waypoint.GlobalPosition);
+			last = waypoint;
+		}
 
-		var cycler = GetChunkCycler();
-		if (cycler == null)
-			return false;
+		while (length < LookAhead)
+		{
+			TrafficWaypoint next = ChooseNext(last);
+			if (next == null)
+			{
+				return;
+			}
 
-		TravelDirection direction = CurrentWaypoint.LaneId.Contains("Oncoming")
+			length += last.GlobalPosition.DistanceTo(next.GlobalPosition);
+			_route.Add(next);
+			last = next;
+		}
+	}
+
+	/// <summary>The waypoint to drive to after another one; null where the road ends.</summary>
+	private TrafficWaypoint ChooseNext(TrafficWaypoint waypoint)
+	{
+		TrafficWaypoint[] candidates = waypoint.NextWaypoints;
+		if (candidates == null || candidates.Length == 0)
+		{
+			return FindEntryToNextChunk(waypoint);
+		}
+
+		int startIdx = _rng.RandiRange(0, candidates.Length - 1);
+		for (int i = 0; i < candidates.Length; i++)
+		{
+			TrafficWaypoint candidate = candidates[(startIdx + i) % candidates.Length];
+			if (candidate != null)
+			{
+				return candidate;
+			}
+		}
+
+		GD.PrintErr($"NpcCar: NextWaypoints on {waypoint.Name} contains only null refs");
+		return null;
+	}
+
+	// The lanes end short of the chunk borders. The car drives the gap: a jump across it in one physics
+	// step would throw whatever the car touches, such as a recycling bin.
+	private static TrafficWaypoint FindEntryToNextChunk(TrafficWaypoint exit)
+	{
+		if (string.IsNullOrEmpty(exit.LaneId) || exit.GetParent() is not HillChunk chunk ||
+			chunk.GetParent() is not ChunkCycler cycler)
+		{
+			return null;
+		}
+
+		TravelDirection direction = exit.LaneId.Contains("Oncoming")
 			? TravelDirection.Outbound
 			: TravelDirection.Inbound;
 
-		if (cycler.TryGetNeighborChunk(CurrentChunk, direction, out HillChunk neighbor))
-		{
-			var entryWp = cycler.FindEntryWaypoint(neighbor, CurrentWaypoint.LaneId);
-			if (entryWp != null)
-			{
-				// The lanes end short of the chunk borders. Drive the gap: a jump across it in one
-				// physics step would throw whatever the car touches, such as a recycling bin.
-				CurrentChunk = neighbor;
-				DriveTo(entryWp);
-				return true;
-			}
-		}
-		return false;
+		return cycler.TryGetNeighborChunk(chunk, direction, out HillChunk neighbor)
+			? cycler.FindEntryWaypoint(neighbor, exit.LaneId)
+			: null;
 	}
 
 	private void ComputeTargetRotation()
 	{
-		if (TargetWaypoint == null || CurrentWaypoint == null)
+		if (Heading.LengthSquared() < 0.001f)
+		{
 			return;
+		}
 
-		var direction = (TargetWaypoint.GlobalPosition - CurrentWaypoint.GlobalPosition).Normalized();
-		if (direction.LengthSquared() < 0.001f)
-			return;
-
-		var lookBasis = Basis.LookingAt(direction, Vector3.Up);
+		var lookBasis = Basis.LookingAt(Heading, Vector3.Up);
 		_targetRotation = lookBasis.GetRotationQuaternion();
 	}
 
@@ -257,19 +294,14 @@ public partial class NpcCar : AnimatableBody3D
 		return new Basis(rotation);
 	}
 
-	private ChunkCycler GetChunkCycler()
-	{
-		if (CurrentChunk?.GetParent() is ChunkCycler cycler)
-			return cycler;
-		return null;
-	}
-
 	private void SetCollisionEnabled(bool enabled)
 	{
 		foreach (var child in GetChildren())
 		{
 			if (child is CollisionShape3D shape)
+			{
 				shape.Disabled = !enabled;
+			}
 		}
 	}
 }

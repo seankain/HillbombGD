@@ -121,7 +121,7 @@ public partial class ChunkCycler : Node3D
 			TrafficPool.SetSimulator(_trafficSimulator);
 			foreach (var chunk in ChunkPool)
 			{
-				chunk.InitializeTraffic(TrafficPool, _trafficSimulator);
+				chunk.InitializeTraffic(TrafficPool);
 			}
 		}
 	}

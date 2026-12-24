@@ -52,10 +52,10 @@ public partial class HillChunk : Node3D
         ExitTrigger.ChunkExited += HandleChunkExit;
     }
 
-    public void InitializeTraffic(TrafficPool pool, TrafficSimulator simulator = null)
+    public void InitializeTraffic(TrafficPool pool)
     {
         if (Spawner != null && pool != null)
-            Spawner.Initialize(pool, simulator);
+            Spawner.Initialize(pool);
     }
 
 	/// <summary>
@@ -106,7 +106,7 @@ public partial class HillChunk : Node3D
     public void CycleObstacles()
     {
         if (Spawner != null)
-            Spawner.ReturnAllCars();
+            Spawner.ReturnCarsOnChunk();
 
 		// Pedestrians respawn once the chunk's navigation mesh matches its
 		// props again. Props randomized in the same frame as this call are
