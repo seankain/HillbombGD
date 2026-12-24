@@ -101,8 +101,9 @@ The game should convey the out-of-control speed of a steep hill. Measurements of
 - **Trash cans**: light, can be knocked over. Minor bump unless hit at high speed
 - **Traffic cones**: very light, mostly visual. Knocked aside on contact
 
-### Static Props (Planned)
-- **Street signs, street lights**: fixed. Crash on direct hit
+### Static Props (Partially Implemented)
+- **Streetlights** (implemented): fixed. Crash on a direct hit from 6 m/s; the board slides past after a glancing one. Placed at spawn points on the kerb from a pool, see [obstacles.md](obstacles.md#static-obstacles)
+- **Street signs**: fixed. Crash on direct hit
 - **Fire hydrants / bollards**: fixed, solid. Crash on direct hit
 - **Parked cars**: fixed, large. Crash or grind (if hitting edge at angle)
 

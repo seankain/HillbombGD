@@ -89,7 +89,7 @@ Implementation approach:
 
 Spawn cars, pedestrians, and props within hill chunks as the player progresses.
 
-**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians, and movable props, which are placed at spawn points when a chunk is recycled ([obstacles.md](obstacles.md)). Remaining: static props such as street signs and street lights, and the difficulty curve.
+**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians, and movable and static props (recycling bins, streetlights), which are placed at spawn points when a chunk is recycled ([obstacles.md](obstacles.md)). Remaining: more static props, such as street signs, and the difficulty curve.
 
 Implementation approach:
 - Each `HillChunk` defines spawn points / lanes for different obstacle types
@@ -97,7 +97,7 @@ Implementation approach:
 - Obstacle density increases with distance (difficulty curve)
 - Cars follow lane paths at set speeds using `PathFollow3D`
 - Pedestrians walk on sidewalks with simple patrol behavior
-- Static props are placed at authored positions within chunks: they need a class and scenes, the spawn points and the pool exist ([obstacles.md](obstacles.md#static))
+- Static props are placed at authored positions within chunks: a new one needs a scene, the class, the spawn points and the pool exist ([obstacles.md](obstacles.md#static))
 
 ## Score / UI
 
