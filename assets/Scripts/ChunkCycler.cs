@@ -126,6 +126,15 @@ public partial class ChunkCycler : Node3D
 		}
 	}
 
+	public override void _ExitTree()
+	{
+		// .NET wraps engine values, such as names and arrays, and releases the wrappers through the
+		// engine when it finalizes them. The level leaves thousands of them behind. If .NET gets to
+		// them while the engine shuts down, the game crashes on quitting, so they are finalized here.
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+	}
+
 	public TrafficWaypoint FindEntryWaypoint(HillChunk chunk, string laneId)
 	{
 		foreach (var child in chunk.GetChildren())
