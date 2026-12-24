@@ -11,22 +11,24 @@ extends SceneTree
 ## - cars do not drive in trains;
 ## - cars do not jump, and they brake and accelerate no harder than a car can;
 ## - no car passes a red light;
+## - cars do not drive as if on rails: in LOOKAHEAD seconds they leave the straight line they were
+##   on, but no part of them leaves the lane;
 ## - no car stands still for longer than the lights can hold it.
 ##
 ## Run from the project root after building the C# project:
-##   godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- [ride] [seed=N]
+##   godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- [ride] [seed=N] [seconds=N]
 ## Exits with code 1 if a check fails.
 
 const LEVEL := "res://assets/Scenes/level.tscn"
 
-const SECONDS := 240
+const SECONDS := 240 # without the argument seconds=N
 const TICKS_PER_SECOND := 60
 const SAMPLE_TICKS := 6 # between two measurements of speeds and gaps
 const SETTLE_TICKS := 3 # after a car is taken out of the pool, until its node has followed its body
 const RIDE_SPEED := 18.0 # m/s
 const RIDE_SLOPE := 29.3 / 123.6 # of the chunks, start to end
 
-const LANE_OFFSET := 1.5 # m across, at most, between cars in the same lane
+const LANE_OFFSET := 3.0 # m across, at most, between cars in the same lane
 const MIN_GAP := 1.5 # m, bumper to bumper
 const MOVING := 4.0 # m/s
 const MIN_HEADWAY := 0.8 # s, bumper to bumper, behind a car while moving
@@ -37,12 +39,16 @@ const QUEUE_GAP := 6.0 # m, bumper to bumper, at most, in a standing queue
 const MAX_STEP := 0.5 # m, in a physics step
 const MAX_BRAKING := 10.0 # m/s2, with what the bends at the waypoints add
 const RED := 2 # TrafficLightState.Red
+const LOOKAHEAD := 2.0 # s, about what a player has to react to an oncoming car
+const LANE_HALF_WIDTH := 3.0 # m, to the middle of the street and to the obstacles at the kerb
+const MIN_DRIFT := 0.3 # m across, after LOOKAHEAD, in one of four cases
 const MAX_STANDING := 22.0 # s, one cycle of the lights
 
 var failures := 0
 var tick := 0
 var ride := false
 var run_seed := 1
+var seconds := SECONDS
 
 var level: Node
 var board: CharacterBody3D
@@ -77,6 +83,10 @@ var longest_stand := 0.0
 var most_cars := 0
 var samples := 0
 var car_samples := 0
+var tracks := {}
+var drifts: Array[float] = []
+var speed_errors: Array[float] = []
+var widest := 0.0
 var crossing_samples := 0
 var longest_queue := 0
 var speeds := 0.0
@@ -88,6 +98,8 @@ func _initialize() -> void:
 			ride = true
 		elif argument.begins_with("seed="):
 			run_seed = int(argument.trim_prefix("seed="))
+		elif argument.begins_with("seconds="):
+			seconds = int(argument.trim_prefix("seconds="))
 
 	level = (load(LEVEL) as PackedScene).instantiate()
 	var cycler := level.get_node("HillChunks")
@@ -117,7 +129,7 @@ func _physics_process(delta: float) -> bool:
 		start()
 	if ride:
 		board.global_position += Vector3(0.0, -RIDE_SLOPE, 1.0) * RIDE_SPEED * delta
-	if tick > SECONDS * TICKS_PER_SECOND:
+	if tick > seconds * TICKS_PER_SECOND:
 		finish()
 		quit(1 if failures > 0 else 0)
 		return true
@@ -163,6 +175,7 @@ func forget(car: Node3D) -> void:
 	last_sample.erase(car)
 	last_speed.erase(car)
 	last_passed.erase(car)
+	tracks.erase(car)
 	standing.erase(car)
 
 
@@ -184,12 +197,34 @@ func _after_physics_step() -> void:
 	for car in active:
 		speed[car] = measure_speed(car)
 		speeds += speed[car]
+		measure_drift(car, speed[car])
 		if absf(heading(car).x) > 0.7:
 			crossing_samples += 1
 	samples += 1
 	car_samples += active.size()
 	most_cars = maxi(most_cars, active.size())
 	measure_spacing(active, speed)
+
+
+## How far a car is from where it would be, had it gone on as it did LOOKAHEAD seconds ago, and how
+## far its body reaches to the side of the middle of its lane.
+func measure_drift(car: Node3D, speed: float) -> void:
+	var from := flat((car.get("CurrentWaypoint") as Node3D).global_position)
+	var along := from.direction_to(flat((car.get("TargetWaypoint") as Node3D).global_position))
+	for corner in corners(car):
+		widest = maxf(widest, absf((corner - from).cross(along)))
+
+	var track: Array = tracks.get_or_add(car, [])
+	track.append([flat(car.global_position), speed])
+	if track.size() <= int(LOOKAHEAD * TICKS_PER_SECOND / SAMPLE_TICKS):
+		return
+	var before: Array = track.pop_front()
+	var next: Array = track[0]
+	if before[1] > MOVING and speed > MOVING:
+		var velocity: Vector2 = (next[0] - before[0]) * TICKS_PER_SECOND / SAMPLE_TICKS
+		var error: Vector2 = flat(car.global_position) - before[0] - velocity * LOOKAHEAD
+		drifts.append(absf(error.cross(along)))
+		speed_errors.append(absf(error.dot(along)))
 
 
 ## Cars may pass a line on yellow, if they cannot stop, but not on red.
@@ -312,7 +347,7 @@ func extent(points: Array[Vector2], axis: Vector2) -> Vector2:
 
 func finish() -> void:
 	print("== %s, seed %d, %d s: at most %d cars, on average %.1f on the street and %.1f on cross streets, at %.1f m/s" % [
-		"ride" if ride else "board at the start", run_seed, SECONDS, most_cars, float(car_samples - crossing_samples) / samples,
+		"ride" if ride else "board at the start", run_seed, seconds, most_cars, float(car_samples - crossing_samples) / samples,
 		float(crossing_samples) / samples, speeds / maxi(car_samples, 1)])
 	check("%d pairs of cars overlapped, for %.1f s in all" % [overlap_pairs.size(), float(overlaps) * SAMPLE_TICKS / TICKS_PER_SECOND], overlaps == 0)
 	check("smallest gap in a lane %.2f m (%s); %.1f %% of followers closer than %.1f m" % [
@@ -328,7 +363,20 @@ func finish() -> void:
 	check("%d jumps; braked at up to %.1f m/s2, accelerated at up to %.1f m/s2" % [jumps, hardest_braking, hardest_acceleration],
 		jumps == 0 and hardest_braking <= MAX_BRAKING and hardest_acceleration <= MAX_BRAKING)
 	check("%d stop lines passed, %d of them on red" % [lines_passed, red_lights_run], lines_passed > 0 and red_lights_run == 0)
+	drifts.sort()
+	speed_errors.sort()
+	check("%.0f s later cars were %.2f m beside their straight line at the median, %.2f m for 25 %%, %.2f m for 5 %%" % [
+		LOOKAHEAD, share(drifts, 0.5), share(drifts, 0.25), share(drifts, 0.05)], share(drifts, 0.25) >= MIN_DRIFT)
+	# Mostly the work of the lights, so it is no measure of the drivers.
+	print("        and %.2f m along it at the median, %.2f m for 25 %%, %.2f m for 5 %%" % [
+		share(speed_errors, 0.5), share(speed_errors, 0.25), share(speed_errors, 0.05)])
+	check("cars reached %.2f m to the side of the middle of their lane" % widest, widest < LANE_HALF_WIDTH)
 	check("longest stand %.1f s; longest standing queue %d cars" % [longest_stand, longest_queue], longest_stand <= MAX_STANDING)
+
+
+## The value that a share of the sorted values reaches.
+func share(sorted: Array[float], part: float) -> float:
+	return sorted[int((sorted.size() - 1) * (1.0 - part))] if not sorted.is_empty() else 0.0
 
 
 func check(what: String, passed: bool) -> void:

@@ -63,10 +63,11 @@ level.tscn
 
 **Exports:**
 - `float FrontLength`, `float RearLength` — distance from the car's origin to its front and rear bumper. The origin is near the front axle. All gaps are measured between bumpers, so a scene with another car model needs its own values; `tools/traffic_check.gd` prints the measured ones.
+- `float Wheelbase` — distance from the front axle, at the origin, to the rear axle. The car turns by it when it drifts.
 
 **Key mechanics:**
 - Plans its route 80 m ahead (`Route`), across chunk borders, and picks the branches while planning
-- Changes its speed each physics step by `TrafficSimulator.ChooseAcceleration()` and moves along the straight line to `TargetWaypoint`
+- Changes its speed each physics step by `TrafficSimulator.ChooseAcceleration()` and moves along the lane to `TargetWaypoint`, up to 1.2 m to the side of its middle (see [Drivers](#drivers))
 - Rotation smoothed via quaternion Slerp between segment orientations
 - On arrival at a waypoint it goes on to the next one of the route. At the end of the route → `CarReachedSink` (return to pool)
 - `TryActivate()` places the car in the traffic, or returns false if there is no room
@@ -83,6 +84,10 @@ level.tscn
 ### CarFollowing (`assets/Scripts/Traffic/CarFollowing.cs`)
 
 Engine-free. Computes the acceleration from the speeds and the gap with the Intelligent Driver Model, and the braking for a stop line. Holds the tuning of the gaps.
+
+### Driver (`assets/Scripts/Traffic/Driver.cs`)
+
+Engine-free. Each spawned car gets a driver with a seed of its own, who drifts in the lane and varies the cruise speed.
 
 ### TrafficPool (`assets/Scripts/TrafficPool.cs`)
 
@@ -184,6 +189,20 @@ and accelerates by `MaxAcceleration · (1 − (v / CruiseSpeed)⁴ − (s* / gap
 - **Spawning:** a car joins only if neither it nor the car behind it has to brake harder than 1.5 m/s². It may join slower than its cruise speed, but not below 7 m/s, so no cars are added to a lane that is backed up.
 - **Capacity:** cars at these gaps need more green time than cars bumper to bumper. If the spawn intervals are shortened or the green phases cut, the lanes fill up and the queues at the lights grow.
 
+## Drivers
+
+Cars that hold the middle of the lane at a constant speed leave a corridor of 3 m between the lanes that is always free. `Driver` takes that certainty away:
+
+- **Drift:** the front axle moves smoothly between random positions up to 1.2 m to either side of the middle of the lane. The free corridor varies between about 0.5 m, less than the rider's width of 1 m, and 5.4 m.
+- **Speed:** the cruise speed moves between random values up to 20 % above and below the car's own.
+- **Temper:** each driver uses between half and all of these limits.
+
+`SmoothNoise` makes both movements. A large move takes longer than a small one, so the sideways acceleration stays below 3 m/s², which a player can see coming and react to.
+
+The drift advances with the distance driven, so a standing car does not slide sideways. The rear axle follows the front axle as on a real car, and the car points where it drifts.
+
+`MaxDrift` keeps oncoming cars from touching without either knowing of the other: the lanes are 6 m apart and the cars 3 m wide, so the limit is below 1.5 m. `TrafficSimulator` does not know the drift; it reckons with cars in the middle of the lane. The speed changes go through `CarFollowing` like any other, so the gaps hold.
+
 ## Object Lifecycle
 
 ```
@@ -197,6 +216,7 @@ ChunkCycler._Ready()
 SpawnTick() timer expires
   └─ Pool.Checkout() → SetSimulator()
       └─ car.TryActivate(waypoint, speed)
+          └─ New Driver with a random seed
           └─ Plan the route
           └─ Simulator.CanJoin(car) → otherwise Pool.Return(car)
           └─ Simulator.Register(car)
@@ -205,7 +225,7 @@ SpawnTick() timer expires
 Car._PhysicsProcess()
   └─ Extend the route to 80 m
   └─ Simulator.ChooseAcceleration() → new speed
-  └─ Advance along the segment, lerp position, slerp rotation
+  └─ Advance along the segment, lerp position, slerp rotation, add the driver's drift
   └─ On arrival: next waypoint of the route
 
 Car reaches the end of the route
@@ -234,15 +254,20 @@ Player respawn → TrafficPool.ReturnAll()
 | `HardestBraking` | 8.0 m/s² | CarFollowing | Limit of the deceleration |
 | `MaxJoinBraking` | 1.5 m/s² | TrafficSimulator | Braking that a spawned car may cause |
 | `MinJoinSpeed` | 7.0 m/s | NpcCar | Lowest speed at which a car is spawned |
+| `MaxDrift` | 1.2 m | Driver | Largest distance to the middle of the lane; must stay below 1.5 m |
+| `MaxSpeedChange` | 0.2 | Driver | Largest change of the cruise speed, as a share of it |
+| `Calmest` | 0.5 | Driver | Share of both limits that the calmest driver uses |
+| `MinDriftDuration`, `MaxDriftDuration` | 1.6 s, 3.2 s | Driver | Time for a drift by `MaxDrift`; shorter is more abrupt |
+| `MinSpeedDuration`, `MaxSpeedDuration` | 2.0 s, 5.0 s | Driver | Time for a speed change by `MaxSpeedChange` |
 | `GreenDuration` | 8.0s | TrafficLightController | Green phase length |
 | `YellowDuration` | 2.0s | TrafficLightController | Yellow phase length |
 | `AllRedDuration` | 1.0s | TrafficLightController | All-red clearance interval |
 
 ## Verification
 
-`dotnet test tests/Traffic.Tests` tests `CarFollowing` without the engine: headway, queues, stops at a line.
+`dotnet test tests/Traffic.Tests` tests `CarFollowing` and `Driver` without the engine: headway, queues, stops at a line, limits and smoothness of the drift, distances with restless drivers.
 
-`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: overlaps, gaps, headways, trains, jumps, braking, red lights and standing times. With `ride` it moves the board down the street, so that chunks are recycled. One run takes about 25 s:
+`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: overlaps, gaps, headways, trains, jumps, braking, red lights, standing times and how far cars leave the straight line they were on 2 s before. With `ride` it moves the board down the street, so that chunks are recycled. One run takes about 25 s:
 
 ```bash
 godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride seed=1
@@ -256,6 +281,8 @@ godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride
 | `assets/Scripts/NpcCar.cs` | Vehicle: route planning, movement between waypoints, cross-chunk transitions |
 | `assets/Scripts/TrafficSimulator.cs` | Spacing: cars ahead, stop lines, junctions, room for spawned cars |
 | `assets/Scripts/Traffic/CarFollowing.cs` | Engine-free following model and its tuning |
+| `assets/Scripts/Traffic/Driver.cs` | Engine-free drift in the lane and changes of speed |
+| `assets/Scripts/Traffic/SmoothNoise.cs` | Engine-free smooth random value used by `Driver` |
 | `assets/Scripts/TrafficPool.cs` | Object pool: checkout, return, simulator wiring |
 | `assets/Scripts/TrafficSpawner.cs` | Per-chunk spawner: timer-based spawning at waypoints |
 | `assets/Scripts/TrafficLight.cs` | Individual signal: state + emissive color |
@@ -266,5 +293,5 @@ godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride
 | `assets/Scripts/HillChunk.cs` | Chunk container: spawner export, traffic initialization |
 | `assets/Scenes/HillChunk.tscn` | Chunk scene: 14 waypoints, intersection, traffic signals |
 | `assets/Scenes/level.tscn` | Level root: TrafficPool, ChunkCycler wiring |
-| `tests/Traffic.Tests` | Tests of `CarFollowing` |
+| `tests/Traffic.Tests` | Tests of `CarFollowing` and `Driver` |
 | `tools/traffic_check.gd` | Headless check of the spacing in the level |

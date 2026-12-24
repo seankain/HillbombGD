@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Godot;
+using HillBomb3d.Traffic;
 
 public delegate void CarReachedSinkEventHandler(NpcCar car);
 
@@ -22,6 +23,10 @@ public partial class NpcCar : AnimatableBody3D
 	[Export]
 	public float RearLength = 5.8f;
 
+	/// <summary>From the front axle, which is at the car's origin, to the rear axle, m.</summary>
+	[Export]
+	public float Wheelbase = 4.35f;
+
 	public TrafficWaypoint CurrentWaypoint { get; private set; }
 	public TrafficWaypoint TargetWaypoint => _route.Count > 0 ? _route[0] : null;
 
@@ -30,8 +35,8 @@ public partial class NpcCar : AnimatableBody3D
 
 	public float Speed { get; private set; }
 
-	/// <summary>Speed on a free road, m/s.</summary>
-	public float CruiseSpeed { get; private set; }
+	/// <summary>Speed on a free road, m/s. It varies over time, see <see cref="Driver"/>.</summary>
+	public float CruiseSpeed => _driver?.CruiseSpeed ?? 0.0f;
 
 	/// <summary>Distance driven since <see cref="CurrentWaypoint"/>, m.</summary>
 	public float DistanceDriven { get; private set; }
@@ -40,7 +45,8 @@ public partial class NpcCar : AnimatableBody3D
 	public float DistanceToTarget => _segmentLength - DistanceDriven;
 
 	/// <summary>
-	/// Where the car is between its waypoints. The node's own position follows a physics step later.
+	/// Where the car is between its waypoints, in the middle of the lane. The node itself is up to
+	/// <see cref="Driver.MaxDrift"/> to the side, and follows a physics step later.
 	/// </summary>
 	public Vector3 RoadPosition => CurrentWaypoint.GlobalPosition.Lerp(TargetWaypoint.GlobalPosition, DistanceDriven / _segmentLength);
 
@@ -50,6 +56,7 @@ public partial class NpcCar : AnimatableBody3D
 	public event CarReachedSinkEventHandler CarReachedSink;
 
 	private readonly List<TrafficWaypoint> _route = new();
+	private Driver _driver;
 	private bool _active;
 	private float _segmentLength;
 	private TrafficSimulator _simulator;
@@ -77,6 +84,7 @@ public partial class NpcCar : AnimatableBody3D
 
 		PlanRoute();
 		float dt = (float)delta;
+		_driver.Wait(dt);
 		float acceleration = _simulator?.ChooseAcceleration(this) ?? 0.0f;
 		Speed = Mathf.Max(Speed + (acceleration * dt), 0.0f);
 		if (Speed > 0.0f)
@@ -86,14 +94,14 @@ public partial class NpcCar : AnimatableBody3D
 	}
 
 	/// <summary>
-	/// Places the car at a waypoint, driving at <paramref name="cruiseSpeed"/> or slower, as the
-	/// traffic ahead allows, and enables it. Returns false and leaves the car disabled if there is no
+	/// Places the car at a waypoint, with a driver who drives at about <paramref name="cruiseSpeed"/>,
+	/// and enables it. The car starts slower if the traffic ahead requires it. Returns false and leaves the car disabled if there is no
 	/// road ahead or not enough room in the traffic.
 	/// </summary>
 	public bool TryActivate(TrafficWaypoint startWaypoint, float cruiseSpeed)
 	{
 		CurrentWaypoint = startWaypoint;
-		CruiseSpeed = cruiseSpeed;
+		_driver = new Driver((int)_rng.Randi(), cruiseSpeed, Wheelbase);
 		_route.Clear();
 		PlanRoute();
 		if (TargetWaypoint == null)
@@ -103,7 +111,7 @@ public partial class NpcCar : AnimatableBody3D
 		}
 
 		StartSegment(0.0f);
-		Speed = cruiseSpeed;
+		Speed = CruiseSpeed;
 		while (_simulator != null && !_simulator.CanJoin(this))
 		{
 			Speed *= 0.8f;
@@ -116,7 +124,7 @@ public partial class NpcCar : AnimatableBody3D
 		_simulator?.Register(this);
 		_active = true;
 		_currentRotation = _targetRotation;
-		GlobalTransform = new Transform3D(new Basis(_targetRotation), startWaypoint.GlobalPosition);
+		GlobalTransform = ComputeTransform();
 
 		// Enabled only now: a body that is turned while it is in the physics space sweeps through the
 		// turn in one step and throws whatever is near.
@@ -150,7 +158,7 @@ public partial class NpcCar : AnimatableBody3D
 
 		_active = false;
 		Speed = 0f;
-		CruiseSpeed = 0f;
+		_driver = null;
 		CurrentWaypoint = null;
 		_route.Clear();
 		DistanceDriven = 0f;
@@ -179,6 +187,7 @@ public partial class NpcCar : AnimatableBody3D
 
 	private void Drive(float distance)
 	{
+		_driver.Drive(distance);
 		DistanceDriven += distance;
 		while (DistanceDriven >= _segmentLength)
 		{
@@ -193,7 +202,14 @@ public partial class NpcCar : AnimatableBody3D
 			StartSegment(DistanceDriven - _segmentLength);
 		}
 
-		GlobalTransform = new Transform3D(ComputeSmoothedBasis(DistanceDriven / _segmentLength), RoadPosition);
+		GlobalTransform = ComputeTransform();
+	}
+
+	/// <summary>Where the driver has steered the car: beside the middle of the lane and turned a little.</summary>
+	private Transform3D ComputeTransform()
+	{
+		Basis lane = ComputeSmoothedBasis(DistanceDriven / _segmentLength);
+		return new Transform3D(lane * new Basis(Vector3.Up, -_driver.Yaw), RoadPosition + (lane.X * _driver.Offset));
 	}
 
 	/// <summary>
