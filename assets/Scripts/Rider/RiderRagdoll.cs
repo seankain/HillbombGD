@@ -23,6 +23,11 @@ namespace HillBomb3d.Rider
 	/// with a narrow range; each turns its frame about the limb so that the crash pose's bend lies in
 	/// the hinge's plane. Where the crash pose still lies past a limit, that limit is widened to
 	/// include it so the joint does not snap.
+	/// <para>
+	/// In a fall at speed the joints' motors open the body out of the crash pose and swing the arms and
+	/// legs (<see cref="RagdollFlail"/>) until the body slows down. They turn the segments against each
+	/// other only, so they do not change the course of the body through the air.
+	/// </para>
 	/// </remarks>
 	[GlobalClass]
 	public partial class RiderRagdoll : Node
@@ -41,6 +46,12 @@ namespace HillBomb3d.Rider
 		[Export(PropertyHint.Layers3DPhysics)] public uint CollisionMask = 1u | (1u << 1);
 		/// <summary>Directions sampled to pick hull corners; each hull has at most this many points.</summary>
 		[Export(PropertyHint.Range, "16,256,1")] public int HullDirections = 96;
+		/// <summary>
+		/// Least radius of gyration of a body about each of its axes, m; 0 leaves the inertia to the hull.
+		/// The small segments' own, 0.04 to 0.1 m, lets them turn so easily that the solver does not
+		/// hold their joints within the limits under the load of the heavy ones.
+		/// </summary>
+		[Export] public float MinGyrationRadius = 0.1f;
 
 		[ExportGroup("Joints")]
 		/// <summary>Torque each joint resists turning with, per kg of the segment it carries, N·m/kg.</summary>
@@ -57,10 +68,18 @@ namespace HillBomb3d.Rider
 		/// </summary>
 		[Export(PropertyHint.Range, "0,1,0.05")] public float FeetMomentumFraction = 0.6f;
 
+		[ExportGroup("Flail")]
+		/// <summary>Strength of the rider's movements in a fast fall, share of the torques in <see cref="RagdollFlail"/>; 0 lets the body fall limp.</summary>
+		[Export(PropertyHint.Range, "0,2,0.05")] public float FlailStrength = 1f;
+		/// <summary>Swings of the arms and legs per second.</summary>
+		[Export(PropertyHint.Range, "0,4,0.1,suffix:Hz")] public float FlailRate = 1.5f;
+
 		private readonly List<RigidBody3D> _bodies = new List<RigidBody3D>();
 		private readonly List<Rid> _joints = new List<Rid>();
 		private readonly List<AnimationMixer> _stoppedMixers = new List<AnimationMixer>();
 		private readonly List<SkeletonModifier3D> _stoppedModifiers = new List<SkeletonModifier3D>();
+		private readonly FlailFade _flail = new FlailFade();
+		private float _flailSwings; // swings since the crash
 		private Skeleton3D _skeleton;
 		private Transform3D _riderRest;
 		private Rig _rig;
@@ -123,6 +142,7 @@ namespace HillBomb3d.Rider
 		{
 			if (Active)
 			{
+				Flail((float)delta);
 				SyncSkeleton();
 			}
 		}
@@ -164,6 +184,8 @@ namespace HillBomb3d.Rider
 			_board = board;
 			CreateBodies(skeletonWorld, boneGlobals, velocityBefore, velocityAfter);
 			CreateJoints();
+			_flail.Start(velocityBefore.Length());
+			_flailSwings = 0f;
 			Active = true;
 		}
 
@@ -372,9 +394,10 @@ namespace HillBomb3d.Rider
 				};
 				body.AddChild(new CollisionShape3D { Shape = _rig.Shapes[k], Transform = _rig.ShapeTransforms[k] });
 				AddChild(body);
+				RaiseInertia(body);
 
 				Vector3 velocity = RagdollMath.LaunchVelocity(
-					ToNumerics(velocityBefore), ToNumerics(velocityAfter), _rig.HeightFraction[k], FeetMomentumFraction).ToGodot();
+					velocityBefore.ToNumerics(), velocityAfter.ToNumerics(), _rig.HeightFraction[k], FeetMomentumFraction).ToGodot();
 				body.LinearVelocity = velocity;
 				_bodies.Add(body);
 			}
@@ -394,6 +417,21 @@ namespace HillBomb3d.Rider
 					_board.AddCollisionExceptionWith(_bodies[a]);
 				}
 			}
+		}
+
+		/// <summary>Raises the inertia that <paramref name="body"/> has from its hull to at least that of <see cref="MinGyrationRadius"/>, axis by axis.</summary>
+		private void RaiseInertia(RigidBody3D body)
+		{
+			if (MinGyrationRadius <= 0f)
+			{
+				return;
+			}
+
+			Basis axes = body.GlobalTransform.Basis;
+			Basis inverseInWorld = PhysicsServer3D.BodyGetDirectState(body.GetRid()).InverseInertiaTensor;
+			Basis tensor = (axes.Inverse() * inverseInWorld * axes).Inverse();
+			float least = body.Mass * MinGyrationRadius * MinGyrationRadius;
+			body.Inertia = new Vector3(Mathf.Max(tensor.X.X, least), Mathf.Max(tensor.Y.Y, least), Mathf.Max(tensor.Z.Z, least));
 		}
 
 		private void CreateJoints()
@@ -468,15 +506,8 @@ namespace HillBomb3d.Rider
 			PhysicsServer3D.HingeJointSetFlag(joint, PhysicsServer3D.HingeJointFlag.UseLimit, true);
 			PhysicsServer3D.HingeJointSetParam(joint, PhysicsServer3D.HingeJointParam.LimitLower, lower);
 			PhysicsServer3D.HingeJointSetParam(joint, PhysicsServer3D.HingeJointParam.LimitUpper, upper);
-			if (friction > 0f)
-			{
-				// As for the six-DOF joints, a motor toward standing still acts as friction. The hinge
-				// takes the motor's limit as an impulse per physics step.
-				PhysicsServer3D.HingeJointSetFlag(joint, PhysicsServer3D.HingeJointFlag.EnableMotor, true);
-				PhysicsServer3D.HingeJointSetParam(joint, PhysicsServer3D.HingeJointParam.MotorTargetVelocity, 0f);
-				PhysicsServer3D.HingeJointSetParam(joint, PhysicsServer3D.HingeJointParam.MotorMaxImpulse,
-					friction / Engine.PhysicsTicksPerSecond);
-			}
+			PhysicsServer3D.HingeJointSetFlag(joint, PhysicsServer3D.HingeJointFlag.EnableMotor, true);
+			SetHingeMotor(joint, 0f, friction);
 		}
 
 		/// <summary>The child's rotation relative to its parent in joint <paramref name="k"/>'s frame, as the joint measures it, radians.</summary>
@@ -490,8 +521,7 @@ namespace HillBomb3d.Rider
 		{
 			Basis frameOnParent = parent.Orthonormalized() * _jointInParent[k];
 			Basis frameOnChild = child.Orthonormalized() * _jointInChild[k];
-			Quaternion relative = (frameOnParent.Inverse() * frameOnChild).GetRotationQuaternion();
-			return new System.Numerics.Quaternion(relative.X, relative.Y, relative.Z, relative.W);
+			return (frameOnParent.Inverse() * frameOnChild).GetRotationQuaternion().ToNumerics();
 		}
 
 		private static void SetAxis(Rid joint, Vector3.Axis axis, AngleRange allowed, float friction)
@@ -503,13 +533,65 @@ namespace HillBomb3d.Rider
 			PhysicsServer3D.Generic6DofJointSetFlag(joint, axis, PhysicsServer3D.G6DofJointAxisFlag.EnableAngularLimit, true);
 			PhysicsServer3D.Generic6DofJointSetParam(joint, axis, PhysicsServer3D.G6DofJointAxisParam.AngularLowerLimit, lower);
 			PhysicsServer3D.Generic6DofJointSetParam(joint, axis, PhysicsServer3D.G6DofJointAxisParam.AngularUpperLimit, upper);
-			if (friction > 0f)
+			PhysicsServer3D.Generic6DofJointSetFlag(joint, axis, PhysicsServer3D.G6DofJointAxisFlag.EnableMotor, true);
+			SetAxisMotor(joint, axis, 0f, friction);
+		}
+
+		/// <summary>
+		/// Drives the joints toward the flail's pose of this step, with less torque as the flail fades; in
+		/// the end only the joints' friction is left.
+		/// </summary>
+		private void Flail(float dt)
+		{
+			if (_flail.Over)
 			{
-				// A motor that drives the joint toward standing still, with limited torque, acts as joint friction.
-				PhysicsServer3D.Generic6DofJointSetFlag(joint, axis, PhysicsServer3D.G6DofJointAxisFlag.EnableMotor, true);
-				PhysicsServer3D.Generic6DofJointSetParam(joint, axis, PhysicsServer3D.G6DofJointAxisParam.AngularMotorTargetVelocity, 0f);
-				PhysicsServer3D.Generic6DofJointSetParam(joint, axis, PhysicsServer3D.G6DofJointAxisParam.AngularMotorForceLimit, friction);
+				return;
 			}
+
+			_flail.Update(Pelvis.LinearVelocity.Length(), dt);
+			_flailSwings += FlailRate * dt;
+			float strength = FlailStrength * _flail.Strength;
+			IReadOnlyList<RagdollSegmentSpec> specs = RiderRagdollRig.Segments;
+			for (int k = 1; k < _bodies.Count; k++)
+			{
+				Basis parent = _bodies[_rig.ParentSegment[k]].GlobalTransform.Basis;
+				Basis child = _bodies[k].GlobalTransform.Basis;
+				FlailJoint joint = RagdollFlail.Joints[k];
+				JointAngles target = joint.Target(_flailSwings);
+				float torque = (JointFrictionPerKg * _bodies[k].Mass) + (strength * joint.TorquePerKg * TotalMass);
+				float share = Mathf.Min(strength, 1f);
+				if (specs[k].Kind == JointKind.Hinge)
+				{
+					SetHingeMotor(_joints[k - 1], share * RagdollFlail.HingeRate(RelativeAngles(k, parent, child).SwingZ, target), torque);
+				}
+				else
+				{
+					Vector3 rate = share * RagdollFlail.Rate(RelativeRotation(k, parent, child), target).ToGodot();
+					SetAxisMotor(_joints[k - 1], Vector3.Axis.X, rate.X, torque);
+					SetAxisMotor(_joints[k - 1], Vector3.Axis.Y, rate.Y, torque);
+					SetAxisMotor(_joints[k - 1], Vector3.Axis.Z, rate.Z, torque);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Turns a hinge's child at <paramref name="rate"/>, rad/s about the joint's Z axis, with at most
+		/// <paramref name="torque"/>, N·m. At a rate of 0 the motor holds the joint still, which is its friction.
+		/// </summary>
+		private static void SetHingeMotor(Rid joint, float rate, float torque)
+		{
+			// Under Jolt the child turns the other way about the axis than the sign says, as with the
+			// limits, and the hinge takes the torque as an impulse per physics step.
+			PhysicsServer3D.HingeJointSetParam(joint, PhysicsServer3D.HingeJointParam.MotorTargetVelocity, -rate);
+			PhysicsServer3D.HingeJointSetParam(joint, PhysicsServer3D.HingeJointParam.MotorMaxImpulse,
+				torque / Engine.PhysicsTicksPerSecond);
+		}
+
+		/// <summary>The same for one axis of a six-DOF joint; the rate is about the axis of the child's joint frame.</summary>
+		private static void SetAxisMotor(Rid joint, Vector3.Axis axis, float rate, float torque)
+		{
+			PhysicsServer3D.Generic6DofJointSetParam(joint, axis, PhysicsServer3D.G6DofJointAxisParam.AngularMotorTargetVelocity, -rate);
+			PhysicsServer3D.Generic6DofJointSetParam(joint, axis, PhysicsServer3D.G6DofJointAxisParam.AngularMotorForceLimit, torque);
 		}
 
 		private void FreeJoints()
@@ -604,8 +686,8 @@ namespace HillBomb3d.Rider
 			}
 
 			RagdollMath.BodyAxes(
-				ToNumerics(restGlobal[axisBones[0]].Origin), ToNumerics(restGlobal[axisBones[1]].Origin),
-				ToNumerics(restGlobal[axisBones[2]].Origin), ToNumerics(restGlobal[axisBones[3]].Origin),
+				restGlobal[axisBones[0]].Origin.ToNumerics(), restGlobal[axisBones[1]].Origin.ToNumerics(),
+				restGlobal[axisBones[2]].Origin.ToNumerics(), restGlobal[axisBones[3]].Origin.ToNumerics(),
 				out System.Numerics.Vector3 up, out System.Numerics.Vector3 right, out System.Numerics.Vector3 forward);
 
 			var rig = new Rig
@@ -623,7 +705,7 @@ namespace HillBomb3d.Rider
 			rig.JointInChild[0] = Basis.Identity;
 			for (int k = 1; k < specs.Count; k++)
 			{
-				System.Numerics.Vector3 along = ToNumerics(restGlobal[endBone[k]].Origin - restGlobal[segmentBone[k]].Origin);
+				System.Numerics.Vector3 along = (restGlobal[endBone[k]].Origin - restGlobal[segmentBone[k]].Origin).ToNumerics();
 				System.Numerics.Vector3 hinge = specs[k].Hinge == JointHinge.RiderUp ? up : right;
 				JointFrame frame = RagdollMath.Frame(along, hinge, forward);
 				var joint = new Basis(frame.X.ToGodot(), frame.Y.ToGodot(), frame.Z.ToGodot());
@@ -631,7 +713,7 @@ namespace HillBomb3d.Rider
 				rig.JointInChild[k] = restGlobal[segmentBone[k]].Basis.Inverse() * joint;
 			}
 
-			float[] heights = segmentBone.Select(b => System.Numerics.Vector3.Dot(ToNumerics(restGlobal[b].Origin), up)).ToArray();
+			float[] heights = segmentBone.Select(b => System.Numerics.Vector3.Dot(restGlobal[b].Origin.ToNumerics(), up)).ToArray();
 			float low = heights.Min();
 			float high = heights.Max();
 			for (int k = 0; k < specs.Count; k++)
@@ -764,7 +846,7 @@ namespace HillBomb3d.Rider
 						continue;
 					}
 
-					clouds[bindOwner[best]].Add(ToNumerics(bindToSegment[best] * vertices[v]));
+					clouds[bindOwner[best]].Add((bindToSegment[best] * vertices[v]).ToNumerics());
 				}
 			}
 		}
@@ -808,19 +890,6 @@ namespace HillBomb3d.Rider
 			}
 
 			return new Basis(axis / sin, Mathf.Atan2(sin, cos));
-		}
-
-		private static System.Numerics.Vector3 ToNumerics(Vector3 v)
-		{
-			return new System.Numerics.Vector3(v.X, v.Y, v.Z);
-		}
-	}
-
-	internal static class NumericsConversions
-	{
-		public static Vector3 ToGodot(this System.Numerics.Vector3 v)
-		{
-			return new Vector3(v.X, v.Y, v.Z);
 		}
 	}
 }

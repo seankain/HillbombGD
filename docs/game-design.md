@@ -18,7 +18,7 @@ An arcade-style skateboarding game where the player bombs down an endless San Fr
 |-------|--------|
 | W | On flat ground push, up to 6 m/s (22 km/h); downhill, or from that speed on, tuck while held: faster, but turns less |
 | A / D | Lean left / right (steering) |
-| Shift + A / D | Powerslide on the ground; spin in the air |
+| Shift + A / D | Powerslide on the ground; spin in the air. After half a turn the board rolls backward, and the rider turns toward the direction of travel |
 | Space | Jump / ollie |
 | R | Reset / respawn; after a crash, ends the fall or the replay |
 
@@ -46,7 +46,7 @@ Score increases proportional to distance traveled down the hill. Resets to zero 
 
 A crash occurs when a collision's impact force exceeds a threshold. Light bumps (glancing off a trash can, clipping a curb) should jostle the player but not end the run. Head-on collisions with cars, walls, or pedestrians at speed should crash.
 
-The crash bail is implemented in `BoardController`: after `MoveAndSlide()`, each slide collision's closing speed (relative velocity into the surface) is scaled by mass to an impact force. Near-vertical contacts (floors, landings) are ignored so only roughly head-on impacts crash. Obstacles that can be knocked away, such as the recycling bin, take part of the board's momentum instead of stopping it, and the impact counts only the mass that gives way: a hit on a 30 kg bin is a crash from 21 m/s, one on a wall from 6 m/s (see [obstacles.md](obstacles.md#contact-with-the-board)). Above `CrashImpactThreshold` the rider enters a bail: input is ignored, the rider leaves the board as a ragdoll with the momentum of the ride, and the board slides on alone. Without a `CrashReplay` node the rider respawns after `CrashBailDuration`.
+The crash bail is implemented in `BoardController`: after `MoveAndSlide()`, each slide collision's closing speed (relative velocity into the surface) is scaled by mass to an impact force. Near-vertical contacts (floors, landings) are ignored so only roughly head-on impacts crash. Obstacles that can be knocked away, such as the recycling bin, take part of the board's momentum instead of stopping it, and the impact counts only the mass that gives way: a hit on a 30 kg bin is a crash from 21 m/s, one on a wall from 6 m/s (see [obstacles.md](obstacles.md#contact-with-the-board)). Above `CrashImpactThreshold` the rider enters a bail: input is ignored, the rider leaves the board with the momentum of the ride as a ragdoll, which opens out of the pose of the crash and flails until it has slowed down, and the board slides on alone. Without a `CrashReplay` node the rider respawns after `CrashBailDuration`.
 
 ### Crash Replay
 

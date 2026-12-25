@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Engine-free tests of the crash replay (frame buffer, playhead, rest detection, pose
-    interpolation, the replay camera's pan and zoom, the fade) and of the rider ragdoll's rig and
-    joint geometry. Compiles those sources directly; not part of HillBomb3d.sln, so Godot builds
-    skip it.
+    interpolation, the replay camera's pan and zoom, the fade) and of the rider ragdoll's rig,
+    joint geometry and flail. Compiles those sources directly; not part of HillBomb3d.sln, so Godot
+    builds skip it.
     Run: dotnet test tests/CrashReplay.Tests
   -->
   <PropertyGroup>
@@ -17,6 +17,7 @@
     <Compile Include="../../assets/Scripts/Replay/Core/**/*.cs" Link="Replay/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../../assets/Scripts/Rider/RagdollRig.cs" Link="Rider/RagdollRig.cs" />
     <Compile Include="../../assets/Scripts/Rider/RagdollMath.cs" Link="Rider/RagdollMath.cs" />
+    <Compile Include="../../assets/Scripts/Rider/RagdollFlail.cs" Link="Rider/RagdollFlail.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
