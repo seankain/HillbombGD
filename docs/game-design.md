@@ -19,7 +19,7 @@ An arcade-style skateboarding game where the player bombs down an endless San Fr
 | W | On flat ground push, up to 6 m/s (22 km/h); downhill, or from that speed on, tuck while held: faster, but turns less |
 | A / D | Lean left / right (steering) |
 | Shift + A / D | Powerslide on the ground; spin in the air. After half a turn the board rolls backward, and the rider turns toward the direction of travel |
-| Space | Jump / ollie |
+| Space | Ollie: pops the tail and jumps, with the feet on the board; also off a rail |
 | R | Reset / respawn; after a crash, ends the fall or the replay |
 
 During the crash replay (the camera tracks the rider from the crash site until the first look or move):

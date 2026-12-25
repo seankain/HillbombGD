@@ -1,14 +1,18 @@
 extends RefCounted
 
-## Poses the rider clips that have no source animation: "Push" and "Tuck".
+## Poses the rider clips that have no source animation of their own: "Push", "Tuck", "Ollie" and "Land".
 ##
-## Used by bake_rider_animations.gd. Both clips start from the baked "Ride" pose, and "Push" also ends
-## with it, so the stances follow each other without a jump. The keys below give offsets from that
-## pose in model space: +X toward the nose (the rider's left), +Y up, +Z the way the rider faces (the
-## board's right side). The legs follow the hips and the feet with a two-bone IK, so a foot that is on
-## the deck stays where it is.
+## Used by bake_rider_animations.gd. All but "Land" start from the baked "Ride" pose, "Push" and "Land"
+## end with it, and "Land" starts where "Ollie" ends, so the stances follow each other without a jump.
+## The keys below give offsets from the riding pose in model space: +X toward the nose (the rider's
+## left), +Y up, +Z the way the rider faces (the board's right side). The legs follow the hips and the
+## feet with a two-bone IK, so a foot that is on the deck stays where it is.
 ##
-## Keys, one Vector3 per time, joined by monotone cubic curves that do not overshoot:
+## In the source one foot of the riding pose hovers over the deck, so stand() first puts both soles down
+## to the height of the lower one, by the vertices of the mesh.
+##
+## Keys, joined by monotone cubic curves that do not overshoot: a list with one Vector3 per time in
+## "times", s, a dictionary of time and Vector3, or one Vector3 for the whole clip:
 ##   hips                 shift of the hips, m
 ##   pelvis, chest, head  turn toward the nose, lean forward, tilt to the right, degrees; the spine and
 ##                        the neck are spread between them
@@ -18,12 +22,25 @@ extends RefCounted
 ##                        shift of the ball of the foot, m
 ##   left_foot, right_foot
 ##                        turn toward the nose, heel lift, toe bend, degrees, about the ball
+## With "on_deck" both feet are moved up or down in every pose until their soles touch the deck.
 
 const RIDE_ARMS := {
 	"left_arm": Vector3(0.57, -0.72, 0.41),
 	"left_forearm": Vector3(0.63, -0.68, 0.36),
 	"right_arm": Vector3(-0.75, -0.65, 0.08),
 	"right_forearm": Vector3(-0.26, -0.86, 0.43),
+}
+
+## Arms and feet at the touchdown, where "Ollie" ends and "Land" starts: the feet above the bolts.
+const LANDING := {
+	"left_arm": Vector3(0.80, -0.39, 0.45),
+	"left_forearm": Vector3(0.25, 0.25, 0.94),
+	"right_arm": Vector3(-0.90, -0.27, 0.08),
+	"right_forearm": Vector3(-0.55, 0.51, 0.66),
+	"left_ball": Vector3(0.145, 0.0, 0.0),
+	"left_foot": Vector3(16, 0, 0),
+	"right_ball": Vector3(-0.10, 0.0, -0.03),
+	"right_foot": Vector3.ZERO,
 }
 
 const CLIPS := {
@@ -87,7 +104,8 @@ const CLIPS := {
 	"Tuck": {
 		"length": 0.4,
 		"loop": false,
-		"times": [0.0, 1.0],
+		"on_deck": true,
+		"times": [0.0, 0.4],
 		"hips": [Vector3.ZERO, Vector3(-0.04, -0.34, -0.045)],
 		"pelvis": [Vector3.ZERO, Vector3(48, 32, 0)],
 		"chest": [Vector3.ZERO, Vector3(76, 80, 0)],
@@ -98,12 +116,112 @@ const CLIPS := {
 		"right_forearm": [RIDE_ARMS.right_forearm, Vector3(-0.05, -0.99, 0.08)],
 		"left_ball": Vector3.ZERO,
 		"left_foot": [Vector3.ZERO, Vector3(25, 0, 0)],
-		"right_ball": [Vector3.ZERO, Vector3(0.0, -0.014, 0.0)],
+		"right_ball": Vector3.ZERO,
 		"right_foot": [Vector3.ZERO, Vector3(20, 14, 14)],
+	},
+	# An ollie, from the pop to the touchdown. BoardController pitches the board under the feet, tail
+	# down at first and level from "tucked" on; the feet stay on the deck and are given here for a
+	# level one. The board shoots up at once, so in the first tenth of a second the legs give way as
+	# fast, and the hips gather speed on their own. The back foot goes to the tail and pops it off its
+	# ball; the front foot slides up to the front bolts while it levels the board, and the knees come up
+	# to the chest. From "tucked" to "reach" the clip is stretched over the flight; then the legs reach
+	# for the ground. In a flight shorter than the clip all of it from "popped" on runs faster.
+	"Ollie": {
+		"fps": 60.0,
+		"length": 0.75,
+		"loop": false,
+		"on_deck": true,
+		"markers": {"popped": 0.10, "tucked": 0.38, "reach": 0.50},
+		"hips": {
+			0.0: Vector3.ZERO, 0.017: Vector3(-0.01, -0.079, 0.0), 0.033: Vector3(-0.02, -0.139, -0.005),
+			0.05: Vector3(-0.035, -0.187, -0.01), 0.067: Vector3(-0.04, -0.21, -0.012), 0.10: Vector3(-0.04, -0.242, -0.015),
+			0.22: Vector3(-0.02, -0.333, -0.035), 0.38: Vector3(0.0, -0.405, -0.055), 0.50: Vector3(0.0, -0.35, -0.045),
+			0.75: Vector3(0.0, -0.10, -0.02),
+		},
+		"pelvis": {
+			0.0: Vector3.ZERO, 0.06: Vector3(0, 6, 8), 0.12: Vector3(2, 13, 9), 0.25: Vector3(5, 21, 4),
+			0.38: Vector3(6, 25, 0), 0.50: Vector3(5, 20, 0), 0.75: Vector3(3, 9, 0),
+		},
+		"chest": {
+			0.0: Vector3.ZERO, 0.06: Vector3(3, 8, 10), 0.13: Vector3(8, 20, 13), 0.25: Vector3(12, 32, 5),
+			0.38: Vector3(14, 37, 0), 0.50: Vector3(12, 30, 0), 0.75: Vector3(8, 17, 0),
+		},
+		"head": {0.0: Vector3.ZERO, 0.12: Vector3(0, 10, 0), 0.38: Vector3(0, 13, 0), 0.75: Vector3(0, 12, 0)},
+		"left_arm": {
+			0.0: RIDE_ARMS.left_arm, 0.10: Vector3(0.78, -0.50, 0.38), 0.22: Vector3(0.84, -0.18, 0.51),
+			0.38: Vector3(0.82, -0.11, 0.56), 0.50: Vector3(0.83, -0.18, 0.52), 0.75: LANDING.left_arm,
+		},
+		"left_forearm": {
+			0.0: RIDE_ARMS.left_forearm, 0.10: Vector3(0.45, -0.05, 0.89), 0.22: Vector3(0.15, 0.55, 0.82),
+			0.38: Vector3(0.08, 0.72, 0.69), 0.50: Vector3(0.12, 0.55, 0.83), 0.75: LANDING.left_forearm,
+		},
+		"right_arm": {
+			0.0: RIDE_ARMS.right_arm, 0.10: Vector3(-0.88, -0.47, -0.05), 0.22: Vector3(-0.95, 0.02, -0.18),
+			0.38: Vector3(-0.92, 0.11, -0.27), 0.50: Vector3(-0.94, 0.05, -0.15), 0.75: LANDING.right_arm,
+		},
+		"right_forearm": {
+			0.0: RIDE_ARMS.right_forearm, 0.10: Vector3(-0.56, -0.25, 0.79), 0.22: Vector3(-0.50, 0.83, 0.25),
+			0.38: Vector3(-0.45, 0.89, -0.07), 0.50: Vector3(-0.50, 0.84, 0.21), 0.75: LANDING.right_forearm,
+		},
+		"left_ball": {0.0: Vector3.ZERO, 0.08: Vector3.ZERO, 0.30: LANDING.left_ball},
+		"left_foot": {
+			0.0: Vector3.ZERO, 0.12: Vector3(18, 4, 4), 0.22: Vector3(24, 5, 5), 0.38: Vector3(18, 2, 2),
+			0.75: LANDING.left_foot,
+		},
+		"right_ball": {
+			0.0: Vector3.ZERO, 0.067: Vector3(-0.155, 0.0, -0.03), 0.22: Vector3(-0.165, 0.0, -0.035),
+			0.50: Vector3(-0.14, 0.0, -0.035), 0.75: LANDING.right_ball,
+		},
+		"right_foot": {
+			0.0: Vector3.ZERO, 0.033: Vector3(0, 25, 25), 0.067: Vector3(0, 32, 32), 0.22: Vector3(-3, 9, 9),
+			0.38: Vector3(0, 2, 2), 0.75: LANDING.right_foot,
+		},
+	},
+	# The landing, from the touchdown to the riding stance. The hips come down with the speed of the
+	# fall and are caught by the knees until "absorbed"; then the rider stands up, and the feet move
+	# back to their places. Before the touchdown the first pose is held for a physics step, so that the
+	# clip can start at any moment within the step in which the board lands.
+	"Land": {
+		"fps": 60.0,
+		"hold": 1.0 / 60.0,
+		"length": 0.65,
+		"loop": false,
+		"on_deck": true,
+		"markers": {"touchdown": 0.0, "absorbed": 0.12},
+		"hips": {
+			0.0: Vector3(0.0, -0.10, -0.02), 0.017: Vector3(0.0, -0.205, -0.035), 0.033: Vector3(0.0, -0.285, -0.045),
+			0.05: Vector3(-0.005, -0.335, -0.052), 0.067: Vector3(-0.008, -0.36, -0.056), 0.12: Vector3(-0.01, -0.38, -0.06),
+			0.36: Vector3(0.0, -0.20, -0.03), 0.65: Vector3.ZERO,
+		},
+		"pelvis": {
+			0.0: Vector3(3, 9, 0), 0.05: Vector3(4, 18, 0), 0.12: Vector3(5, 26, 0), 0.36: Vector3(3, 14, 0), 0.65: Vector3.ZERO,
+		},
+		"chest": {
+			0.0: Vector3(8, 17, 0), 0.05: Vector3(10, 28, 0), 0.14: Vector3(13, 43, 0), 0.36: Vector3(7, 25, 0), 0.65: Vector3.ZERO,
+		},
+		"head": {0.0: Vector3(0, 12, 0), 0.14: Vector3(0, 10, 0), 0.65: Vector3.ZERO},
+		"left_arm": {
+			0.0: LANDING.left_arm, 0.20: Vector3(0.75, -0.58, 0.32), 0.40: Vector3(0.65, -0.68, 0.35), 0.65: RIDE_ARMS.left_arm,
+		},
+		"left_forearm": {
+			0.0: LANDING.left_forearm, 0.20: Vector3(0.50, -0.25, 0.83), 0.40: Vector3(0.59, -0.55, 0.59), 0.65: RIDE_ARMS.left_forearm,
+		},
+		"right_arm": {
+			0.0: LANDING.right_arm, 0.20: Vector3(-0.82, -0.56, 0.08), 0.40: Vector3(-0.77, -0.63, 0.08), 0.65: RIDE_ARMS.right_arm,
+		},
+		"right_forearm": {
+			0.0: LANDING.right_forearm, 0.20: Vector3(-0.42, -0.25, 0.87), 0.40: Vector3(-0.34, -0.66, 0.67), 0.65: RIDE_ARMS.right_forearm,
+		},
+		"left_ball": {0.0: LANDING.left_ball, 0.15: LANDING.left_ball, 0.60: Vector3.ZERO},
+		"left_foot": {0.0: LANDING.left_foot, 0.15: LANDING.left_foot, 0.60: Vector3.ZERO},
+		"right_ball": {0.0: LANDING.right_ball, 0.15: LANDING.right_ball, 0.60: Vector3.ZERO},
+		"right_foot": Vector3.ZERO,
 	},
 }
 
 const SPINE := ["Hips", "Spine02", "Spine01", "Spine"]
+const SIDES := ["Left", "Right"]
+const SOLE_THICKNESS := 0.03 # m, vertices of a foot this close to its lowest one can touch the ground
 
 var _skeleton: Skeleton3D
 var _to_model: Transform3D # skeleton to model space, without scale
@@ -111,10 +229,12 @@ var _order: Array[int] = [] # bones, parents first
 var _ride: Array[Transform3D] = [] # model space
 var _tracks := {} # bone -> rotation track path of the Ride clip
 var _hips_path: NodePath
+var _soles := {} # side -> vertices of the sole, each a list of [bone, place in the bone's space, weight]
+var _deck_height := 0.0 # m, model space
 
 
-## Reads the pose at the start of the baked "Ride" clip.
-func _init(skeleton: Skeleton3D, to_model: Transform3D, order: Array[int], ride: Animation) -> void:
+## Reads the pose at the start of the baked "Ride" clip and the soles of the rider's mesh.
+func _init(skeleton: Skeleton3D, to_model: Transform3D, order: Array[int], ride: Animation, mesh: MeshInstance3D) -> void:
 	_skeleton = skeleton
 	_to_model = to_model
 	_order = order
@@ -136,14 +256,32 @@ func _init(skeleton: Skeleton3D, to_model: Transform3D, order: Array[int], ride:
 		if bone == skeleton.find_bone(SPINE[0]):
 			local.origin = hips_position
 		_ride[bone] = _parent_pose(_ride, bone) * local
+	for side: String in SIDES:
+		_soles[side] = _read_sole(mesh, side)
 
 
-## Bakes a clip of CLIPS with the given number of keys per second.
+## Puts both soles down on the deck in the riding pose, at the height of the lower one, and writes the
+## moved leg into the "Ride" clip.
+func stand(ride: Animation) -> void:
+	_deck_height = minf(_sole_height(_ride, "Left"), _sole_height(_ride, "Right"))
+	for side: String in SIDES:
+		var pose := _ride.duplicate()
+		_pose_leg(pose, side, Vector3.ZERO, Vector3.ZERO, 0.0, true)
+		_ride = pose
+	for bone in _tracks:
+		var local: Basis = _parent_pose(_ride, bone).basis.inverse() * _ride[bone].basis
+		ride.track_set_key_value(ride.find_track(_tracks[bone], Animation.TYPE_ROTATION_3D), 0, local.get_rotation_quaternion())
+
+
+## Bakes a clip of CLIPS, with the given number of keys per second unless the clip has its own.
 func bake(clip_name: String, fps: float) -> Animation:
 	var clip: Dictionary = CLIPS[clip_name]
+	var hold: float = clip.get("hold", 0.0)
 	var anim := Animation.new()
-	anim.length = clip.length
+	anim.length = hold + clip.length
 	anim.loop_mode = Animation.LOOP_LINEAR if clip.loop else Animation.LOOP_NONE
+	for marker: String in clip.get("markers", {}):
+		anim.add_marker(marker, hold + clip.markers[marker])
 	var rotation_tracks := {}
 	for bone in _tracks:
 		rotation_tracks[bone] = anim.add_track(Animation.TYPE_ROTATION_3D)
@@ -152,14 +290,14 @@ func bake(clip_name: String, fps: float) -> Animation:
 	var hips_track := anim.add_track(Animation.TYPE_POSITION_3D)
 	anim.track_set_path(hips_track, _hips_path)
 
-	var count := roundi(clip.length * fps)
+	var count := roundi(anim.length * clip.get("fps", fps))
 	for i in count + 1:
+		var time := anim.length * i / count
 		var values := {}
 		for key in clip:
-			if key not in ["length", "loop", "times"]:
-				values[key] = _sample(clip, key, float(i) / count)
-		var pose := _pose(values)
-		var time: float = clip.length * i / count
+			if key not in ["fps", "hold", "length", "loop", "markers", "on_deck", "times"]:
+				values[key] = _sample(clip, key, maxf(time - hold, 0.0))
+		var pose := _pose(values, clip.get("on_deck", false))
 		for bone in rotation_tracks:
 			var local := _parent_pose(pose, bone).basis.inverse() * pose[bone].basis
 			anim.rotation_track_insert_key(rotation_tracks[bone], time, local.get_rotation_quaternion())
@@ -168,7 +306,7 @@ func bake(clip_name: String, fps: float) -> Animation:
 
 
 ## Bone poses in model space for one value of every key row.
-func _pose(v: Dictionary) -> Array[Transform3D]:
+func _pose(v: Dictionary, on_deck: bool) -> Array[Transform3D]:
 	var turns := {}
 	for i in SPINE.size():
 		turns[_skeleton.find_bone(SPINE[i])] = _turn(v.pelvis.lerp(v.chest, float(i) / (SPINE.size() - 1)))
@@ -178,8 +316,8 @@ func _pose(v: Dictionary) -> Array[Transform3D]:
 	var head := Basis(Vector3.UP, deg_to_rad(v.head.x)) * Basis(_left_of(look), deg_to_rad(v.head.y))
 	turns[_skeleton.find_bone("Head")] = head
 	turns[_skeleton.find_bone("neck")] = Basis(chest.get_rotation_quaternion().slerp(head.get_rotation_quaternion(), 0.5))
-	for side in ["Left", "Right"]:
-		var arm: String = side.to_lower()
+	for side: String in SIDES:
+		var arm := side.to_lower()
 		turns[_skeleton.find_bone(side + "Shoulder")] = chest
 		turns[_skeleton.find_bone(side + "Arm")] = chest * _aim(side + "Arm", side + "ForeArm", v[arm + "_arm"])
 		var forearm := chest * _aim(side + "ForeArm", side + "Hand", v[arm + "_forearm"])
@@ -196,13 +334,21 @@ func _pose(v: Dictionary) -> Array[Transform3D]:
 		var turn: Basis = turns.get(bone, turns.get(parent, Basis.IDENTITY))
 		turns[bone] = turn
 		pose[bone] = Transform3D(turn * _ride[bone].basis, origin)
-	_pose_leg(pose, "Left", v.left_ball, v.left_foot, v.pelvis.x)
-	_pose_leg(pose, "Right", v.right_ball, v.right_foot, v.pelvis.x)
+	_pose_leg(pose, "Left", v.left_ball, v.left_foot, v.pelvis.x, on_deck)
+	_pose_leg(pose, "Right", v.right_ball, v.right_foot, v.pelvis.x, on_deck)
 	return pose
 
 
+## Poses a leg by its foot; on the deck the foot is moved up or down until the sole touches it.
+func _pose_leg(pose: Array[Transform3D], side: String, ball_shift: Vector3, foot_turn: Vector3, pelvis_yaw: float, on_deck: bool) -> void:
+	_reach_foot(pose, side, ball_shift, foot_turn, pelvis_yaw)
+	if on_deck:
+		var gap := _sole_height(pose, side) - _deck_height
+		_reach_foot(pose, side, ball_shift + Vector3.DOWN * gap, foot_turn, pelvis_yaw)
+
+
 ## Puts the foot down by its ball and bends the knee to reach the ankle from the hip.
-func _pose_leg(pose: Array[Transform3D], side: String, ball_shift: Vector3, foot_turn: Vector3, pelvis_yaw: float) -> void:
+func _reach_foot(pose: Array[Transform3D], side: String, ball_shift: Vector3, foot_turn: Vector3, pelvis_yaw: float) -> void:
 	var thigh := _skeleton.find_bone(side + "UpLeg")
 	var shin := _skeleton.find_bone(side + "Leg")
 	var foot := _skeleton.find_bone(side + "Foot")
@@ -241,6 +387,51 @@ func _pose_leg(pose: Array[Transform3D], side: String, ball_shift: Vector3, foot
 	pose[toe] = Transform3D(yaw * Basis(across, deg_to_rad(foot_turn.y - foot_turn.z)) * _ride[toe].basis, ball)
 
 
+## The vertices of a foot's sole: those that its bones carry and that are lowest in the riding pose.
+func _read_sole(instance: MeshInstance3D, side: String) -> Array:
+	var foot_bones := [_skeleton.find_bone(side + "Foot"), _skeleton.find_bone(side + "ToeBase")]
+	var skin := instance.skin
+	var bones: Array[int] = []
+	for bind in skin.get_bind_count():
+		var bone_name := skin.get_bind_name(bind)
+		bones.append(_skeleton.find_bone(bone_name) if bone_name else skin.get_bind_bone(bind))
+	var foot := []
+	var lowest := INF
+	for surface in instance.mesh.get_surface_count():
+		var arrays := instance.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var binds: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var per_vertex := binds.size() / vertices.size()
+		for i in vertices.size():
+			var vertex := []
+			var strongest := i * per_vertex
+			for j in range(i * per_vertex, (i + 1) * per_vertex):
+				if weights[j] > weights[strongest]:
+					strongest = j
+				if weights[j] > 0.0:
+					vertex.append([bones[binds[j]], skin.get_bind_pose(binds[j]) * vertices[i], weights[j]])
+			if bones[binds[strongest]] in foot_bones:
+				foot.append(vertex)
+				lowest = minf(lowest, _skinned(_ride, vertex).y)
+	return foot.filter(func(vertex: Array) -> bool: return _skinned(_ride, vertex).y < lowest + SOLE_THICKNESS)
+
+
+## Height of the lowest point of a foot's sole, model space.
+func _sole_height(pose: Array[Transform3D], side: String) -> float:
+	var lowest := INF
+	for vertex: Array in _soles[side]:
+		lowest = minf(lowest, _skinned(pose, vertex).y)
+	return lowest
+
+
+func _skinned(pose: Array[Transform3D], vertex: Array) -> Vector3:
+	var place := Vector3.ZERO
+	for influence: Array in vertex:
+		place += influence[2] * (pose[influence[0]] * influence[1])
+	return place
+
+
 ## Turn toward the nose, lean forward and tilt to the right, in degrees.
 func _turn(angles: Vector3) -> Basis:
 	return Basis(Vector3.UP, deg_to_rad(angles.x)) * Basis(Vector3.RIGHT, deg_to_rad(angles.y)) * Basis(Vector3.BACK, deg_to_rad(angles.z))
@@ -273,30 +464,36 @@ func _parent_pose(pose: Array[Transform3D], bone: int) -> Transform3D:
 	return pose[parent] if parent >= 0 else _to_model
 
 
-## Value of a key row at a time of the clip, 0 to 1.
+## Value of a key row at a time of the clip, s.
 func _sample(clip: Dictionary, key: String, time: float) -> Vector3:
 	if clip[key] is Vector3:
 		return clip[key]
-	var times: Array = clip.times
-	var values: Array = clip[key]
+	var times := _times(clip, key)
+	var values: Array = clip[key].values() if clip[key] is Dictionary else clip[key]
+	if time >= times[-1]:
+		return values[-1]
 	var i := 0
 	while i < times.size() - 2 and time > times[i + 1]:
 		i += 1
 	var span: float = times[i + 1] - times[i]
 	var t: float = (time - times[i]) / span
-	var from := _tangent(clip, values, i) * span
-	var to := _tangent(clip, values, i + 1) * span
+	var from := _tangent(times, values, i, clip.loop) * span
+	var to := _tangent(times, values, i + 1, clip.loop) * span
 	var a: Vector3 = values[i]
 	var b: Vector3 = values[i + 1]
 	return a + t * (from + t * (3.0 * (b - a) - 2.0 * from - to + t * (from + to - 2.0 * (b - a))))
 
 
+## Times of the keys of a row, s.
+func _times(clip: Dictionary, key: String) -> Array:
+	return clip[key].keys() if clip[key] is Dictionary else clip.times
+
+
 ## Slope of a key row at a key: zero at a turning point and at the ends of a clip that does not loop,
 ## elsewhere the harmonic mean of the slopes on both sides, which keeps the curve between the keys.
-func _tangent(clip: Dictionary, values: Array, i: int) -> Vector3:
-	var times: Array = clip.times
+func _tangent(times: Array, values: Array, i: int, loop: bool) -> Vector3:
 	var last := times.size() - 1
-	if (i == 0 or i == last) and not clip.loop:
+	if (i == 0 or i == last) and not loop:
 		return Vector3.ZERO
 	var before := i - 1 if i > 0 else last - 1
 	var after := i if i < last else 0

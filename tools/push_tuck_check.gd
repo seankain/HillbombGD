@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tools/ride_check.gd"
 
 ## Headless check of the forward input in BoardController.tscn: pushes, the tuck and the clips the
 ## rider shows for them. The motion model alone is tested in tests/BoardPhysics.Tests.
@@ -23,20 +23,11 @@ extends SceneTree
 ##   godot --headless --path . --fixed-fps 60 -s res://tools/push_tuck_check.gd
 ## Exits with code 1 if a check fails.
 
-const BOARD_SCENE := "res://assets/Scenes/BoardController.tscn"
-const TIMEOUT := 12000 # steps, for all checks together
-
-const RIDING := 0 # RiderStance
-const PUSHING := 1
-const TUCKED := 2
-
-const STREET_SLOPE := 17.0 # degrees, as in level.tscn
 const STROKE_START := 0.3 # share of a push, as in SkateboardMotion
 const STROKE_END := 0.65
-const STEP := 1.0 / 60.0 # s
 const BLEND_STEPS := 15 # longer than the cross-fade between two clips
 const STAND_UP_STEPS := 40 # longer than the Tuck clip played backward and a cross-fade
-const OLLIE_STEPS := 180 # longer than the Ollie clip, in which the rider looks around, after a landing
+const LANDING_STEPS := 60 # longer than the Land clip and a cross-fade
 const POSE_TOLERANCE := 0.001 # m
 const LARGEST_MOVE := 0.12 # m per step, of any bone; the hands move the fastest, going down into the tuck
 const DECK_FOOT_TOLERANCE := 0.005 # m
@@ -45,19 +36,10 @@ const LEFT_PLACE_HIGHER := 0.009 # m, the left foot's place against the right on
 const FEET_ON_DECK_TOLERANCE := 0.03 # m, a foot in the tuck from its place in the riding stance, as it pivots
 const MIN_LOOK := 0.8 # cosine of the angle between the rider's look and the travel, seen from above
 
-var failures := 0
-var steps := 0
-var stage: Node3D
-var board: CharacterBody3D
-var player: AnimationPlayer
-var skeleton: Skeleton3D
-var shown: Array[Vector3] = [] # bone positions as drawn, after the leg IK, in the board's space
-var standing: Array[Vector3] = [] # the same in the riding stance
 var moved_in_jump := 0.0 # m, see jump_half_turn
 
 
-func _initialize() -> void:
-	await physics_frame
+func run_checks() -> void:
 	await check_pushes()
 	await check_steered_push()
 	await check_tap()
@@ -68,16 +50,6 @@ func _initialize() -> void:
 	await check_wall()
 	await check_crash(false)
 	await check_crash(true)
-	print("%s: %d failed checks" % ["FAIL" if failures > 0 else "PASS", failures])
-	quit(1 if failures > 0 else 0)
-
-
-func _physics_process(_delta: float) -> bool:
-	steps += 1
-	if steps > TIMEOUT:
-		print("FAIL: not finished after %d steps" % TIMEOUT)
-		quit(1)
-	return false
 
 
 func check_pushes() -> void:
@@ -186,7 +158,7 @@ func check_tuck() -> void:
 		speeds.append(board.get("Speed"))
 		if forward:
 			check("Forward from a standstill gives the tuck and no push", stances.keys() == [TUCKED])
-			lowered = bone_height("Head", standing) - bone_height("Head", shown)
+			lowered = place("Head", standing).y - place("Head", shown).y
 
 		# Both turn from the same speed.
 		await start(STREET_SLOPE)
@@ -233,8 +205,13 @@ func check_moves() -> void:
 	while not board.get("Grounded"):
 		await physics_frame
 	await run(2)
-	check("landed: clip %s, stance %d" % [player.assigned_animation, board.get("Stance")],
-		player.assigned_animation == "Tuck" and board.get("Stance") == TUCKED)
+	var landing := player.assigned_animation
+	var absorbed := 2
+	while player.assigned_animation == landing and absorbed < LANDING_STEPS:
+		await physics_frame
+		absorbed += 1
+	check("landed: clip %s, after %.2f s %s, stance %d" % [landing, absorbed * STEP, player.assigned_animation, board.get("Stance")],
+		landing == "Land" and player.assigned_animation == "Tuck" and absorbed * STEP < 0.2 and board.get("Stance") == TUCKED)
 
 	await run(STAND_UP_STEPS)
 	Input.action_press("Right")
@@ -255,7 +232,7 @@ func check_half_turn() -> void:
 	check("nose first the rider looks along the travel: %.2f" % look_along_travel(), look_along_travel() > MIN_LOOK and not board.get("Fakie"))
 	var turned: float = await jump_half_turn()
 	var moved := moved_in_jump
-	for i in OLLIE_STEPS:
+	for i in LANDING_STEPS:
 		moved = maxf(moved, await largest_move(1))
 		if player.assigned_animation == "Ride":
 			break
@@ -394,57 +371,6 @@ func check_crash(backward: bool) -> void:
 	check_standing()
 
 
-## A new board at rest on a plane that descends toward +Z, in the riding stance.
-func start(slope_deg: float) -> void:
-	for action in ["Forward", "Left", "Right", "SpeedRotate"]:
-		Input.action_release(action)
-	if stage != null:
-		stage.queue_free()
-		await physics_frame
-	stage = Node3D.new()
-	root.add_child(stage)
-	var tilt := Basis(Vector3.RIGHT, deg_to_rad(slope_deg))
-	add_box(Vector3(400.0, 1.0, 1000.0), Transform3D(tilt, tilt * Vector3(0.0, -0.5, 450.0)))
-	var respawn := Marker3D.new()
-	respawn.add_to_group("Respawn")
-	respawn.position = Vector3(0.0, 0.11, 0.0)
-	stage.add_child(respawn)
-
-	board = (load(BOARD_SCENE) as PackedScene).instantiate() as CharacterBody3D
-	board.set("floor_stop_on_slope", false)
-	board.set("SlideYawAngleDeg", 90.0)
-	board.set("RollingResistance", 0.0)
-	board.position = respawn.position
-	stage.add_child(board)
-	# It would pause the tree for its replay after the fall.
-	board.get_node("CrashReplay").process_mode = Node.PROCESS_MODE_DISABLED
-	player = board.get_node("Rider/RiderAnimationPlayer") as AnimationPlayer
-	skeleton = board.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	board.find_child("RiderLegIK", true, false).connect("modification_processed", _on_pose_shown)
-	while not board.get("Grounded") or shown.is_empty():
-		await physics_frame
-	await run(5)
-	standing = shown.duplicate()
-
-
-## Runs some physics steps and returns the speed after them.
-func run(count: int) -> float:
-	for i in count:
-		await physics_frame
-	return board.get("Speed")
-
-
-## Runs some physics steps and returns the farthest any bone moves in one of them, in the board's space.
-func largest_move(count: int) -> float:
-	var largest := 0.0
-	for i in count:
-		var before := shown.duplicate()
-		await physics_frame
-		for bone in shown.size():
-			largest = maxf(largest, shown[bone].distance_to(before[bone]))
-	return largest
-
-
 ## Jumps, turns the board by about half a turn in the air and returns the turn in degrees after the
 ## landing. The rider turns around in the air; moved_in_jump is the farthest any bone moves in a step.
 func jump_half_turn() -> float:
@@ -465,39 +391,6 @@ func jump_half_turn() -> float:
 	return turned
 
 
-func press_once(action: String) -> void:
-	Input.action_press(action)
-	await physics_frame
-	await physics_frame
-	Input.action_release(action)
-
-
-func add_box(size: Vector3, at: Transform3D) -> void:
-	var body := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	body.add_child(shape)
-	body.transform = at
-	stage.add_child(body)
-
-
-func _on_pose_shown() -> void:
-	var to_board := board.global_transform.affine_inverse() * skeleton.global_transform
-	shown.clear()
-	for bone in skeleton.get_bone_count():
-		shown.append(to_board * skeleton.get_bone_global_pose(bone).origin)
-
-
-func bone_height(bone: String, pose: Array[Vector3]) -> float:
-	return pose[skeleton.find_bone(bone)].y
-
-
-func rolls_backward() -> bool:
-	return absf(wrapf(float(board.get("BoardYaw")) - float(board.get("TravelYaw")), -PI, PI)) > 0.5 * PI
-
-
 ## From one bone to another as drawn, along the travel, m.
 func ahead(from: String, to: String) -> float:
 	return level_offset(from, to).dot(travel_direction())
@@ -513,7 +406,7 @@ func neck_ahead() -> float:
 
 
 func level_offset(from: String, to: String) -> Vector3:
-	var offset := board.global_basis * (shown[skeleton.find_bone(to)] - shown[skeleton.find_bone(from)])
+	var offset := board.global_basis * (place(to, shown) - place(from, shown))
 	return Vector3(offset.x, 0.0, offset.z)
 
 
@@ -524,16 +417,14 @@ func travel_direction() -> Vector3:
 
 ## Distance of the ball of a foot from its place in the riding stance, m.
 func foot_off_place(side: String) -> float:
-	var ball := skeleton.find_bone(side + "ToeBase")
-	return shown[ball].distance_to(standing[ball])
+	return place(side + "ToeBase", shown).distance_to(place(side + "ToeBase", standing))
 
 
 ## The same against the place's position on the deck as it is tilted now, m.
 func foot_off_deck(side: String) -> float:
 	var deck := board.get_node("skateboard_deck") as Node3D
 	var tilt := Transform3D(Basis(Vector3.RIGHT, float(board.get("ShownDeckTilt"))), Vector3.ZERO)
-	var ball := skeleton.find_bone(side + "ToeBase")
-	return shown[ball].distance_to(deck.transform * tilt * deck.transform.affine_inverse() * standing[ball])
+	return place(side + "ToeBase", shown).distance_to(deck.transform * tilt * deck.transform.affine_inverse() * place(side + "ToeBase", standing))
 
 
 ## Mean of both legs' bends at the hip and the knee together, degrees.
@@ -557,18 +448,10 @@ func joint_turn(ragdoll: Node, joints: Array, before: PackedVector3Array, after:
 
 ## How far the ball of a foot is below its place in the riding stance, m.
 func foot_drop(side: String) -> float:
-	return bone_height(side + "ToeBase", standing) - bone_height(side + "ToeBase", shown)
+	return place(side + "ToeBase", standing).y - place(side + "ToeBase", shown).y
 
 
 func check_standing() -> void:
-	var largest := 0.0
-	for bone in shown.size():
-		largest = maxf(largest, shown[bone].distance_to(standing[bone]))
+	var largest := farthest_apart(shown, standing)
 	check("the rider stands as before: clip %s, bones at most %.5f m away" % [player.assigned_animation, largest],
 		player.assigned_animation == "Ride" and largest < POSE_TOLERANCE)
-
-
-func check(text: String, ok: bool) -> void:
-	print("   %s %s" % ["ok  " if ok else "FAIL", text])
-	if not ok:
-		failures += 1

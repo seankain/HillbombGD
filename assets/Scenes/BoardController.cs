@@ -74,6 +74,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	[ExportGroup("Jump")]
 	[Export] public float JumpSpeed = 5f;           // m/s vertical impulse
 	[Export] public float FallGravityMultiplier = 2.5f; // extra gravity when falling
+	[Export(PropertyHint.Range, "0,60,1,suffix:°")] public float OlliePitchDeg = 42f; // steepest pitch of the board after the pop (visual only)
 
 	[ExportGroup("Crash Bail")]
 	[Export] public float CrashImpactThreshold = 450f; // closing speed × mass (kg·m/s) to count as a crash
@@ -108,9 +109,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// mask holds their layer, which the board's own mask leaves out: see <see cref="PushObstacles"/>.
 	/// </summary>
 	[Export] public ShapeCast3D ObstacleCast;
+	/// <summary>Traces the flight path of an ollie to the ground it will land on; see <see cref="PredictLanding"/>.</summary>
+	[Export] public RayCast3D LandingRay;
 
 	// Physics state ───────────────────────────────────────────────────────────
 	private readonly SkateboardMotion _motion = new SkateboardMotion();
+	private readonly OllieMotion _ollie = new OllieMotion(); // the board's pitch and the rider's clip in a jump
 	private SkateboardSetup _setup = SkateboardSetup.Street;
 	private BoardStepReport _lastStep; // last grounded step; zero in the air, on a rail and while crashed
 	private float _airVelY;     // m/s vertical when airborne
@@ -128,12 +132,17 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private float _riderLean;    // rad, rider's balance lean, positive right
 	private float _hipShift;     // m, rider's hip shift, positive right
 	private RiderStance _shownStance; // stance the rider's animation shows; an ollie shows Riding
+	private float _riderBlend;        // s left of the cross-fade into the rider's clip
+	private OllieClip _ollieClip;     // phases of the Ollie clip
+	private float _landTouchdown;     // s into the Land clip, when the board touches down
+	private float _landAbsorbed;      // s into it, when the rider has taken the landing
 	private RiderLegIK _legIK;
 	private RiderMirror _mirror; // turns the rider toward the tail when the board rolls backward
 	private RiderRagdoll _ragdoll;
 	private CollisionShape3D _riderShape;                           // the rider's capsule, used while riding
 	private CollisionShape3D[] _boardShapes = Array.Empty<CollisionShape3D>(); // deck and trucks, used while bailing
 	private Node3D _deckNode;
+	private Transform3D _deckRest = Transform3D.Identity;
 	private Node3D[] _deckParts = Array.Empty<Node3D>();
 	private Transform3D[] _deckPartsRest = Array.Empty<Transform3D>();
 	private Node3D[] _frontTruck = Array.Empty<Node3D>();
@@ -165,6 +174,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	public float DeckTilt => _motion.DeckTilt;
 	/// <summary>Deck tilt shown on the model, radians, positive right: the steering tilt plus the wobble shimmy.</summary>
 	public float ShownDeckTilt { get; private set; }
+	/// <summary>Pitch of the board shown on the model, radians, positive with the nose up; an ollie pitches it.</summary>
+	public float ShownDeckPitch { get; private set; }
 	/// <summary>Speed along the direction of travel, m/s.</summary>
 	public float Speed => _motion.Speed;
 	/// <summary>Direction of travel, radians; forward is (sin yaw, 0, cos yaw).</summary>
@@ -193,11 +204,19 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 	private const string RiderRideAnimation = "Ride";
 	private const string RiderOllieAnimation = "Ollie";
+	private const string RiderLandAnimation = "Land";
 	private const string RiderPushAnimation = "Push";
 	private const string RiderTuckAnimation = "Tuck";
 	private const float RiderBlendTime = 0.2f; // s, cross-fade between the rider's clips
+	private const float OllieBlendTime = 0.1f; // s, cross-fade from a push into an ollie and from an ollie into its landing
 	private const float RiderTurnTime = 0.3f;  // s, the rider turning toward the other end of the board
 	private const float OrientationRate = 12f; // 1/s, how fast the body follows the ground and heading
+	private const float StraightLegPitch = 10f; // degrees of pitch from which on the legs may stretch to the deck
+	private const float WheelRadius = 0.0272f; // m, from the truck rays' origins to the ground under the board
+	private const float RideHeight = 0.1f;     // m, of the body's origin above that ground
+	private const float LandingLookAhead = 1.5f; // s of the flight that are searched for the ground
+	private const int LandingLookSteps = 15;   // straight pieces that part of the flight path is traced in
+	private const float LandingMinNormalY = 0.5f; // steeper surfaces are walls, not landings
 
 	// Parts of skateboard_deck.glb. Its +X axis points to the nose, +Y up and +Z to the board's
 	// right; the "2" truck sits at the nose.
@@ -238,10 +257,13 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_motion.Reset(0f);
 		CacheVisualParts();
 
-		// The riding stance, the start of the clip that plays first, shows the mirror where the feet stand.
+		// The riding stance, the start of the clip that plays first, shows the modifiers where the feet stand.
 		_riderAnimPlayer?.Play(RiderRideAnimation);
 		_riderAnimPlayer?.Advance(0.0);
 		_mirror?.CaptureStance();
+		PoseRiderLegs(Transform3D.Identity);
+		_legIK?.CaptureStance();
+		ReadOllieClips();
 	}
 
 	public override void _Input(InputEvent @event)
@@ -264,6 +286,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 		// Read every step so that edits to the resource apply while the game runs.
 		_setup = Setup?.ToSetup() ?? SkateboardSetup.Street;
+		_riderBlend = Mathf.Max(_riderBlend - dt, 0f);
 
 		// While bailing from a crash the player has no control over board or
 		// camera; just let the board settle until the bail timer elapses.
@@ -316,7 +339,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			{
 				_airVelY = JumpSpeed;
 				jumping = true;
-				PlayRiderOllie();
+				StartOllie();
 			}
 		}
 		else
@@ -357,7 +380,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 		// Latching onto a rail takes priority over crashing: a grindable contact
 		// becomes a grind instead of a bail when approached along the rail.
-		if (_grindCooldown <= 0f && TryEnterGrind(preMoveVelocity))
+		if (_grindCooldown <= 0f && TryEnterGrind(preMoveVelocity, dt))
 		{
 			return;
 		}
@@ -382,7 +405,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		}
 
 		// ── Orient board to surface, tilt deck, steer trucks, pose rider ──────
-		UpdateOrientation(normal, dt);
+		UpdateOrientation(UpdateOllie(normal, dt), dt);
 		UpdateRidingVisuals(normal, dt);
 		ShowRiderStance(grounded && !jumping);
 	}
@@ -523,31 +546,22 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		float balanceLean = Mathf.Atan2(_lastStep.TireLateralAccel, load);
 		float riderLean = Mathf.Abs(balanceLean) >= Mathf.Abs(_motion.DeckTilt) ? balanceLean : _motion.DeckTilt;
 
-		if (_legIK != null)
-		{
-			// The pushing foot, the one at the trailing end of the board, leaves the deck's tilt before it
-			// reaches the ground and takes it up again as it lands on the deck.
-			bool footOffDeck = PushProgress > 0.08f && PushProgress < 0.72f;
-			float change = dt / (0.2f * Mathf.Max(PushDuration, dt));
-			_legIK.LeftFootOnDeck = Mathf.MoveToward(_legIK.LeftFootOnDeck, footOffDeck && Fakie ? 0f : 1f, change);
-			_legIK.RightFootOnDeck = Mathf.MoveToward(_legIK.RightFootOnDeck, footOffDeck && !Fakie ? 0f : 1f, change);
-		}
-
-		PoseBoardAndRider(deckTilt, riderLean, dt);
+		PoseBoardAndRider(deckTilt, _ollie.Pitch, riderLean, dt);
 	}
 
 	/// <summary>
-	/// Shows the deck tilted by <paramref name="deckTilt"/>, radians, with the trucks steered to
-	/// match; the rider is left as it is. The crash replay poses the board with it.
+	/// Shows the deck tilted by <paramref name="deckTilt"/>, with the trucks steered to match, and the
+	/// board pitched by <paramref name="deckPitch"/>, radians; the rider is left as it is. The crash
+	/// replay poses the board with it.
 	/// </summary>
-	public void ShowDeckTilt(float deckTilt)
+	public void ShowDeck(float deckTilt, float deckPitch)
 	{
-		PoseBoard(deckTilt);
+		PoseBoard(deckTilt, deckPitch);
 	}
 
-	private void PoseBoardAndRider(float deckTilt, float riderLean, float dt)
+	private void PoseBoardAndRider(float deckTilt, float deckPitch, float riderLean, float dt)
 	{
-		Transform3D tilt = PoseBoard(deckTilt);
+		Transform3D deckMotion = PoseBoard(deckTilt, deckPitch);
 		_riderLean += (riderLean - _riderLean) * (1f - Mathf.Exp(-RiderLeanRate * dt));
 		_hipShift = Mathf.Clamp(HipShiftPerG * Mathf.Tan(_riderLean), -MaxHipShift, MaxHipShift);
 		if (_mirror != null)
@@ -555,11 +569,24 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			_mirror.Weight = Mathf.MoveToward(_mirror.Weight, Fakie ? 1f : 0f, dt / RiderTurnTime);
 		}
 
-		PoseRiderLegs(tilt);
+		if (_legIK != null)
+		{
+			// The pushing foot, the one at the trailing end of the board, lets go of the deck before it
+			// reaches the ground and takes hold of it again as it lands on it, or at once for an ollie.
+			bool footOffDeck = PushProgress > 0.08f && PushProgress < 0.82f;
+			float change = dt / Mathf.Max(_ollie.Airborne ? OllieBlendTime : 0.1f * PushDuration, dt);
+			_legIK.LeftFootOnDeck = Mathf.MoveToward(_legIK.LeftFootOnDeck, footOffDeck && Fakie ? 0f : 1f, change);
+			_legIK.RightFootOnDeck = Mathf.MoveToward(_legIK.RightFootOnDeck, footOffDeck && !Fakie ? 0f : 1f, change);
+		}
+
+		PoseRiderLegs(deckMotion);
 	}
 
-	/// <summary>Tilts the deck and steers the truck hangers, axles and wheels; returns the deck's tilt.</summary>
-	private Transform3D PoseBoard(float deckTilt)
+	/// <summary>
+	/// Tilts the deck, steers the truck hangers, axles and wheels, and pitches all of them about the
+	/// middle of the deck. Returns the motion of the deck in the board's space.
+	/// </summary>
+	private Transform3D PoseBoard(float deckTilt, float deckPitch)
 	{
 		var tilt = new Transform3D(new Basis(Vector3.Right, deckTilt), Vector3.Zero);
 		for (int i = 0; i < _deckParts.Length; i++)
@@ -573,14 +600,24 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		PoseTruck(_frontTruck, _frontTruckRest, _frontTruckPivot, -frontSteer);
 		PoseTruck(_rearTruck, _rearTruckRest, _rearTruckPivot, rearSteer);
 		ShownDeckTilt = deckTilt;
-		return tilt;
+
+		// The model's +Z axis points to the board's right, so a turn about it lifts the nose.
+		var pitch = new Transform3D(new Basis(Vector3.Back, deckPitch), Vector3.Zero);
+		if (_deckNode != null)
+		{
+			_deckNode.Transform = _deckRest * pitch;
+		}
+
+		ShownDeckPitch = deckPitch;
+		return _deckRest * pitch * tilt * _deckRest.AffineInverse();
 	}
 
 	/// <summary>
-	/// Feeds the rider's leg IK: the feet move with the tilted deck and the hips shift toward the
-	/// turn, while the rider node and the torso stay upright.
+	/// Feeds the rider's leg IK: the feet move with the deck and the hips shift toward the turn,
+	/// while the rider node and the torso stay upright.
 	/// </summary>
-	private void PoseRiderLegs(Transform3D tilt)
+	/// <param name="deckMotion">Motion of the deck in the board's space.</param>
+	private void PoseRiderLegs(Transform3D deckMotion)
 	{
 		Skeleton3D skeleton = _legIK?.GetSkeleton();
 		if (skeleton == null)
@@ -590,11 +627,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 		Transform3D skeletonToBody = GlobalTransform.AffineInverse() * skeleton.GlobalTransform;
 		Transform3D bodyToSkeleton = skeletonToBody.AffineInverse();
-		Transform3D deck = _deckNode?.Transform ?? Transform3D.Identity;
-		Transform3D deckMotion = deck * tilt * deck.AffineInverse();
 		_legIK.FootMotion = bodyToSkeleton * deckMotion * skeletonToBody;
 		_legIK.HipShift = bodyToSkeleton.Basis * new Vector3(_hipShift, 0f, 0f);
 		_legIK.Up = bodyToSkeleton.Basis * Vector3.Up;
+		_legIK.Straighten = Mathf.Min(Mathf.Abs(ShownDeckPitch) / Mathf.DegToRad(StraightLegPitch), 1f);
 	}
 
 	private static void PoseTruck(Node3D[] parts, Transform3D[] rest, Vector3 pivot, float yaw)
@@ -611,6 +647,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private void CacheVisualParts()
 	{
 		_deckNode = GetNodeOrNull<Node3D>("skateboard_deck");
+		_deckRest = _deckNode?.Transform ?? Transform3D.Identity;
 		SkeletonModifier3D[] modifiers = GetNodeOrNull<Node3D>("Rider")?
 			.FindChildren("*", nameof(SkeletonModifier3D), true, false)
 			.OfType<SkeletonModifier3D>()
@@ -634,25 +671,166 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		return (nodes, nodes.Select(node => node.Transform).ToArray());
 	}
 
-	/// <summary>Plays the rider's ollie animation, then returns to the riding stance.</summary>
-	private void PlayRiderOllie()
+	/// <summary>Reads the phases of the rider's jump from the markers in the clips.</summary>
+	private void ReadOllieClips()
 	{
 		if (_riderAnimPlayer == null)
 		{
 			return;
 		}
 
-		// The clip begins in the riding stance; out of a push or a tuck it is blended in.
-		StringName clip = _riderAnimPlayer.AssignedAnimation;
-		bool blendIn = clip == RiderPushAnimation || clip == RiderTuckAnimation;
-		_riderAnimPlayer.Play(RiderOllieAnimation, blendIn ? RiderBlendTime : 0.0);
-		_riderAnimPlayer.Queue(RiderRideAnimation);
+		Animation ollie = _riderAnimPlayer.GetAnimation(RiderOllieAnimation);
+		_ollieClip = new OllieClip(
+			(float)ollie.GetMarkerTime("popped"), (float)ollie.GetMarkerTime("tucked"), (float)ollie.GetMarkerTime("reach"), ollie.Length);
+		Animation land = _riderAnimPlayer.GetAnimation(RiderLandAnimation);
+		_landTouchdown = (float)land.GetMarkerTime("touchdown");
+		_landAbsorbed = (float)land.GetMarkerTime("absorbed");
+	}
+
+	/// <summary>
+	/// Starts an ollie: the trailing end of the board is popped, and the rider's clip begins, which
+	/// <see cref="UpdateOllie"/> then moves on with the flight.
+	/// </summary>
+	private void StartOllie()
+	{
+		_ollie.Pop(_ollieClip, Mathf.DegToRad(OlliePitchDeg), Fakie);
+
+		// The clip begins in the riding stance; out of another pose it is blended in, faster out of a
+		// push, whose foot has to come back to the board.
+		float blend = RiderBlendTime;
+		if (_riderAnimPlayer?.AssignedAnimation == RiderPushAnimation)
+		{
+			blend = OllieBlendTime;
+		}
+		else if (_riderAnimPlayer?.AssignedAnimation == RiderRideAnimation && _riderBlend <= 0f)
+		{
+			blend = 0f;
+		}
+
+		PlayRider(RiderOllieAnimation, blend, 0f);
 		_shownStance = RiderStance.Riding;
 	}
 
 	/// <summary>
+	/// Moves an ollie on by a step. In the air it fits the board's pitch and the rider's clip to the
+	/// flight; on the ground, from the step that touches down on, it is over. Returns the direction the
+	/// body should point up in: along the ground's normal, and before a landing along the normal there,
+	/// so that all wheels touch down.
+	/// </summary>
+	private Vector3 UpdateOllie(Vector3 normal, float dt)
+	{
+		if (IsOnFloor())
+		{
+			// The ground was measured before the board moved: at the touchdown that was still in the air.
+			bool touchesDown = _ollie.Airborne;
+			EndOllie(dt);
+			_ollie.Settle(dt);
+			return touchesDown ? GetFloorNormal() : normal;
+		}
+
+		if (!_ollie.Airborne)
+		{
+			return normal;
+		}
+
+		// The board has moved already: the step began one step farther from the ground.
+		float timeToGround = PredictLanding(out Vector3 landingNormal);
+		_ollie.StepAirborne(timeToGround + dt, MaxDeckPitch(), dt);
+		_riderAnimPlayer?.Seek(_ollie.ClipTime);
+		return timeToGround <= _ollieClip.ReachTime ? landingNormal : normal;
+	}
+
+	/// <summary>Ends an ollie on the ground or on a rail: the rider takes up the landing and stands up.</summary>
+	private void EndOllie(float dt)
+	{
+		if (!_ollie.Airborne)
+		{
+			return;
+		}
+
+		_ollie.Land();
+
+		// The landing begins where the ollie's clip ends, at some moment within this step: the frame moves
+		// it on by the whole step from as long before the touchdown as the ollie's clip still had to run.
+		// When that is not within the step, the ground came early and the landing is blended in.
+		float clipLeft = _ollieClip.Length - _ollie.ClipTime;
+		PlayRider(RiderLandAnimation, clipLeft < dt ? 0f : OllieBlendTime);
+		_riderAnimPlayer?.Seek(_landTouchdown - Mathf.Min(clipLeft, _landTouchdown));
+		_riderAnimPlayer?.Queue(RiderRideAnimation);
+	}
+
+	/// <summary>Plays a clip of the rider, cross-faded from the pose shown now for <paramref name="blend"/> seconds.</summary>
+	private void PlayRider(StringName clip, float blend, float speed = 1f, bool fromEnd = false)
+	{
+		_riderAnimPlayer?.Play(clip, blend, speed, fromEnd);
+		_riderBlend = blend;
+	}
+
+	/// <summary>
+	/// Follows the flight path until it meets the ground. Returns the time until then, seconds, and the
+	/// normal of the ground there; <see cref="LandingLookAhead"/> and straight up when it is not that near.
+	/// </summary>
+	private float PredictLanding(out Vector3 normal)
+	{
+		normal = Vector3.Up;
+		if (LandingRay == null)
+		{
+			return LandingLookAhead;
+		}
+
+		Vector3 start = GlobalPosition - (GlobalBasis.Y * RideHeight);
+		Vector3 travel = YawToDirection(_motion.TravelYaw) * _motion.Speed;
+		const float step = LandingLookAhead / LandingLookSteps;
+		Vector3 from = start;
+		for (int i = 0; i < LandingLookSteps; i++)
+		{
+			float time = (i + 1) * step;
+			Vector3 to = start + (travel * time);
+			to.Y += JumpArc.Rise(_airVelY, gravity, gravity * FallGravityMultiplier, time);
+			LandingRay.GlobalPosition = from;
+			LandingRay.TargetPosition = to - from;
+			LandingRay.ForceRaycastUpdate();
+			if (LandingRay.IsColliding())
+			{
+				Vector3 surface = LandingRay.GetCollisionNormal();
+				if (surface.Y < LandingMinNormalY)
+				{
+					return LandingLookAhead;
+				}
+
+				normal = surface;
+				return (i * step) + (step * from.DistanceTo(LandingRay.GetCollisionPoint()) / from.DistanceTo(to));
+			}
+
+			from = to;
+		}
+
+		return LandingLookAhead;
+	}
+
+	/// <summary>Pitch at which the popped end of the board would touch the ground, radians; no limit away from it.</summary>
+	private float MaxDeckPitch()
+	{
+		RayCast3D ray = _ollie.NosePopped ? FrontTruckRay : RearTruckRay;
+		if (ray == null)
+		{
+			return Mathf.Pi;
+		}
+
+		ray.ForceRaycastUpdate();
+		if (!ray.IsColliding())
+		{
+			return Mathf.Pi;
+		}
+
+		float clearance = ray.GlobalPosition.DistanceTo(ray.GetCollisionPoint()) - WheelRadius;
+		return OllieMotion.MaxPitch(clearance, Mathf.Abs(ray.Position.Z));
+	}
+
+	/// <summary>
 	/// Plays the clip of the rider's stance when the stance changes. The push loops at the pace of the
-	/// motion model's pushes. An ollie plays on until the rider pushes or tucks on the ground again.
+	/// motion model's pushes. An ollie plays on until the rider has landed, before the rider pushes or
+	/// tucks on the ground again.
 	/// </summary>
 	private void ShowRiderStance(bool onGround)
 	{
@@ -662,28 +840,40 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			return;
 		}
 
+		bool isLanding = _riderAnimPlayer.AssignedAnimation == RiderLandAnimation;
+		if (isLanding && _riderAnimPlayer.CurrentAnimationPosition < _landAbsorbed)
+		{
+			return;
+		}
+
 		if (stance == RiderStance.Pushing)
 		{
 			float length = _riderAnimPlayer.GetAnimation(RiderPushAnimation).Length;
-			_riderAnimPlayer.Play(RiderPushAnimation, RiderBlendTime, length / PushDuration);
+			PlayRider(RiderPushAnimation, RiderBlendTime, length / PushDuration);
+			_riderAnimPlayer.Seek(PushProgress * length);
 		}
 		else if (stance == RiderStance.Tucked)
 		{
 			// While the rider still stands up from the last tuck, the clip only turns around.
 			bool isStandingUp = _riderAnimPlayer.AssignedAnimation == RiderTuckAnimation;
-			_riderAnimPlayer.Play(RiderTuckAnimation, isStandingUp ? 0.0 : RiderBlendTime);
+			PlayRider(RiderTuckAnimation, isStandingUp ? 0f : RiderBlendTime);
+			if (isLanding)
+			{
+				// Down already: only the rest of the clip, for as long as the cross-fade takes.
+				_riderAnimPlayer.Seek(_riderAnimPlayer.CurrentAnimationLength - RiderBlendTime);
+			}
 		}
 		else if (_shownStance == RiderStance.Tucked)
 		{
 			// Stand up the way the rider went down, from as far as that was. At its start the clip must
 			// not be played "from the end", which would first jump to the full tuck.
 			bool isDown = _riderAnimPlayer.CurrentAnimationPosition > 0.0;
-			_riderAnimPlayer.Play(RiderTuckAnimation, 0.0, -1f, isDown);
+			PlayRider(RiderTuckAnimation, 0f, -1f, isDown);
 			_riderAnimPlayer.Queue(RiderRideAnimation);
 		}
 		else
 		{
-			_riderAnimPlayer.Play(RiderRideAnimation, RiderBlendTime);
+			PlayRider(RiderRideAnimation, RiderBlendTime);
 		}
 
 		_shownStance = stance;
@@ -812,6 +1002,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_motion.Skidding = false;
 		_motion.StandUp();
 		_lastStep = default;
+		_ollie.Land();
 
 		UseBoardColliders(true);
 		_ragdoll?.Activate(velocityBefore, Velocity, this);
@@ -863,6 +1054,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		Velocity = velocity;
 		MoveAndSlide();
 
+		// Without the rider the board drops level.
+		_ollie.Settle(dt);
+		PoseBoard(ShownDeckTilt, _ollie.Pitch);
+
 		if (HoldBailUntilRespawn)
 		{
 			return;
@@ -886,7 +1081,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// </summary>
 	/// <param name="preMoveVelocity">Velocity before MoveAndSlide deflected it.</param>
 	/// <returns>True if a grind was entered this frame.</returns>
-	private bool TryEnterGrind(Vector3 preMoveVelocity)
+	private bool TryEnterGrind(Vector3 preMoveVelocity, float dt)
 	{
 		if (_motion.Speed < GrindMinEntrySpeed)
 		{
@@ -925,13 +1120,13 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 				continue;
 			}
 
-			EnterGrind(path, offset, alignment >= 0f ? 1 : -1);
+			EnterGrind(path, offset, alignment >= 0f ? 1 : -1, dt);
 			return true;
 		}
 		return false;
 	}
 
-	private void EnterGrind(Path3D path, float offset, int dir)
+	private void EnterGrind(Path3D path, float offset, int dir, float dt)
 	{
 		_isGrinding = true;
 		_grindPath = path;
@@ -943,6 +1138,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_motion.SetRolling(Mathf.Max(_motion.Speed, GrindMinSpeed), _motion.TravelYaw);
 		_motion.DeckTilt = 0f;
 		_lastStep = default;
+		EndOllie(dt);
 		ShowRiderStance(false);
 	}
 
@@ -1008,9 +1204,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_motion.SetRolling(_motion.Speed, Mathf.Atan2(tangent.X, tangent.Z));
 		Velocity = new Vector3(tangent.X, tangent.Y, tangent.Z) * _motion.Speed;
 
-		// The board stays flat on the rail; the rider shows the balance.
-		UpdateOrientation(Vector3.Up, dt);
-		PoseBoardAndRider(0f, _grindBalance, dt);
+		// The board lies along the rail, flat across it; the rider shows the balance.
+		UpdateOrientation(ProjectOntoPlane(Vector3.Up, tangent), dt);
+		_ollie.Settle(dt);
+		PoseBoardAndRider(0f, _ollie.Pitch, _grindBalance, dt);
 	}
 
 	/// <summary>Leaves the rail, converting rail momentum back into the free-movement state.</summary>
@@ -1022,7 +1219,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		if (jumped)
 		{
 			_airVelY += JumpSpeed;
-			PlayRiderOllie();
+			StartOllie();
 		}
 
 		_isGrinding = false;
@@ -1030,6 +1227,16 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_grindBalance = 0f;
 		_grindBalanceVel = 0f;
 		_grindCooldown = GrindReentryCooldown;
+
+		// MoveAndSlide does not move the board on the rail, so it still counts the rail as the floor. The
+		// next step would then ride on it and cancel the jump; without the snap this one leaves it.
+		Vector3 velocity = YawToDirection(_motion.TravelYaw) * _motion.Speed;
+		velocity.Y = _airVelY;
+		Velocity = velocity;
+		float snapLength = FloorSnapLength;
+		FloorSnapLength = 0f;
+		MoveAndSlide();
+		FloorSnapLength = snapLength;
 	}
 
 	/// <summary>Lost balance: drop grind state and fall into a crash bail.</summary>
@@ -1136,7 +1343,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			_mirror.Weight = 0f;
 		}
 
-		PoseBoardAndRider(0f, 0f, 0f);
+		_ollie.Reset();
+		PoseBoardAndRider(0f, 0f, 0f, 0f);
 		_isCrashed = false;
 		_crashTimer = 0f;
 		_isGrinding = false;
@@ -1155,7 +1363,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			_camera.Snap();
 		}
 
-		_riderAnimPlayer?.Play(RiderRideAnimation);
+		PlayRider(RiderRideAnimation, 0f);
 		_shownStance = RiderStance.Riding;
 	}
 }

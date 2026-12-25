@@ -14,7 +14,8 @@ extends SceneTree
 ## - the ragdoll comes to rest, the tree pauses and the view fades to black over
 ##   CrashReplay.FadeOutSeconds; the replay then starts in the spectator camera and the view fades
 ##   back in over CrashReplay.FadeInSeconds;
-## - the replay shows the recorded board, rider, car, pedestrian and bin at the ticks it plays;
+## - the replay shows the recorded board, with its deck as it was tilted and pitched, rider, car,
+##   pedestrian and bin at the ticks it plays;
 ## - until the first look or move input the spectator camera stands still where the view was at
 ##   the crash, moved CrashReplay.CrashViewAside across the board's travel, and clear of the rider;
 ##   it first looks at the rider at rest, pans over to the rider in FreeFlyCamera.PanSeconds, then
@@ -23,11 +24,11 @@ extends SceneTree
 ##   looks; moving hands the camera to the player and the view zooms back out; a camera the player
 ##   has taken stays where it is when the replay starts over;
 ## - the replay pauses and resumes (P) and loops; the spectator camera moves (W, E) and turns (mouse);
-## - Reset (R) ends the replay: the tree runs, the board is back at the start with the rider on it,
-##   animated and with its leg IK, the view is clear, and the car and the pedestrian have their
+## - Reset (R) ends the replay: the tree runs, the board is back at the start, level and with the rider
+##   on it, animated and with its leg IK, the view is clear, and the car and the pedestrian have their
 ##   settings back;
-## - a second crash is recorded and replayed the same way, and Reset during the fade to black of a
-##   third crash ends it the same way.
+## - a second crash, in the air right after an ollie, is recorded and replayed the same way, and Reset
+##   during the fade to black of a third crash ends it the same way.
 ##
 ## Run from the project root after building the C# project:
 ##   godot --headless --path . --fixed-fps 60 -s res://tools/crash_replay_check.gd
@@ -46,6 +47,8 @@ const SLOPE_LENGTH := 60.0 # m
 const SLOPE_WIDTH := 14.0 # m
 const START_AT := 1.5 # m down the slope
 const WALL_AT := 26.0 # m down the slope
+const OLLIE_AT := 23.0 # m down the slope, in the second run
+const OLLIE_MIN_PITCH := 30.0 # degrees, that the board has to reach in it
 const CAR_SPEED := 2.0 # m/s along the slope
 const BIN_AT := 18.0 # m down the slope
 const BIN_VELOCITY := Vector3(0.0, 2.0, 4.0) # m/s, at the crash
@@ -63,6 +66,10 @@ const START_ANGLE_TOLERANCE := 0.05 # degrees
 # ragdoll that comes apart or spins out fails.
 const IMPACT_GAP_TOLERANCE := 0.10 # m
 const IMPACT_ANGLE_TOLERANCE := 45.0 # degrees past a limit
+# In the crash out of the ollie the arm that the rider holds out hits the wall first, with the body behind
+# it, which presses the elbow sideways. Only there, and for that long, may a joint give further, and the
+# Head bone be farther from its body.
+const ARM_FIRST_SECONDS := 0.2 # s
 # At rest the joints hold: a wrong axis or sign would leave them far outside their limits.
 const REST_GAP_TOLERANCE := 0.01 # m
 const REST_ANGLE_TOLERANCE := 5.0 # degrees past a limit
@@ -91,6 +98,7 @@ var draw_hulls := false
 var trace := false
 
 var board: CharacterBody3D
+var deck: Node3D
 var replay: Node
 var ragdoll: Node
 var rider: Node3D
@@ -119,6 +127,7 @@ var car_s := 4.0
 
 # Recorded state per replay tick, captured right after CrashReplay records the tick.
 var rec_board := {}
+var rec_deck := {}
 var rec_rider := {}
 var rec_head := {}
 var rec_car := {}
@@ -134,13 +143,15 @@ var max_gap := 0.0
 var max_gap_segment := ""
 var max_over := 0.0
 var max_over_text := ""
+var strained_until := 0 # ticks after the crash, the last one with a joint past IMPACT_ANGLE_TOLERANCE
 var max_follow := 0.0
 
 # Replay comparison.
 var compared := 0
-var compare_errors := {"board": 0.0, "rider": 0.0, "head": 0.0, "car": 0.0, "pedestrian": 0.0, "bone": 0.0, "bin": 0.0, "bin_axes": 0.0}
+var compare_errors := {"board": 0.0, "deck": 0.0, "deck_axes": 0.0, "rider": 0.0, "head": 0.0, "car": 0.0, "pedestrian": 0.0, "bone": 0.0, "bin": 0.0, "bin_axes": 0.0}
 var compare_head_frames := 0
 var compare_pedestrian_frames := 0
+var compare_pitch := 0.0 # degrees, the steepest pitch of the board shown in this run
 var step := 0
 var step_frame := 0
 var saved := {}
@@ -187,6 +198,7 @@ func _initialize() -> void:
 	board = (load(SCENE) as PackedScene).instantiate() as CharacterBody3D
 	board.position = respawn.position
 	root.add_child(board)
+	deck = board.get_node("skateboard_deck/Deck") as Node3D
 	replay = board.get_node("CrashReplay")
 	ragdoll = board.get_node("RiderRagdoll")
 	rider = board.get_node("Rider") as Node3D
@@ -299,6 +311,7 @@ func _after_physics_step() -> void:
 	var state: String = replay.get("StateName")
 	if tick >= 0 and state != "Replaying":
 		rec_board[tick] = board.global_position
+		rec_deck[tick] = deck.global_transform
 		rec_rider[tick] = rider.global_transform
 		rec_car[tick] = car.global_position
 		rec_pedestrian_position[tick] = pedestrian.global_position
@@ -347,6 +360,8 @@ func measure_fall() -> void:
 	if tick_over > max_over:
 		max_over = tick_over
 		max_over_text = tick_over_text
+	if tick_over > IMPACT_ANGLE_TOLERANCE:
+		strained_until = fall_ticks
 	if trace:
 		var fastest := 0.0
 		var spin := 0.0
@@ -361,7 +376,13 @@ func measure_fall() -> void:
 	var head_body := ragdoll.get_node_or_null("RagdollHead") as Node3D
 	if head_body != null:
 		var head := skeleton.global_transform * skeleton.get_bone_global_pose(head_bone).origin
-		max_follow = maxf(max_follow, head.distance_to(head_body.global_position))
+		if fall_ticks > yield_ticks():
+			max_follow = maxf(max_follow, head.distance_to(head_body.global_position))
+
+
+## Ticks after the crash in which joints may give more than usual.
+func yield_ticks() -> int:
+	return roundi(ARM_FIRST_SECONDS * Engine.physics_ticks_per_second) if run == 1 else 0
 
 
 func _process(delta: float) -> bool:
@@ -378,6 +399,8 @@ func _process(delta: float) -> bool:
 				begin("fall")
 			elif replay.get("FrameCount") > 0:
 				frames_before_crash = replay.get("FrameCount")
+				if run == 1 and (board.global_position - slope_point(0.0)).length() > OLLIE_AT:
+					Input.action_press("Jump")
 			if run == 0 and frame == 200:
 				shot("riding")
 			if phase_time > RIDE_TIMEOUT:
@@ -416,6 +439,7 @@ func begin(next: String) -> void:
 
 
 func on_crash() -> void:
+	Input.action_release("Jump")
 	saved["crash_frame"] = frame
 	bin.linear_velocity = BIN_VELOCITY
 	bin.angular_velocity = BIN_SPIN
@@ -512,8 +536,9 @@ func on_replay_started() -> void:
 		run, replay.get("RecordedSeconds"), replay.get("FrameCount"), fall_seconds, replay.get("FallTimedOut")])
 	check("ragdoll came to rest before the time limit", not replay.get("FallTimedOut"))
 	check("joints hold through the impact: largest gap %.4f m (%s)" % [max_gap, max_gap_segment], max_gap < IMPACT_GAP_TOLERANCE)
-	check("joints hold through the impact: largest excess %.2f deg %s" % [max_over, max_over_text],
-		max_over < IMPACT_ANGLE_TOLERANCE)
+	check("joints hold through the impact: largest excess %.2f deg %s, over %.0f deg until %d steps after the crash" % [
+		max_over, max_over_text, IMPACT_ANGLE_TOLERANCE, strained_until],
+		strained_until <= yield_ticks())
 	var rest := joint_errors()
 	check("joints closed at rest: largest gap %.4f m" % rest["gap"], rest["gap"] < REST_GAP_TOLERANCE)
 	check("joints within their limits at rest: largest excess %.2f deg %s" % [rest["over"], rest["text"]],
@@ -699,6 +724,10 @@ func run_replay_steps() -> bool:
 					compared, compare_head_frames, compare_pedestrian_frames])
 				check("replay shows the recorded board: largest error %.6f m" % compare_errors["board"],
 					compare_errors["board"] < REPLAY_POSITION_TOLERANCE)
+				check("replay shows the recorded deck, which is pitched by up to %.1f deg: position %.6f m, axes %.6f" % [
+					compare_pitch, compare_errors["deck"], compare_errors["deck_axes"]],
+					compare_errors["deck"] < REPLAY_POSITION_TOLERANCE and compare_errors["deck_axes"] < REPLAY_ROTATION_TOLERANCE
+					and (compare_pitch > OLLIE_MIN_PITCH or run != 1))
 				check("replay shows the recorded rider: largest error %.6f m" % compare_errors["rider"],
 					compare_errors["rider"] < REPLAY_POSITION_TOLERANCE)
 				check("replay shows the recorded fall: Head bone error %.6f m" % compare_errors["head"],
@@ -928,6 +957,11 @@ func compare_shown_tick() -> void:
 		return
 	compared += 1
 	compare_errors["board"] = maxf(compare_errors["board"], board.global_position.distance_to(rec_board[t]))
+	var deck_expected: Transform3D = rec_deck[t]
+	compare_errors["deck"] = maxf(compare_errors["deck"], deck.global_position.distance_to(deck_expected.origin))
+	for axis in 3:
+		compare_errors["deck_axes"] = maxf(compare_errors["deck_axes"], deck.global_basis[axis].distance_to(deck_expected.basis[axis]))
+	compare_pitch = maxf(compare_pitch, rad_to_deg((deck.global_basis.x).angle_to(-board.global_basis.z)))
 	compare_errors["rider"] = maxf(compare_errors["rider"], rider.global_position.distance_to((rec_rider[t] as Transform3D).origin))
 	compare_errors["car"] = maxf(compare_errors["car"], car.global_position.distance_to(rec_car[t]))
 	compare_errors["pedestrian"] = maxf(compare_errors["pedestrian"], pedestrian.global_position.distance_to(rec_pedestrian_position[t]))
@@ -957,6 +991,7 @@ func check_reset() -> void:
 	check("board no longer crashed", not board.get("IsCrashed"))
 	check("board back at the start: %.3f m away" % board.global_position.distance_to(respawn.global_position),
 		board.global_position.distance_to(respawn.global_position) < 0.3)
+	check("board level: pitch %.4f deg" % rad_to_deg(float(board.get("ShownDeckPitch"))), board.get("ShownDeckPitch") == 0.0)
 	check("ragdoll inactive, %d bodies left" % ragdoll.get_child_count(), not ragdoll.get("Active") and ragdoll.get_child_count() == 0)
 	check("rider back on the board", not rider.top_level and rider.transform.is_equal_approx(rider_rest))
 	check("rider animated: %s playing %s" % [player.active, player.current_animation], player.active and player.is_playing())
@@ -969,6 +1004,7 @@ func check_reset() -> void:
 	check("pedestrian bone simulator influence restored: %.2f" % simulator.influence, simulator.influence == 1.0)
 	check("recording restarted: %d frames" % replay.get("FrameCount"), int(replay.get("FrameCount")) <= 4)
 	rec_board.clear()
+	rec_deck.clear()
 	rec_rider.clear()
 	rec_head.clear()
 	rec_car.clear()
@@ -976,12 +1012,14 @@ func check_reset() -> void:
 	rec_pedestrian_bone.clear()
 	rec_bin.clear()
 	stand_bin()
+	compare_pitch = 0.0
 	frames_before_crash = 0
 	fall_ticks = 0
 	max_gap = 0.0
 	max_gap_segment = ""
 	max_over = 0.0
 	max_over_text = ""
+	strained_until = 0
 	max_follow = 0.0
 
 
