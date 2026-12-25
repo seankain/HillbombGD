@@ -108,16 +108,18 @@ namespace HillBomb3d.Replay
 	}
 
 	/// <summary>
-	/// The board and the rider: the board's transform and shown deck tilt, the rider node's transform
-	/// and every rider bone's final pose. While the rider rides, the bone poses come from the skeleton
-	/// update after each step; while it is a ragdoll, from the pose the ragdoll set in that step.
+	/// The board and the rider: the board's transform, the shown tilt of the deck and pitch of the board,
+	/// the rider node's transform and every rider bone's final pose. While the rider rides, the bone poses
+	/// come from the skeleton update after each step; while it is a ragdoll, from the pose the ragdoll set
+	/// in that step.
 	/// </summary>
 	public sealed class RiderReplayChannel : ReplayChannel
 	{
 		private const int BoardAt = 0;
 		private const int DeckTiltAt = 7;
-		private const int RiderAt = 8;
-		private const int BonesAt = 15;
+		private const int DeckPitchAt = 8;
+		private const int RiderAt = 9;
+		private const int BonesAt = 16;
 
 		private readonly BoardController _board;
 		private readonly RiderRagdoll _ragdoll;
@@ -143,6 +145,7 @@ namespace HillBomb3d.Replay
 		{
 			WritePose(values.Slice(BoardAt, PoseFloats.Size), _board.GlobalTransform);
 			values[DeckTiltAt] = _board.ShownDeckTilt;
+			values[DeckPitchAt] = _board.ShownDeckPitch;
 			WritePose(values.Slice(RiderAt, PoseFloats.Size), _rider.GlobalTransform);
 
 			Span<float> bones = values.Slice(BonesAt, _tap.Length);
@@ -160,7 +163,9 @@ namespace HillBomb3d.Replay
 		public override void Apply(ReadOnlySpan<float> a, ReadOnlySpan<float> b, float alpha)
 		{
 			_board.GlobalTransform = ReadPose(a.Slice(BoardAt, PoseFloats.Size), b.Slice(BoardAt, PoseFloats.Size), alpha, SnapDistance);
-			_board.ShowDeckTilt(PoseFloats.Lerp(a[DeckTiltAt], b[DeckTiltAt], alpha));
+			_board.ShowDeck(
+				PoseFloats.Lerp(a[DeckTiltAt], b[DeckTiltAt], alpha),
+				PoseFloats.Lerp(a[DeckPitchAt], b[DeckPitchAt], alpha));
 			_rider.GlobalTransform = ReadPose(a.Slice(RiderAt, PoseFloats.Size), b.Slice(RiderAt, PoseFloats.Size), alpha, SnapDistance);
 			ApplyBones(_skeleton, a.Slice(BonesAt, _tap.Length), b.Slice(BonesAt, _tap.Length), alpha);
 		}

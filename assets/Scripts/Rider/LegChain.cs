@@ -9,6 +9,8 @@ namespace HillBomb3d.Rider
 	/// </summary>
 	internal sealed class LegChain
 	{
+		private const float StraightLeg = 0.98f; // reach of an almost straight leg, share of its bones' lengths
+
 		private int _thigh;
 		private int _shin;
 		private int _foot;
@@ -26,6 +28,9 @@ namespace HillBomb3d.Rider
 
 		/// <summary>Pose that <see cref="Apply"/> gives the foot bone.</summary>
 		public Transform3D Target { get; set; }
+
+		/// <summary>The bones that carry the foot: the foot bone and, if there is one, the toe bone.</summary>
+		public int[] FootBones => _toe >= 0 ? new[] { _foot, _toe } : new[] { _foot };
 
 		/// <summary>Finds the bones; false unless they form a thigh-shin-foot chain.</summary>
 		public bool Resolve(Skeleton3D skeleton, string thigh, string shin, string foot)
@@ -57,10 +62,15 @@ namespace HillBomb3d.Rider
 			Target = Foot;
 		}
 
-		/// <summary>How far the hips must lower so this leg is not stretched beyond the length it was read with.</summary>
-		public float HipDrop(Vector3 shift, Vector3 up)
+		/// <summary>
+		/// How far the hips must lower so this leg is not stretched beyond the length it was read with. As
+		/// <paramref name="straighten"/> goes from 0 to 1, it may get longer, up to an almost straight leg.
+		/// </summary>
+		public float HipDrop(Vector3 shift, Vector3 up, float straighten)
 		{
 			float reach = _thighPose.Origin.DistanceTo(Foot.Origin);
+			float straight = StraightLeg * (_thighPose.Origin.DistanceTo(_shinPose.Origin) + _shinPose.Origin.DistanceTo(Foot.Origin));
+			reach = Mathf.Lerp(reach, Mathf.Max(reach, straight), straighten);
 			return LegIK.HipDrop((_thighPose.Origin + shift).ToNumerics(), Target.Origin.ToNumerics(), up.ToNumerics(), reach);
 		}
 

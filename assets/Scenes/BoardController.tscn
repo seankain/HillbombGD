@@ -22,7 +22,7 @@ size = Vector3(0.246, 0.041, 0.779)
 height = 0.246
 radius = 0.0287
 
-[node name="BoardController" type="CharacterBody3D" unique_id=756686935 node_paths=PackedStringArray("FrontTruckRay", "RearTruckRay", "ObstacleCast") groups=["Player"]]
+[node name="BoardController" type="CharacterBody3D" unique_id=756686935 node_paths=PackedStringArray("FrontTruckRay", "RearTruckRay", "ObstacleCast", "LandingRay") groups=["Player"]]
 floor_block_on_wall = false
 floor_max_angle = 1.309
 floor_snap_length = 0.26
@@ -31,6 +31,7 @@ Setup = ExtResource("6_setup")
 FrontTruckRay = NodePath("FrontTruckRayCast")
 RearTruckRay = NodePath("RearTruckRaycast")
 ObstacleCast = NodePath("ObstacleCast")
+LandingRay = NodePath("LandingRay")
 
 [node name="skateboard_deck" parent="." unique_id=1486902835 instance=ExtResource("1_eh84d")]
 transform = Transform3D(-1.79217e-08, 0, 0.41, 0, 0.41, 0, -0.41, 0, -1.79217e-08, 0, -0.0385, 0)
@@ -53,6 +54,10 @@ shape = SubResource("CapsuleShape3D_eswmq")
 target_position = Vector3(0, 0, 0)
 max_results = 8
 collision_mask = 2
+
+[node name="LandingRay" type="RayCast3D" parent="." unique_id=1804127365]
+top_level = true
+enabled = false
 
 [node name="Rider" type="Node3D" parent="." unique_id=500402348]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.017, -0.0687, -0.02)

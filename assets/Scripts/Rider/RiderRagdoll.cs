@@ -738,12 +738,10 @@ namespace HillBomb3d.Rider
 				clouds[k] = new List<System.Numerics.Vector3>();
 			}
 
-			MeshInstance3D meshInstance = _skeleton.FindChildren("*", nameof(MeshInstance3D), true, false)
-				.OfType<MeshInstance3D>()
-				.FirstOrDefault(m => m.Skin != null && m.Mesh != null);
-			if (meshInstance != null)
+			SkinnedMesh mesh = SkinnedMesh.Read(_skeleton);
+			if (mesh != null)
 			{
-				CollectVertices(meshInstance, owners, segmentBone, restGlobal, clouds);
+				CollectVertices(mesh, owners, segmentBone, restGlobal, clouds);
 			}
 
 			System.Numerics.Vector3[] directions = HullSampler.FibonacciSphere(HullDirections);
@@ -780,73 +778,30 @@ namespace HillBomb3d.Rider
 			return (shapes, transforms);
 		}
 
-		private void CollectVertices(MeshInstance3D meshInstance, int[] owners, int[] segmentBone, Transform3D[] restGlobal,
+		private void CollectVertices(SkinnedMesh mesh, int[] owners, int[] segmentBone, Transform3D[] restGlobal,
 			List<System.Numerics.Vector3>[] clouds)
 		{
 			// Skin each vertex with its strongest bind exactly as the renderer does at rest, then
 			// express it in the frame of the segment that owns that bind's bone.
-			Skin skin = meshInstance.Skin;
-			int bindCount = skin.GetBindCount();
-			var bindOwner = new int[bindCount];
-			var bindToSegment = new Transform3D[bindCount];
-			for (int i = 0; i < bindCount; i++)
+			var bindOwner = new int[mesh.BindBones.Length];
+			var bindToSegment = new Transform3D[bindOwner.Length];
+			for (int i = 0; i < bindOwner.Length; i++)
 			{
-				int bone = skin.GetBindBone(i);
-				if (bone < 0)
-				{
-					bone = _skeleton.FindBone(skin.GetBindName(i));
-				}
-
+				int bone = mesh.BindBones[i];
 				bindOwner[i] = bone >= 0 ? owners[bone] : -1;
 				if (bindOwner[i] >= 0)
 				{
-					Transform3D toSkeleton = _skeleton.GetBoneGlobalRest(bone) * skin.GetBindPose(i);
+					Transform3D toSkeleton = _skeleton.GetBoneGlobalRest(bone) * mesh.BindPoses[i];
 					bindToSegment[i] = restGlobal[segmentBone[bindOwner[i]]].AffineInverse() * toSkeleton;
 				}
 			}
 
-			Mesh mesh = meshInstance.Mesh;
-			for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
+			foreach (SkinnedVertex vertex in mesh.Vertices)
 			{
-				Godot.Collections.Array arrays = mesh.SurfaceGetArrays(surface);
-				if (arrays == null || arrays.Count <= (int)Mesh.ArrayType.Weights)
+				int strongest = vertex.Influences.Length > 0 ? vertex.Influences[0].Bind : -1;
+				if (strongest >= 0 && bindOwner[strongest] >= 0)
 				{
-					continue;
-				}
-
-				Vector3[] vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-				Variant bonesVariant = arrays[(int)Mesh.ArrayType.Bones];
-				int[] binds = bonesVariant.VariantType == Variant.Type.PackedFloat32Array
-					? bonesVariant.AsFloat32Array().Select(f => (int)f).ToArray()
-					: bonesVariant.AsInt32Array();
-				float[] weights = arrays[(int)Mesh.ArrayType.Weights].AsFloat32Array();
-				if (vertices == null || vertices.Length == 0 || binds == null || weights == null
-					|| binds.Length != weights.Length || binds.Length % vertices.Length != 0)
-				{
-					continue;
-				}
-
-				int perVertex = binds.Length / vertices.Length;
-				for (int v = 0; v < vertices.Length; v++)
-				{
-					int best = -1;
-					float bestWeight = 0f;
-					for (int j = 0; j < perVertex; j++)
-					{
-						float weight = weights[(v * perVertex) + j];
-						if (weight > bestWeight)
-						{
-							bestWeight = weight;
-							best = binds[(v * perVertex) + j];
-						}
-					}
-
-					if (best < 0 || best >= bindCount || bindOwner[best] < 0)
-					{
-						continue;
-					}
-
-					clouds[bindOwner[best]].Add((bindToSegment[best] * vertices[v]).ToNumerics());
+					clouds[bindOwner[strongest]].Add((bindToSegment[strongest] * vertex.Position).ToNumerics());
 				}
 			}
 		}

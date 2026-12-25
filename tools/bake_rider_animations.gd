@@ -15,8 +15,8 @@ extends SceneTree
 ## Bone-local rotations are then derived from the target hierarchy. The hips
 ## translation is scaled by the ratio of hip-to-toe heights of the two skeletons.
 ##
-## The source files have no pushing or tucking clip; rider_pose_clips.gd poses those two on top of
-## the baked "Ride" pose.
+## The source files have no pushing or tucking clip, and in their ollies the feet leave the board, so
+## rider_pose_clips.gd poses those clips on top of the baked "Ride" pose.
 ##
 ## Run from the project root after changing the source animations:
 ##   godot --headless --path . -s res://tools/bake_rider_animations.gd
@@ -29,10 +29,9 @@ const SAMPLE_FPS := 30.0
 const RiderPoseClips := preload("res://tools/rider_pose_clips.gd")
 
 ## Clips to bake: output name -> [source scene, source clip, loop].
-## "Ride" is the first frame of the Ollie clip, held as a static riding stance.
+## "Ride" is the first frame of the source's Ollie clip, held as a static riding stance.
 const CLIPS := {
 	"Ride": ["res://assets/models/Character/hilldude_animations.fbx", "metarig|Ollie", true, 0.0],
-	"Ollie": ["res://assets/models/Character/hilldude_animations.fbx", "metarig|Ollie", false, -1.0],
 	"Ollie_001": ["res://assets/models/Character/ollie_1.fbx", "metarig|Ollie_001", false, -1.0],
 }
 
@@ -112,12 +111,20 @@ func _init() -> void:
 		library.add_animation(clip_name, anim)
 		print("Baked '%s' from %s:%s (%.3f s, %d tracks)" % [clip_name, spec[0], spec[1], anim.length, anim.get_track_count()])
 
+	var skinned := target_root.find_children("*", "MeshInstance3D", true, false).filter(
+		func(node: Node) -> bool: return (node as MeshInstance3D).skin != null)
+	var ride := library.get_animation("Ride")
 	var poser := RiderPoseClips.new(target_skel, _model_space_skeleton(target_skel, target_root),
-		_bones_parent_first(target_skel), library.get_animation("Ride"))
+		_bones_parent_first(target_skel), ride, skinned[0])
+	poser.stand(ride)
 	for clip_name in RiderPoseClips.CLIPS:
 		var anim := poser.bake(clip_name, SAMPLE_FPS)
 		library.add_animation(clip_name, anim)
 		print("Posed '%s' (%.3f s, %d tracks)" % [clip_name, anim.length, anim.get_track_count()])
+
+	# Fixed ids in the file, so that baking again changes only the clips that differ.
+	for clip_name in library.get_animation_list():
+		library.get_animation(clip_name).resource_scene_unique_id = "Animation_%s" % clip_name
 
 	# Keep the existing UID so scenes referencing the library stay valid.
 	var uid := _existing_uid(OUTPUT_PATH)
