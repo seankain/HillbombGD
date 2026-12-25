@@ -8,7 +8,7 @@ using HillBomb3d.Rider;
 /// <summary>
 /// Skateboard controller for downhill gameplay.
 /// The planar motion (speed, direction of travel, board heading, deck tilt, wheel grip, skids,
-/// powerslides and speed wobble) comes from <see cref="SkateboardMotion"/>, driven by the
+/// powerslides, pushes, the tuck and speed wobble) comes from <see cref="SkateboardMotion"/>, driven by the
 /// equipment in <see cref="Setup"/>: truck tightness limits the deck tilt and with it the steer
 /// angle, bushing hardness sets how fast the deck tilts into a turn and returns, wheel hardness
 /// sets the grip. This node turns that motion into a <see cref="CharacterBody3D"/> velocity on the
@@ -47,6 +47,19 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	[Export] public float SlideYawAngleDeg = 75f;    // board angle to the direction of travel
 	[Export] public float SlideYawSnapSpeed = 10f;   // 1/s, how fast the board swings into the slide
 	[Export] public float SlideRecoveryRate = 6f;    // 1/s, how fast the rider straightens a skidding board
+
+	/// <summary>
+	/// Speed below which the forward input pushes on the flat, m/s. From this speed on, and downhill at
+	/// any speed, it tucks.
+	/// </summary>
+	[ExportGroup("Push and Tuck")]
+	[Export] public float PushMaxSpeed = 6f;
+	[Export] public float PushSpeedGain = 1.5f;      // m/s, added by one push
+	[Export(PropertyHint.Range, "0.3,3,0.05,suffix:s")] public float PushDuration = 1f; // s, one push; the animation keeps pace
+	[Export] public float TuckMinSlopeDeg = 5f;      // degrees, slope along the direction of travel that counts as downhill
+	[Export] public float TuckAcceleration = 1.5f;   // m/s², speed boost while tucked
+	[Export] public float TuckDragFactor = 0.7f;     // air drag while tucked, share of the upright drag
+	[Export] public float TuckSteerFactor = 0.5f;    // steering while tucked, share of the upright steering
 
 	[ExportGroup("Aerodynamics and Friction")]
 	[Export] public float AirDensity = 1.225f;       // kg/m³
@@ -114,6 +127,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	// Visual state ────────────────────────────────────────────────────────────
 	private float _riderLean;    // rad, rider's balance lean, positive right
 	private float _hipShift;     // m, rider's hip shift, positive right
+	private RiderStance _shownStance; // stance the rider's animation shows; an ollie shows Riding
 	private RiderLegIK _legIK;
 	private RiderRagdoll _ragdoll;
 	private CollisionShape3D _riderShape;                           // the rider's capsule, used while riding
@@ -134,6 +148,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	public bool IsSliding => _motion.Powersliding;
 	/// <summary>True while the wheels slide sideways: past the grip limit or in a powerslide.</summary>
 	public bool IsSkidding => _motion.Skidding;
+	/// <summary>What the rider does with the forward input: rides, pushes or tucks.</summary>
+	public RiderStance Stance => _motion.Stance;
+	/// <summary>Progress of the current push, 0 to 1; 0 when the rider is not pushing.</summary>
+	public float PushProgress => _motion.PushProgress;
 	public bool IsCrashed => _isCrashed;
 	public bool IsGrinding => _isGrinding;
 	/// <summary>Rider's balance lean, radians, positive right: the lean that balances the turn, or the deck tilt when larger.</summary>
@@ -172,6 +190,9 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 	private const string RiderRideAnimation = "Ride";
 	private const string RiderOllieAnimation = "Ollie";
+	private const string RiderPushAnimation = "Push";
+	private const string RiderTuckAnimation = "Tuck";
+	private const float RiderBlendTime = 0.2f; // s, cross-fade between the rider's clips
 	private const float OrientationRate = 12f; // 1/s, how fast the body follows the ground and heading
 
 	// Parts of skateboard_deck.glb. Its +X axis points to the nose, +Y up and +Z to the board's
@@ -262,11 +283,18 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		CurrentSurfaceNormal = normal;
 		SlopeAngle = ComputeSlopeAngle(normal);
 
+		bool heldByWall = IsHeldByWall();
+		if (heldByWall)
+		{
+			_motion.StandUp();
+		}
+
 		SkateboardTuning tuning = BuildTuning();
 		var input = new BoardInput
 		{
 			Steer = Input.GetAxis("Left", "Right"),
 			Slide = Input.IsActionPressed("SpeedRotate"),
+			Forward = Input.IsActionPressed("Forward") && !heldByWall,
 		};
 
 		// ── Board motion: steering, grip, gravity, drag ───────────────────────
@@ -347,6 +375,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		// ── Orient board to surface, tilt deck, steer trucks, pose rider ──────
 		UpdateOrientation(normal, dt);
 		UpdateRidingVisuals(normal, dt);
+		ShowRiderStance(grounded && !jumping);
 	}
 
 	// ── Helpers ───────────────────────────────────────────────────────────────
@@ -369,6 +398,13 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			SlideRecoveryRate = SlideRecoveryRate,
 			AirSteerRate = AirSteerRate,
 			AirSpinRate = AirSpinRate,
+			PushMaxSpeed = PushMaxSpeed,
+			PushSpeedGain = PushSpeedGain,
+			PushDuration = PushDuration,
+			TuckMinSlope = Mathf.DegToRad(TuckMinSlopeDeg),
+			TuckAcceleration = TuckAcceleration,
+			TuckDragFactor = TuckDragFactor,
+			TuckSteerFactor = TuckSteerFactor,
 		};
 	}
 
@@ -383,6 +419,15 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			LateralGravity = -gravity * left.Y,
 			NormalLoadFactor = Mathf.Clamp(normal.Y, 0f, 1f),
 		};
+	}
+
+	/// <summary>
+	/// True while a wall takes most of the board's speed. The motion model keeps that speed, so a push
+	/// or a tuck against the wall would only store up more of it, until it counts as a crash.
+	/// </summary>
+	private bool IsHeldByWall()
+	{
+		return IsOnWall() && Velocity.Dot(YawToDirection(_motion.TravelYaw)) < 0.5f * _motion.Speed;
 	}
 
 	private Vector3 GetSurfaceNormal()
@@ -468,6 +513,15 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		float load = gravity * Mathf.Max(normal.Y, 0.2f);
 		float balanceLean = Mathf.Atan2(_lastStep.TireLateralAccel, load);
 		float riderLean = Mathf.Abs(balanceLean) >= Mathf.Abs(_motion.DeckTilt) ? balanceLean : _motion.DeckTilt;
+
+		if (_legIK != null)
+		{
+			// The pushing foot leaves the deck's tilt before it reaches the ground and takes it up again
+			// as it lands on the deck.
+			bool footOffDeck = PushProgress > 0.08f && PushProgress < 0.72f;
+			float change = dt / (0.2f * Mathf.Max(PushDuration, dt));
+			_legIK.RightFootOnDeck = Mathf.MoveToward(_legIK.RightFootOnDeck, footOffDeck ? 0f : 1f, change);
+		}
 
 		PoseBoardAndRider(deckTilt, riderLean, dt);
 	}
@@ -571,8 +625,51 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			return;
 		}
 
-		_riderAnimPlayer.Play(RiderOllieAnimation);
+		// The clip begins in the riding stance; out of a push or a tuck it is blended in.
+		StringName clip = _riderAnimPlayer.AssignedAnimation;
+		bool blendIn = clip == RiderPushAnimation || clip == RiderTuckAnimation;
+		_riderAnimPlayer.Play(RiderOllieAnimation, blendIn ? RiderBlendTime : 0.0);
 		_riderAnimPlayer.Queue(RiderRideAnimation);
+		_shownStance = RiderStance.Riding;
+	}
+
+	/// <summary>
+	/// Plays the clip of the rider's stance when the stance changes. The push loops at the pace of the
+	/// motion model's pushes. An ollie plays on until the rider pushes or tucks on the ground again.
+	/// </summary>
+	private void ShowRiderStance(bool onGround)
+	{
+		RiderStance stance = _motion.Stance;
+		if (_riderAnimPlayer == null || stance == _shownStance || (stance != RiderStance.Riding && !onGround))
+		{
+			return;
+		}
+
+		if (stance == RiderStance.Pushing)
+		{
+			float length = _riderAnimPlayer.GetAnimation(RiderPushAnimation).Length;
+			_riderAnimPlayer.Play(RiderPushAnimation, RiderBlendTime, length / PushDuration);
+		}
+		else if (stance == RiderStance.Tucked)
+		{
+			// While the rider still stands up from the last tuck, the clip only turns around.
+			bool isStandingUp = _riderAnimPlayer.AssignedAnimation == RiderTuckAnimation;
+			_riderAnimPlayer.Play(RiderTuckAnimation, isStandingUp ? 0.0 : RiderBlendTime);
+		}
+		else if (_shownStance == RiderStance.Tucked)
+		{
+			// Stand up the way the rider went down, from as far as that was. At its start the clip must
+			// not be played "from the end", which would first jump to the full tuck.
+			bool isDown = _riderAnimPlayer.CurrentAnimationPosition > 0.0;
+			_riderAnimPlayer.Play(RiderTuckAnimation, 0.0, -1f, isDown);
+			_riderAnimPlayer.Queue(RiderRideAnimation);
+		}
+		else
+		{
+			_riderAnimPlayer.Play(RiderRideAnimation, RiderBlendTime);
+		}
+
+		_shownStance = stance;
 	}
 
 	/// <summary>
@@ -696,6 +793,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_crashTimer = CrashBailDuration;
 		_motion.Powersliding = false;
 		_motion.Skidding = false;
+		_motion.StandUp();
 		_lastStep = default;
 
 		UseBoardColliders(true);
@@ -828,6 +926,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_motion.SetRolling(Mathf.Max(_motion.Speed, GrindMinSpeed), _motion.TravelYaw);
 		_motion.DeckTilt = 0f;
 		_lastStep = default;
+		ShowRiderStance(false);
 	}
 
 	/// <summary>
@@ -1035,6 +1134,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		}
 
 		_riderAnimPlayer?.Play(RiderRideAnimation);
+		_shownStance = RiderStance.Riding;
 	}
 }
 

@@ -15,6 +15,7 @@ public partial class DebugHud : Control
 	private Label _slidingVal;
 	private Label _grindingVal;
 	private Label _speedVal;
+	private Label _stanceVal;
 	private Label _steerVal;
 	private Label _gripVal;
 	private Label _wobbleVal;
@@ -37,6 +38,7 @@ public partial class DebugHud : Control
 
 		var rows = GetNode<VBoxContainer>("VBoxContainer");
 		_speedVal = AddRow(rows, "Speed: ");
+		_stanceVal = AddRow(rows, "Rider: ");
 		_steerVal = AddRow(rows, "Steer: ");
 		_gripVal = AddRow(rows, "Grip: ");
 		_wobbleVal = AddRow(rows, "Wobble: ");
@@ -99,7 +101,7 @@ public partial class DebugHud : Control
 		UpdateHandling();
 	}
 
-	/// <summary>Steering, grip, wobble and setup values of the board's physics model.</summary>
+	/// <summary>Speed, stance, steering, grip, wobble and setup values of the board's physics model.</summary>
 	private void UpdateHandling()
 	{
 		BoardStepReport step = _board.LastStep;
@@ -107,6 +109,9 @@ public partial class DebugHud : Control
 		float g = _board.gravity;
 
 		_speedVal.Text = $"{_board.Speed * 3.6f:F1} km/h ({_board.Speed:F2} m/s)";
+
+		string push = _board.Stance == RiderStance.Pushing ? $" {_board.PushProgress * 100f:F0} %" : string.Empty;
+		_stanceVal.Text = $"{_board.Stance}{push}";
 
 		string radius = Mathf.Abs(step.Curvature) > 1e-4f ? $"{1f / Mathf.Abs(step.Curvature):F1} m" : "straight";
 		_steerVal.Text = $"deck {Deg(_board.DeckTilt):F1}° of {Deg(setup.MaxDeckTilt):F1}°  "

@@ -10,6 +10,22 @@ namespace HillBomb3d.Board.Physics
 
 		/// <summary>Slide input held: a powerslide on the ground, a spin in the air (with a steer direction).</summary>
 		public bool Slide;
+
+		/// <summary>Forward input held: pushes on the flat at low speed, a tuck downhill or at speed.</summary>
+		public bool Forward;
+	}
+
+	/// <summary>What the rider does with the forward input.</summary>
+	public enum RiderStance
+	{
+		/// <summary>Standing on the board, without the forward input.</summary>
+		Riding,
+
+		/// <summary>Pushing the board along with one foot.</summary>
+		Pushing,
+
+		/// <summary>Crouching low for speed, with less room to lean into a turn.</summary>
+		Tucked,
 	}
 
 	/// <summary>The ground under the board, resolved along the current direction of travel.</summary>
@@ -93,10 +109,24 @@ namespace HillBomb3d.Board.Physics
 	/// the velocity lags the board, and the side force also brakes. A powerslide is a skid the rider
 	/// starts on purpose by swinging the board across the direction of travel.
 	/// </para>
+	/// <para>
+	/// The forward input drives the board. On the flat below <see cref="SkateboardTuning.PushMaxSpeed"/>
+	/// the rider pushes: each push adds the same speed while the foot is on the ground, and one that has
+	/// started is finished. Downhill or from that speed on the rider tucks for as long as the input is
+	/// held: an acceleration and less air drag, for a smaller steering range. A powerslide ends both.
+	/// </para>
 	/// </remarks>
 	public sealed class SkateboardMotion
 	{
 		private const float RestSpeed = 1e-5f;
+
+		// Part of a push, as a share of its duration, in which the foot is on the ground and drives the
+		// board. The rider's Push animation (tools/rider_pose_clips.gd) has the same contact.
+		private const float StrokeStart = 0.3f;
+		private const float StrokeEnd = 0.65f;
+
+		// m/s. Rolling backward slower than this, a push drives the nose forward; faster, it speeds up the roll.
+		private const float FakiePushSpeed = 1f;
 
 		/// <summary>Speed along <see cref="TravelYaw"/>, m/s, never negative.</summary>
 		public float Speed { get; set; }
@@ -122,6 +152,12 @@ namespace HillBomb3d.Board.Physics
 		/// <summary>Phase of the wobble oscillator, radians.</summary>
 		public float WobblePhase { get; set; }
 
+		/// <summary>What the rider does with the forward input.</summary>
+		public RiderStance Stance { get; private set; }
+
+		/// <summary>Progress of the current push, 0 to 1; 0 when the rider is not pushing.</summary>
+		public float PushProgress { get; private set; }
+
 		/// <summary>Board heading minus direction of travel, radians in (-π, π]; π when rolling backward.</summary>
 		public float SlipAngle => WrapAngle(BoardYaw - TravelYaw);
 
@@ -136,6 +172,7 @@ namespace HillBomb3d.Board.Physics
 			Powersliding = false;
 			SlideDirection = 0f;
 			WobblePhase = 0f;
+			StandUp();
 		}
 
 		/// <summary>Sets speed and direction with the board pointing along the direction of travel and the wheels gripping.</summary>
@@ -146,6 +183,14 @@ namespace HillBomb3d.Board.Physics
 			BoardYaw = TravelYaw;
 			Skidding = false;
 			Powersliding = false;
+			StandUp();
+		}
+
+		/// <summary>Ends a push or a tuck at once.</summary>
+		public void StandUp()
+		{
+			Stance = RiderStance.Riding;
+			PushProgress = 0f;
 		}
 
 		/// <summary>
@@ -180,6 +225,7 @@ namespace HillBomb3d.Board.Physics
 			float gravity = tuning.Gravity;
 			float steer = Math.Clamp(input.Steer, -1f, 1f);
 			UpdatePowerslide(input.Slide, steer);
+			UpdateStance(input.Forward, ground.AlongTravelGravity, tuning);
 
 			float travelX = MathF.Sin(TravelYaw);
 			float travelZ = MathF.Cos(TravelYaw);
@@ -192,11 +238,12 @@ namespace HillBomb3d.Board.Physics
 
 			// ── Deck tilt target ──────────────────────────────────────────────
 			// Full input asks for the rider's full lean, g·tan(lean), or for the trucks' full tilt
-			// when that cannot reach it: tightness limits slow turns, the rider limits fast ones.
+			// when that cannot reach it: tightness limits slow turns, the rider limits fast ones. A
+			// tucked rider reaches only a share of either.
 			float steerSpeed = MathF.Max(Speed, tuning.MinSteerSpeed);
 			float leanAccel = gravity * MathF.Tan(tuning.RiderMaxLean);
 			float leanLimitedTilt = setup.TiltForCurvature(leanAccel / (steerSpeed * steerSpeed));
-			float tiltRange = MathF.Min(setup.MaxDeckTilt, leanLimitedTilt);
+			float tiltRange = SteerShare(tuning) * MathF.Min(setup.MaxDeckTilt, leanLimitedTilt);
 			float targetTilt = Powersliding ? 0f : steer * tiltRange * rollSign;
 			report.TargetDeckTilt = targetTilt;
 
@@ -254,13 +301,15 @@ namespace HillBomb3d.Board.Physics
 			float headingX = MathF.Sin(BoardYaw);
 			float headingZ = MathF.Cos(BoardYaw);
 
-			// ── Gravity, air drag, rolling resistance ─────────────────────────
+			// ── Gravity, push or tuck, air drag, rolling resistance ───────────
 			float leftX = travelZ;
 			float leftZ = -travelX;
-			float accelX = (ground.AlongTravelGravity * travelX) + (ground.LateralGravity * leftX);
-			float accelZ = (ground.AlongTravelGravity * travelZ) + (ground.LateralGravity * leftZ);
-			accelX -= tuning.DragPerMass * Speed * velocityX;
-			accelZ -= tuning.DragPerMass * Speed * velocityZ;
+			float alongTravel = ground.AlongTravelGravity + Drive(rollingSpeed, tuning, dt);
+			float dragPerMass = DragPerMass(tuning);
+			float accelX = (alongTravel * travelX) + (ground.LateralGravity * leftX);
+			float accelZ = (alongTravel * travelZ) + (ground.LateralGravity * leftZ);
+			accelX -= dragPerMass * Speed * velocityX;
+			accelZ -= dragPerMass * Speed * velocityZ;
 			float nextX = velocityX + (accelX * dt);
 			float nextZ = velocityZ + (accelZ * dt);
 
@@ -323,7 +372,8 @@ namespace HillBomb3d.Board.Physics
 		/// <summary>
 		/// Advances the board in the air by <paramref name="dt"/> seconds: air drag on the speed, the
 		/// unloaded bushings recentre the deck, steer input turns the direction of travel and, with the
-		/// slide input held, spins the board instead.
+		/// slide input held, spins the board instead. A push ends in the air; a tuck lasts until the
+		/// forward input is released or the board spins, and none starts before the landing.
 		/// </summary>
 		public void StepAirborne(in SkateboardSetup setup, in SkateboardTuning tuning, in BoardInput input, float dt)
 		{
@@ -332,19 +382,25 @@ namespace HillBomb3d.Board.Physics
 				return;
 			}
 
+			float steer = Math.Clamp(input.Steer, -1f, 1f);
+			bool spinning = input.Slide && MathF.Abs(steer) > 0.1f;
+			if (Stance == RiderStance.Pushing || !input.Forward || spinning)
+			{
+				StandUp();
+			}
+
 			Skidding = false;
 			Powersliding = false;
 			DeckTilt *= MathF.Exp(-setup.BushingReturnRate * dt);
-			Speed = MathF.Max(Speed - (tuning.DragPerMass * Speed * Speed * dt), 0f);
+			Speed = MathF.Max(Speed - (DragPerMass(tuning) * Speed * Speed * dt), 0f);
 
-			float steer = Math.Clamp(input.Steer, -1f, 1f);
-			if (input.Slide && MathF.Abs(steer) > 0.1f)
+			if (spinning)
 			{
 				BoardYaw = WrapAngle(BoardYaw - (steer * tuning.AirSpinRate * dt));
 			}
 			else
 			{
-				float turn = -steer * tuning.AirSteerRate * dt;
+				float turn = -steer * SteerShare(tuning) * tuning.AirSteerRate * dt;
 				TravelYaw = WrapAngle(TravelYaw + turn);
 				BoardYaw = WrapAngle(BoardYaw + turn);
 			}
@@ -380,6 +436,66 @@ namespace HillBomb3d.Board.Physics
 			{
 				Powersliding = false;
 			}
+		}
+
+		/// <summary>Chooses between riding, pushing and tucking; a push that has started is finished first.</summary>
+		private void UpdateStance(bool forward, float alongTravelGravity, in SkateboardTuning tuning)
+		{
+			bool wasPushing = Stance == RiderStance.Pushing;
+			if (wasPushing && PushProgress < 1f && !Powersliding)
+			{
+				return;
+			}
+
+			float overrun = wasPushing ? PushProgress - 1f : 0f;
+			StandUp();
+			if (!forward || Powersliding)
+			{
+				return;
+			}
+
+			bool downhill = alongTravelGravity >= tuning.Gravity * MathF.Sin(tuning.TuckMinSlope);
+			if (downhill || Speed >= tuning.PushMaxSpeed)
+			{
+				Stance = RiderStance.Tucked;
+			}
+			else
+			{
+				// Consecutive pushes keep their rhythm at any step length.
+				Stance = RiderStance.Pushing;
+				PushProgress = overrun;
+			}
+		}
+
+		/// <summary>Acceleration along the direction of travel from a push or the tuck, m/s²; advances the push.</summary>
+		private float Drive(float rollingSpeed, in SkateboardTuning tuning, float dt)
+		{
+			if (Stance != RiderStance.Pushing)
+			{
+				return Stance == RiderStance.Tucked ? tuning.TuckAcceleration : 0f;
+			}
+
+			float strokeBefore = StrokeShare(PushProgress);
+			PushProgress += dt / MathF.Max(tuning.PushDuration, dt);
+			float acceleration = tuning.PushSpeedGain * (StrokeShare(PushProgress) - strokeBefore) / dt;
+			return rollingSpeed < 0f && Speed < FakiePushSpeed ? -acceleration : acceleration;
+		}
+
+		/// <summary>Share of a push's speed gain reached at a progress; it rises smoothly while the foot is on the ground.</summary>
+		private static float StrokeShare(float progress)
+		{
+			float stroke = Math.Clamp((progress - StrokeStart) / (StrokeEnd - StrokeStart), 0f, 1f);
+			return stroke * stroke * (3f - (2f * stroke));
+		}
+
+		private float SteerShare(in SkateboardTuning tuning)
+		{
+			return Stance == RiderStance.Tucked ? tuning.TuckSteerFactor : 1f;
+		}
+
+		private float DragPerMass(in SkateboardTuning tuning)
+		{
+			return Stance == RiderStance.Tucked ? tuning.TuckDragFactor * tuning.DragPerMass : tuning.DragPerMass;
 		}
 
 		private static float DegToRad(float degrees)

@@ -34,6 +34,12 @@ namespace HillBomb3d.Rider
 		/// <summary>Motion of the deck under the feet relative to the animated pose, in skeleton space.</summary>
 		public Transform3D FootMotion { get; set; } = Transform3D.Identity;
 
+		/// <summary>
+		/// How far the right foot follows <see cref="FootMotion"/>: 1 while it stands on the deck, 0 while
+		/// it is off the board in a push.
+		/// </summary>
+		public float RightFootOnDeck { get; set; } = 1f;
+
 		/// <summary>Movement of the hips in skeleton space; the hips do not rotate.</summary>
 		public Vector3 HipShift { get; set; }
 
@@ -63,7 +69,7 @@ namespace HillBomb3d.Rider
 			int hipsParent = skeleton.GetBoneParent(_hips);
 			Transform3D hipsParentPose = hipsParent >= 0 ? skeleton.GetBoneGlobalPose(hipsParent) : Transform3D.Identity;
 			_left.Read(skeleton, FootMotion);
-			_right.Read(skeleton, FootMotion);
+			_right.Read(skeleton, RightFootOnDeck >= 1f ? FootMotion : Transform3D.Identity.InterpolateWith(FootMotion, RightFootOnDeck));
 
 			// Lower the hips when the shift would stretch a leg beyond its animated length.
 			Vector3 up = Up.Normalized();

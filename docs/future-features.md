@@ -74,14 +74,13 @@ Tuning: the crash threshold needs to feel fair. Players should be able to brush 
 
 ## Tuck / Draft
 
-**Priority: Low** — Nice-to-have for speed management variety.
+**Status: Tuck implemented.** Remaining: drafting, a lower camera angle in the tuck, and the stability that [game-design.md](game-design.md#controls) proposes for it.
 
-The player can tuck (crouch) to reduce frontal area and drag coefficient, increasing terminal velocity. This is the counterpoint to powerslide — powerslide slows you down, tuck speeds you up.
+Holding `Forward` (W) downhill, or from 6 m/s on, crouches the rider: 1.5 m/s² of extra acceleration, 30 % less air drag and half the steering range. On the 17° street the terminal speed rises from 26.5 to 39.1 m/s. This is the counterpoint to the powerslide: the powerslide slows the player down, the tuck speeds them up. On flat ground below 6 m/s the same input pushes. Details and measured values: [board-controller-design.md](board-controller-design.md#push-and-tuck).
 
-Implementation approach:
-- While held: reduce `FrontalArea` and `DragCoefficient` by ~40%
-- Trade-off: reduced steering while tucked (lower `RiderMaxLeanDeg`, which lowers the side acceleration full input asks for)
-- Visual: rider crouches on the board, lower camera angle
+Effects on the level, measured in rides of 60 s down `level.tscn` without steering, traffic and pedestrians, with `Forward` held and without it:
+- Highest speed 34.5 m/s, against 23.9 m/s. The speed cues of `CameraController` reach their full strength at 28 m/s (`SpeedCueFull`)
+- Longest flight over the crests 118 m, against 51 m
 
 ## Obstacle Spawning / Traffic System
 

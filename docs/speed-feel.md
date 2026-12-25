@@ -91,7 +91,8 @@ On the current road the visible motion comes from the buildings, trees and curbs
 
 - **Steering**: a model of truck geometry, bushings, rider lean and wheel grip, with truck tightness, bushing hardness and wheel hardness as setup parameters. See [board-controller-design.md](board-controller-design.md).
 - **Chase camera** (`CameraController`): follows the direction of travel at a fixed height above the slope; widens the vertical field of view from 68° to 84° and lowers the camera from 1.7 m to 1.3 m between 5 and 28 m/s, moving it closer so the rider keeps their size on screen; rolls into turns by 10° per g, up to 8°; shakes from road rumble above 10 m/s, speed wobble, skids, landings and crashes; frame-rate-independent smoothing; the pose is applied after `ChunkCycler`'s floating-origin shift in the same frame, so the shift moves the camera together with the board. `SlopeLookFollow` sets how far the view pitches with the slope (default 0.5).
-- **Debug HUD**: rows for speed, steering (deck tilt, front axle steer angle, turn radius), grip (side acceleration against the grip limit, slip angle, cornering drag, skid), wobble (intensity, onset speed) and the active setup.
+- **Tuck**: holding `Forward` downhill raises the terminal speed on the 17° street from 26.5 to 39.1 m/s (141 km/h). See [board-controller-design.md](board-controller-design.md#push-and-tuck). The chase camera's speed cues end at 28 m/s; the visible motion in the tuck was not measured.
+- **Debug HUD**: rows for speed, the rider's stance, steering (deck tilt, front axle steer angle, turn radius), grip (side acceleration against the grip limit, slip angle, cornering drag, skid), wobble (intensity, onset speed) and the active setup.
 
 ## Recommendations
 
