@@ -2,7 +2,7 @@
 
 ## Overview
 
-The `BoardController` (`assets/Scenes/BoardController.cs`) is the player controller for HillbombGD. It drives a `CharacterBody3D` down procedurally-cycled hill chunks. Its planar motion (speed, direction of travel, board heading, deck tilt, wheel grip, skids, powerslides and speed wobble) comes from an engine-free model, `SkateboardMotion` (`assets/Scripts/Board/Physics/`), driven by the board's equipment: truck tightness, bushing hardness and wheel hardness.
+The `BoardController` (`assets/Scenes/BoardController.cs`) is the player controller for HillbombGD. It drives a `CharacterBody3D` down procedurally-cycled hill chunks. Its planar motion (speed, direction of travel, board heading, deck tilt, wheel grip, skids, powerslides, pushes, the tuck and speed wobble) comes from an engine-free model, `SkateboardMotion` (`assets/Scripts/Board/Physics/`), driven by the board's equipment: truck tightness, bushing hardness and wheel hardness.
 
 ## Design Goals
 
@@ -98,7 +98,7 @@ A rider balances a turn by leaning into it; a body lean θ balances a side accel
 φ_target = input · min(φ_max, asin(g·tan θ_max · L / ((tan λ_f + tan λ_r) · v²)))
 ```
 
-The truck limit binds only below `v = sqrt(g · tan θ_max · R_min)`: 2.6 m/s on the street setup, 4.4 m/s on the downhill setup, 2.1 m/s on the cruiser. Above that speed every setup asks for the same 0.70 g, and the deck tilt needed for it is small (0.2° at 19 m/s on the street setup). Truck tightness therefore decides the turn radius at low speed and, with the bushings, the wobble onset; at speed the turn is limited by the rider's lean and the wheels' grip, as on a real board. Below `MinSteerSpeed` (1 m/s) the board turns as if rolling at that speed, which lets it pivot at a standstill.
+The truck limit binds only below `v = sqrt(g · tan θ_max · R_min)`: 2.6 m/s on the street setup, 4.4 m/s on the downhill setup, 2.1 m/s on the cruiser. Above that speed every setup asks for the same 0.70 g, and the deck tilt needed for it is small (0.2° at 19 m/s on the street setup). Truck tightness therefore decides the turn radius at low speed and, with the bushings, the wobble onset; at speed the turn is limited by the rider's lean and the wheels' grip, as on a real board. Below `MinSteerSpeed` (1 m/s) the board turns as if rolling at that speed, which lets it pivot at a standstill. In a tuck the whole range, `min(φ_max, …)`, is multiplied by `TuckSteerFactor` (see Push and Tuck).
 
 ### Bushings
 
@@ -134,6 +134,37 @@ was used in an early version. Its centripetal torque grows with v² and at speed
 
 Holding `SpeedRotate` (Shift) with a steer direction swings the board across the direction of travel to `SlideYawAngleDeg` (75° by default, 90° in `level.tscn`) at `SlideYawSnapSpeed`. The wheels then slide and the braking is the component of the sliding grip along the direction of travel, `μ_k · g · cos α · sin(slide angle)`. On the street setup (99A, μ_k = 0.485) at 90°, travelling down the fall line of the 17° street, this is 4.54 m/s² against 2.87 m/s² of gravity, a net deceleration of 1.68 m/s² before air drag. Soft wheels brake harder: 80A wheels (μ_k = 0.815) give a net 4.78 m/s². In the full controller (`board_sim.gd slide`, street setup) the measured deceleration is 1.678 + 0.00410·v² m/s², against 1.678 + 0.00408·v² predicted with air drag; a 3 s powerslide from 22.7 m/s ends at 13.8 m/s. Releasing the input lets the rider straighten the board; the wheels grip again once the side force needed falls below the sliding grip.
 
+## Push and Tuck
+
+`Forward` (W) drives the board. The slope along the direction of travel and the speed decide how:
+
+| | Below `PushMaxSpeed` (6 m/s) | From `PushMaxSpeed` on |
+|---|---|---|
+| Flat, uphill, or less than `TuckMinSlopeDeg` (5°) downhill | push | tuck |
+| Downhill | tuck | tuck |
+
+**Push.** A push takes `PushDuration` (1 s) and adds `PushSpeedGain` (1.5 m/s), all of it while the foot is on the ground, between 0.30 and 0.65 of the push. A push that has started is finished, so a tap gives one push; while the input is held the next one follows at once. From rest on the flat the board does 1.50, 2.97, 4.41, 5.80 and 7.13 m/s after the first five pushes, and then the rider tucks. Steering is as without the push. When the board rolls backward faster than 1 m/s, a push speeds up the roll; below that it drives the nose forward.
+
+**Tuck.** The rider crouches while the input is held. This adds `TuckAcceleration` (1.5 m/s²) along the direction of travel, multiplies the air drag by `TuckDragFactor` (0.7) and the steering range by `TuckSteerFactor` (0.5). On the flat it accelerates the board up to 22.9 m/s (82 km/h) with the level's `RollingResistance = 0`. In the full controller on the 17° street (street setup, `board_sim.gd straight` and `tuck`):
+
+| Time from rest | 5 s | 10 s | 19.9 s | Terminal (analytic) |
+|---|---|---|---|---|
+| Upright | 12.9 m/s | 20.9 m/s | 25.6 m/s | 26.5 m/s (95 km/h) |
+| Tucked | 19.5 m/s | 31.1 m/s | 37.7 m/s | 39.1 m/s (141 km/h) |
+
+Halving the range halves the turn only where the wheels hold the upright one. The hard wheels of the street setup skid in it, so it loses less. Heading change 3 s after the start of 1.5 s of full input on the 17° street, computed with the motion model without wobble, upright → tucked:
+
+| Speed at input | Street | Downhill | Cruiser |
+|---|---|---|---|
+| 8 m/s | 36.3° → 28.6° (−21 %) | 58.8° → 26.5° (−55 %) | 62.4° → 33.2° (−47 %) |
+| 15 m/s | 23.3° → 17.1° (−27 %) | 34.7° → 15.9° (−54 %) | 40.9° → 19.4° (−53 %) |
+| 22.7 m/s | 17.0° → 12.0° (−29 %) | 23.9° → 11.2° (−53 %) | 28.6° → 13.5° (−53 %) |
+| 35 m/s | 12.1° → 8.3° (−32 %) | 16.1° → 7.7° (−52 %) | 19.5° → 9.1° (−53 %) |
+
+A powerslide, a crash and a grind end a push or a tuck; so does a wall that takes more than half of the board's speed (`IsHeldByWall`). The motion model keeps its speed at a wall, so driving on would raise it until it counts as a crash (see [obstacles.md](obstacles.md#static-obstacles)). The board still pivots there, so the player can turn away and push on.
+
+`BoardController.Stance` and `PushProgress` report the state; the debug HUD shows both. The clips are described under Rider animations.
+
 ## Speed Wobble
 
 Above an onset speed the board receives an oscillating side acceleration of `WobbleMaxLateralAccel` (3.5 m/s²) at `WobbleFrequency` (8 Hz), ramping in over `WobbleRampSpeed` (10 m/s). The onset is `WobbleSpeedThreshold × (0.7 + 0.6 × stiffness)` with stiffness the mean of truck tightness and normalised bushing hardness, so tight trucks and hard bushings wobble later. The side acceleration is converted into the deck tilt that would produce it, so the wobble steers the board instead of only shaking the view. Visually the deck shimmies by up to `WobbleVisualTiltDeg` (4°), and the camera shakes.
@@ -145,6 +176,7 @@ Jump applies a vertical impulse (`_airVelY = JumpSpeed`) and uses a `jumping` fl
 When airborne (`StepAirborne`):
 - The unloaded bushings recentre the deck at their return rate
 - Forward speed experiences only air drag
+- A push ends. A tuck lasts while `Forward` is held, with its lower drag and its share of the steering but without its acceleration; none starts before the landing
 - Steer input turns the direction of travel at `AirSteerRate`; with `SpeedRotate` held it spins the board at `AirSpinRate` instead, leaving the direction of travel unchanged
 - Gravity is applied to `_airVelY` each frame (`FallGravityMultiplier` while falling), and `_airVelY` is synced back from `Velocity.Y` after `MoveAndSlide()` to let the engine handle landing
 
@@ -177,7 +209,8 @@ Obstacles that give way, such as recycling bins, are left out of the board's col
 
 On the ground the velocity changes by:
 - **Gravity along the ground**: `g · sin(α)` along the direction of travel, and its component across it
-- **Aerodynamic drag**: `½ρCdA · v² / m` against the velocity
+- **Push or tuck**: an acceleration along the direction of travel (see Push and Tuck)
+- **Aerodynamic drag**: `½ρCdA · v² / m` against the velocity, times `TuckDragFactor` in a tuck
 - **Rolling resistance**: `μr · g · cos(α)` against the rolling direction
 - **Wheel side force and cornering drag**: see Steering
 
@@ -192,10 +225,11 @@ The `CharacterBody3D` turns to the board heading on the ground plane and no long
 
 ### Rider Leg IK
 
-`RiderLegIK` (`assets/Scripts/Rider/RiderLegIK.cs`) is a `SkeletonModifier3D` under the rider's `Skeleton3D`. It runs each frame after the animation has posed the skeleton. `BoardController.PoseRiderLegs` gives it three inputs in skeleton space:
+`RiderLegIK` (`assets/Scripts/Rider/RiderLegIK.cs`) is a `SkeletonModifier3D` under the rider's `Skeleton3D`. It runs each frame after the animation has posed the skeleton. `BoardController.PoseRiderLegs` gives it three inputs in skeleton space, and `UpdateRidingVisuals` a fourth:
 - `FootMotion`: the deck's tilt about its long axis. Both animated feet move with it, so the soles stay on the deck and the ankles rock as it tilts.
 - `HipShift`: `HipShiftPerG · tan(lean)`, at most `MaxHipShift`, toward the inside of the turn. The lean is the balance angle of the side force, `atan(a_side / (g · cos α))`, or the deck tilt when that is larger, smoothed at `RiderLeanRate`. The rider stands across the board, so the shift is toward the toes or the heels. The hips move without rotating, so the spine, arms and head keep their animated orientation.
 - `Up`: the board's up direction. The hips lower along it when the shift or the deck would stretch a leg beyond its animated length.
+- `RightFootOnDeck`: the share of `FootMotion` that the right foot takes. It is 1 on the deck and goes to 0 while the foot pushes, so that a tilting deck does not move the foot on the ground.
 
 Each leg is re-aimed by `LegIK` (`assets/Scripts/Rider/LegIK.cs`, engine-free): a two-bone chain with the animated bone lengths, solved with the law of cosines, the knee bending to the side the animation bends it. With no tilt and no shift the animated pose is unchanged.
 
@@ -207,9 +241,10 @@ At speed the deck barely tilts, so a fast turn shows mainly as the hip shift. In
 |---|---|
 | No tilt, no lean | bone positions change by at most 2·10⁻⁷ m, rotations by 0.00002° |
 | Deck tilt ±10°, −15° | feet follow the deck to 10⁻⁶ m and 0.00002° |
-| Hip shift up to 0.18 m | hips and upper body: rotation change below 0.00001°, the same translation for all bones within 2·10⁻⁷ m; hips lower by up to 0.029 m |
-| All cases | bone lengths kept to 10⁻⁵ m; knee bend direction within 12.3° of the animation's |
-| Lowest sole vertex above the deck top | within 1.6 mm of its untilted clearance (0.3 mm right foot, 9.6 mm left foot); heel vertices are weighted partly to the shin |
+| Hip shift up to 0.18 m | hips and upper body: rotation change below 0.00001°, the same translation for all bones within 2·10⁻⁷ m; hips lower by up to 0.029 m, 0.062 m in a push and 0.080 m in the tuck |
+| All cases | bone lengths kept to 10⁻⁵ m; knee bend direction within 12.3° of the animation's when riding, 19.1° in the tuck and 26.7° for the almost straight leg at the end of a push |
+| Lowest sole vertex above the deck top | within 1.8 mm of its untilted clearance when riding (0.3 mm right foot, 9.6 mm left foot), also in the tuck and for the left foot in a push; heel vertices are weighted partly to the shin |
+| Lowest sole vertex of the pushing foot | −0.4 to 5.7 mm above the ground, with the deck level and tilted by +10° and −15° |
 
 With the feet left at the animated pose, a deck tilt of +10° puts the lowest sole vertices 11 mm (left) and 15 mm (right) below the deck top.
 
@@ -288,6 +323,7 @@ Limitations:
 - A world origin shift by `ChunkCycler` inside the recorded seconds is not compensated: frames before the shift show the board and the actors at their positions before it.
 - Under a hard impact the solver lets joints give for a few steps; see Verification.
 - Pedestrians knocked down by the board stay ragdolls after a reset: `MobileNpc.Unragdoll()` exists, but nothing calls it.
+- After a slow crash out of the tuck the rider can come to rest crouched on folded legs, with joints pressed past their limits. Largest excess at rest, median and maximum of 10 crashes into a wall: 33° and 41° at 10–11 m/s (upright 2° and 12°), 12° and 36° at 22–24 m/s (upright 14° and 22°). Wider leg limits (hips 130°, knees 150°, ankles 40°) made it worse.
 
 ## Scene Structure
 
@@ -302,7 +338,7 @@ BoardController (CharacterBody3D, Setup = street.tres)
 │   ├── hilldude_v4 (FBX character, Meshy rig)
 │   │   └── Armature/Skeleton3D
 │   │       └── RiderLegIK (feet on the deck, upright torso)
-│   └── RiderAnimationPlayer (Ride / Ollie / Ollie_001, autoplays Ride)
+│   └── RiderAnimationPlayer (Ride / Ollie / Ollie_001 / Push / Tuck, autoplays Ride)
 ├── CollisionShape3D (capsule at COM height; disabled during a bail)
 ├── CameraController (chase camera, top level)
 │   └── Camera3D
@@ -327,6 +363,10 @@ godot --headless --path . -s res://tools/bake_rider_animations.gd
 
 `Ride` is the first frame of the Ollie clip held as a static stance. `PlayRiderOllie()` plays `Ollie` on a jump and queues `Ride`. The Ollie clip is 2.7 s long and includes its own vertical motion, so it is not synchronized with the physics jump: on the 17° slope in `level.tscn` the board lands within 0.75 s of the jump, while the clip's airborne phase peaks at about 1.5 s.
 
+`Push` (1 s, loops) and `Tuck` (0.4 s) have no source animation. The same tool poses them on top of `Ride` from the keys in `tools/rider_pose_clips.gd`: hips, spine, head, arms and the balls of the feet, with the legs solved by a two-bone IK. Both start from the `Ride` pose, and `Push` ends in it. The right foot pushes; it is on the ground from 0.30 to 0.65 of the clip, as in `SkateboardMotion`. In the tuck the head is 0.58 m lower than in `Ride`.
+
+`ShowRiderStance` plays the clip of the rider's stance when the stance changes, with a cross-fade of 0.2 s. `Push` runs at the pace of `PushDuration`. To stand up, `Tuck` plays backward from where it is, and `Ride` follows. A jump plays `Ollie` out of either stance; the rider tucks again after the landing if `Forward` is still held.
+
 ## Tuning Guide
 
 Equipment is tuned in the setup resource (see Board Setup). `BoardController` exports:
@@ -346,14 +386,22 @@ Equipment is tuned in the setup resource (see Board Setup). `BoardController` ex
 | `SlideYawAngleDeg` | 75 | Board angle to the direction of travel in a powerslide; 90 brakes hardest |
 | `SlideYawSnapSpeed` | 10 | How fast the board swings into a powerslide, 1/s |
 | `SlideRecoveryRate` | 6 | How fast the rider straightens a skidding board, 1/s |
+| `PushMaxSpeed` | 6 | Speed from which `Forward` tucks on the flat too, m/s; below it the rider pushes there. The last push starts below it and can end above it |
+| `PushSpeedGain` | 1.5 | Speed one push adds, m/s |
+| `PushDuration` | 1 | Duration of one push, s; the animation keeps pace |
+| `TuckMinSlopeDeg` | 5 | Slope along the direction of travel from which `Forward` tucks at any speed, degrees |
+| `TuckAcceleration` | 1.5 | Acceleration in the tuck, m/s²; 0 leaves only the lower drag |
+| `TuckDragFactor` | 0.7 | Air drag in the tuck, share of the upright drag |
+| `TuckSteerFactor` | 0.5 | Steering range in the tuck, share of the upright range; 1 steers as upright |
 | `JumpSpeed` | 5 | Vertical impulse in m/s. 5 gives roughly 1.25 m peak height |
-| `DragCoefficient` | 1.0 | Higher = lower terminal velocity. Tucking could reduce this |
+| `DragCoefficient` | 1.0 | Higher = lower terminal velocity. The tuck multiplies the drag by `TuckDragFactor` |
 | `RollingResistance` | 0.01 | Higher = more speed bleed on flat/uphill. Surface-type dependent |
 
 ## Verification
 
-- `dotnet test tests/BoardPhysics.Tests`: 54 tests. 42 of them test the kinematics, the setup mapping and the motion model, among them the analytic terminal speed, the truck-limited radius at tightness 0, 0.5 and 1, the rider-limited side force at speed, grip never exceeded and skid at the sliding grip, soft wheels holding a full-input turn at speed where hard wheels skid, bushing time constants at 78A, 90A and 100A, powerslide deceleration equal to μ_k·g at 78A and 101A and regrip after release, wobble onset by stiffness, agreement between 60 Hz and 240 Hz steps, cornering drag, rolling backward, air spin, a sideways landing, and bumps, which add to the velocity and leave the board's heading. The other 12 test the leg IK: the ankle on a reachable target with the bone lengths kept, the knee bending toward the pole, the leg straightening toward a target out of reach, the shortest rotation between two directions, the animated pose kept when nothing moves, the bone rotations carrying the animated bones onto the solution, the bend side kept, and the hip drop.
-- `tools/rider_ik_check.gd`: the leg IK in `BoardController.tscn` under fixed deck tilts and leans (see Rider Leg IK); exits with code 1 if a check fails. Run with `godot --headless --path . -s res://tools/rider_ik_check.gd`.
+- `dotnet test tests/BoardPhysics.Tests`: 76 tests. 64 of them test the kinematics, the setup mapping and the motion model, among them the analytic terminal speed, the truck-limited radius at tightness 0, 0.5 and 1, the rider-limited side force at speed, grip never exceeded and skid at the sliding grip, soft wheels holding a full-input turn at speed where hard wheels skid, bushing time constants at 78A, 90A and 100A, powerslide deceleration equal to μ_k·g at 78A and 101A and regrip after release, wobble onset by stiffness, agreement between 60 Hz and 240 Hz steps, cornering drag, rolling backward, air spin, a sideways landing, bumps, which add to the velocity and leave the board's heading, pushes, which each add the same speed while the foot is on the ground and are finished after a tap, the choice between push and tuck by slope and speed, and the tuck: its analytic terminal speed, its share of the upright turn, and its end on release and in a powerslide. The other 12 test the leg IK: the ankle on a reachable target with the bone lengths kept, the knee bending toward the pole, the leg straightening toward a target out of reach, the shortest rotation between two directions, the animated pose kept when nothing moves, the bone rotations carrying the animated bones onto the solution, the bend side kept, and the hip drop.
+- `tools/rider_ik_check.gd`: the leg IK in `BoardController.tscn` under fixed deck tilts and leans, in the riding stance, the tuck and three moments of a push (see Rider Leg IK); exits with code 1 if a check fails. Run with `godot --headless --path . -s res://tools/rider_ik_check.gd`.
+- `tools/push_tuck_check.gd`: `Forward` in `BoardController.tscn` on a flat and a 17° plane. It checks the speed and rhythm of the pushes, the clip and the pushing foot against them, the tuck's speed, turn and pose, the way out of the tuck and back through a release, a jump, a powerslide and a crash, and that holding `Forward` at a wall on the flat does not end in a crash; exits with code 1 if a check fails (29 checks). Run with `godot --headless --path . --fixed-fps 60 -s res://tools/push_tuck_check.gd`.
 - `dotnet test tests/CrashReplay.Tests`: 82 tests of the engine-free parts of the crash replay and the ragdoll. The ring buffer keeps the newest frames up to its limit, clamps reads to the recorded ticks and restarts at tick 0 when cleared; the playhead moves with real time, holds the last frame, loops and pauses; the rest detector waits for the still time and the minimum time, accepts sleep and stops at the maximum time; poses interpolate along the shorter arc and jump across a teleport. The pan-zoom view starts from the view it is given and never moves; it pans over to the subject in its time, easing in and out (0.15625 and 0.84375 of the turn at a quarter and three quarters of it), the shorter way round and without turning back when the subject crosses behind; after the pan its aim and zoom ease at their rates independently of the step size; the zoom fills the framing at the subject's distance, within its limits, and eases in zoom; a new pan starts from the view it has; a subject straight above keeps the yaw. The fade reaches black and clears in its time at a constant rate, from part way in the time left at that rate, cuts at zero seconds, stops at its ends and ignores negative time. For the ragdoll: the segments list each parent first, share the whole mass, mirror left and right and make hinges of the elbows and knees; joint frames are square and right-handed; the joint angles split swing and twist as Jolt does; the hinge roll puts a bend on Z in the flexion direction; limits are negated and swapped for Jolt and widened only where needed; the launch velocity keeps more momentum higher up; the hull points are corners of the point set.
 - `tools/crash_replay_check.gd`: `BoardController.tscn` rolls down a 14° slope into a wall at 9.9 m/s, with a car driven past, a pedestrian beside the run and a recycling bin thrown at the crash, three times. It checks the recording, the ragdoll, the fade, the replay, the tracking camera and the controls, and the reset, the third time during the fade; exits with code 1 if a check fails (157 checks; 162 with a display). Run with `godot --headless --path . --fixed-fps 60 -s res://tools/crash_replay_check.gd`; with a display, the frame at the switch to the replay is checked for black, `-- --shots=<directory>` saves screenshots and `-- --trace` prints the ragdoll's joints in every step of the fall. Measured in the first two runs; the third ends during the fade:
 
@@ -375,4 +423,4 @@ The check fails when the joints give more than 0.10 m or 45° through the impact
 
 In `level.tscn`, with a wall placed in the board's path at 11.8 m/s, the camera moved the full 2.5 m aside; the rider came within 2.56 m of it (0.20 m of the view position at the crash), the zoom ranged from 12.2° to 69.6°, and the hips stayed within 0.194 view heights of the centre after the pan.
 - `tools/obstacle_check.gd`: obstacles in `level.tscn` and hits on a recycling bin, a streetlight and a tree. See [obstacles.md](obstacles.md#verification).
-- `tools/speed_feel/board_sim.gd`: the full controller on a synthetic 17° slope with scripted input (straight, step, step_slow, tap, slalom, slide); writes a CSV per physics step, which `step_metrics.py` summarises. `render_frames.gd` and `optical_flow.py` measure the visible motion of camera setups. See [speed-feel.md](speed-feel.md).
+- `tools/speed_feel/board_sim.gd`: the full controller on a synthetic 17° slope with scripted input (straight, step, step_slow, tap, slalom, slide, tuck); writes a CSV per physics step, which `step_metrics.py` summarises. `render_frames.gd` and `optical_flow.py` measure the visible motion of camera setups. See [speed-feel.md](speed-feel.md).

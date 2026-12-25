@@ -15,6 +15,9 @@ extends SceneTree
 ## Bone-local rotations are then derived from the target hierarchy. The hips
 ## translation is scaled by the ratio of hip-to-toe heights of the two skeletons.
 ##
+## The source files have no pushing or tucking clip; rider_pose_clips.gd poses those two on top of
+## the baked "Ride" pose.
+##
 ## Run from the project root after changing the source animations:
 ##   godot --headless --path . -s res://tools/bake_rider_animations.gd
 
@@ -23,6 +26,7 @@ const TARGET_SKELETON := "Armature/Skeleton3D"
 const OUTPUT_PATH := "res://assets/models/Character/HillDudeV4AnimationLibrary.tres"
 const REFERENCE_CLIP := "0TPose"
 const SAMPLE_FPS := 30.0
+const RiderPoseClips := preload("res://tools/rider_pose_clips.gd")
 
 ## Clips to bake: output name -> [source scene, source clip, loop].
 ## "Ride" is the first frame of the Ollie clip, held as a static riding stance.
@@ -107,6 +111,13 @@ func _init() -> void:
 		anim.loop_mode = Animation.LOOP_LINEAR if spec[2] else Animation.LOOP_NONE
 		library.add_animation(clip_name, anim)
 		print("Baked '%s' from %s:%s (%.3f s, %d tracks)" % [clip_name, spec[0], spec[1], anim.length, anim.get_track_count()])
+
+	var poser := RiderPoseClips.new(target_skel, _model_space_skeleton(target_skel, target_root),
+		_bones_parent_first(target_skel), library.get_animation("Ride"))
+	for clip_name in RiderPoseClips.CLIPS:
+		var anim := poser.bake(clip_name, SAMPLE_FPS)
+		library.add_animation(clip_name, anim)
+		print("Posed '%s' (%.3f s, %d tracks)" % [clip_name, anim.length, anim.get_track_count()])
 
 	# Keep the existing UID so scenes referencing the library stay valid.
 	var uid := _existing_uid(OUTPUT_PATH)

@@ -6,7 +6,7 @@ An arcade-style skateboarding game where the player bombs down an endless San Fr
 
 ## Core Loop
 
-1. Player accelerates downhill automatically via gravity
+1. Player accelerates downhill automatically via gravity; pushing on flat ground and tucking downhill add speed
 2. Steer left/right to dodge obstacles, jump to clear low obstacles or gaps
 3. Score increases with distance traveled
 4. Significant collisions crash the player and reset the score
@@ -16,6 +16,7 @@ An arcade-style skateboarding game where the player bombs down an endless San Fr
 
 | Input | Action |
 |-------|--------|
+| W | On flat ground push, up to 6 m/s (22 km/h); downhill, or from that speed on, tuck while held: faster, but turns less |
 | A / D | Lean left / right (steering) |
 | Shift + A / D | Powerslide on the ground; spin in the air |
 | Space | Jump / ollie |
@@ -35,8 +36,7 @@ During the crash replay (the camera tracks the rider from the crash site until t
 
 Powerslide design note: it was meant to be possible only up to a maximum speed, so that above it the player has to find another way to slow down. The implemented powerslide works at any speed; its braking comes from the wheels' sliding grip.
 
-Future inputs (not yet bound):
-- Grab / tuck (reduce drag) - Push the the center of gravity forward and increase stability at the expense of turning speed.
+Tuck design note: it was meant to push the center of gravity forward, reduce drag and increase stability at the expense of turning speed. The implemented tuck reduces drag, adds acceleration and turns less; it does not change the speed wobble.
 
 ## Scoring
 
@@ -60,9 +60,11 @@ Design considerations:
 ## Speed Management
 
 The player has limited tools to control speed:
+- **Pushing** (W on flat ground): each push takes 1 s and adds 1.5 m/s, up to 6 m/s; from there on the rider tucks
+- **Tuck** (W downhill, or from 6 m/s on): 1.5 m/s² of extra acceleration and 30 % less air drag, for half the steering range: 1.5 s of full input at 22.7 m/s turns the board 29 % less with the street setup and 53 % less with the other two presets
 - **Steering**: carving scrubs speed through tyre slip (cornering drag), and turning across the fall line reduces the slope's pull. At speed, turns are limited by the rider's lean (0.70 g at full input) and the wheels' grip: 1.5 s of full input at 22 m/s turns the board by 17–26° depending on the setup
 - **Powerslide**: deliberate speed scrub by turning the board across the direction of travel; the wheels' sliding grip brakes. On the 17° street the net deceleration before air drag is 1.68 m/s² with hard 99A wheels and 4.78 m/s² with soft 80A wheels
-- **Air drag**: natural terminal velocity cap (26.5 m/s, 95 km/h, on the 17° street), but still fast enough to be dangerous
+- **Air drag**: natural terminal velocity cap (26.5 m/s, 95 km/h, on the 17° street; 39.1 m/s, 141 km/h, in the tuck), but still fast enough to be dangerous
 - **Speed wobble**: passive difficulty increase that pressures the player to manage speed; it starts between 51 and 78 km/h on the three preset boards
 
 The game should never feel like the player needs to slow down to have fun. Speed wobble and obstacle density are the governors — the player chooses how much risk to accept.

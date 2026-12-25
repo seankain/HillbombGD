@@ -12,22 +12,29 @@ extends SceneTree
 ## - the legs keep their bone lengths and the knees bend to the animated side;
 ## - the soles keep their clearance above the deck top (CPU skinning of the mesh).
 ##
+## The poses are the riding stance, the full tuck and three moments of a push. In the push the right
+## foot is on the ground: it does not follow the deck, and its sole touches the ground.
+##
 ## Run from the project root after building the C# project:
 ##   godot --headless --path . -s res://tools/rider_ik_check.gd
 ## Exits with code 1 if a check fails.
 
 const SCENE := "res://assets/Scenes/BoardController.tscn"
-const ANIMATION_TIME := 0.4
+const ANIMATION_TIME := 0.4 # s into a clip, unless the case sets another; the end of "Tuck"
 const WAIT_FRAMES := 4
+const GROUND_HEIGHT := -0.1 # m, of the ground in the board's space
 
 const IDENTITY_POSITION_TOLERANCE := 1e-5 # m
 const ROTATION_TOLERANCE := 0.01 # degrees
 const FOOT_POSITION_TOLERANCE := 1e-4 # m
 const BONE_LENGTH_TOLERANCE := 1e-3 # m
 const SOLE_CLEARANCE_TOLERANCE := 0.003 # m, heel vertices are weighted partly to the shin
+const SOLE_GROUND_TOLERANCE := 0.01 # m
 const KNEE_SIDE_MIN_COS := 0.9
+const PUSH_KNEE_SIDE_MIN_COS := 0.85 # the pushing leg gets almost straight, so a hip shift turns its bend further
 
-# Deck tilt in degrees and balance lean in radians, both positive to the right.
+# Deck tilt in degrees and balance lean in radians, both positive to the right. The clip is "Ride"
+# unless the case names another.
 var cases := [
 	{"name": "no tilt, no lean", "tilt": 0.0, "lean": 0.0},
 	{"name": "deck tilt +10 deg", "tilt": 10.0, "lean": 0.0},
@@ -36,6 +43,12 @@ var cases := [
 	{"name": "lean for 0.5 g left", "tilt": 0.0, "lean": -atan(0.5)},
 	{"name": "deck +10 deg, 0.5 g right", "tilt": 10.0, "lean": atan(0.5)},
 	{"name": "deck -15 deg, 1 g left", "tilt": -15.0, "lean": -atan(1.0)},
+	{"name": "tuck, no tilt, no lean", "clip": "Tuck", "tilt": 0.0, "lean": 0.0},
+	{"name": "tuck, deck +10 deg, 0.5 g right", "clip": "Tuck", "tilt": 10.0, "lean": atan(0.5)},
+	{"name": "tuck, deck -15 deg, 1 g left", "clip": "Tuck", "tilt": -15.0, "lean": -atan(1.0)},
+	{"name": "push, foot down", "clip": "Push", "time": 0.30, "tilt": 0.0, "lean": 0.0},
+	{"name": "push, foot beside the board, deck +10 deg, 0.5 g right", "clip": "Push", "time": 0.47, "tilt": 10.0, "lean": atan(0.5)},
+	{"name": "push, foot behind, deck -15 deg, 0.5 g left", "clip": "Push", "time": 0.65, "tilt": -15.0, "lean": -atan(0.5)},
 ]
 
 var board: Node3D
@@ -78,10 +91,6 @@ func _process(_delta: float) -> bool:
 	if frame == 2:
 		# After _ready, which turns physics processing on for scripts that define it.
 		board.set_physics_process(false)
-		var player := board.get_node("Rider/RiderAnimationPlayer") as AnimationPlayer
-		player.play("Ride")
-		player.seek(ANIMATION_TIME, true)
-		player.pause()
 		check("RiderLegIK active with influence %.2f" % ik.influence, ik.active and ik.influence == 1.0)
 	if frame < 4:
 		return false
@@ -96,9 +105,18 @@ func _process(_delta: float) -> bool:
 		quit(1 if failures > 0 else 0)
 		return true
 	var c: Dictionary = cases[case_index]
+	var player := board.get_node("Rider/RiderAnimationPlayer") as AnimationPlayer
+	player.play(c.get("clip", "Ride"))
+	player.seek(c.get("time", ANIMATION_TIME), true)
+	player.pause()
+	ik.set("RightFootOnDeck", 0.0 if is_push(c) else 1.0)
 	board.call("PoseBoardAndRider", deg_to_rad(c["tilt"]), c["lean"], 10.0)
 	wait = 0
 	return false
+
+
+func is_push(c: Dictionary) -> bool:
+	return c.get("clip", "") == "Push"
 
 
 func evaluate(c: Dictionary) -> void:
@@ -140,7 +158,8 @@ func evaluate(c: Dictionary) -> void:
 
 	for side in ["Left", "Right"]:
 		var b: Array = legs[side]
-		var expected: Transform3D = foot_motion * animated[b[2]]
+		var on_ground: bool = is_push(c) and side == "Right"
+		var expected: Transform3D = animated[b[2]] if on_ground else foot_motion * animated[b[2]]
 		var foot_error: float = (modified[b[2]].origin - expected.origin).length() * scale
 		var foot_rotation := rotation_deg(modified[b[2]].basis, expected.basis)
 		var thigh_change: float = absf(modified[b[0]].origin.distance_to(modified[b[1]].origin)
@@ -149,17 +168,21 @@ func evaluate(c: Dictionary) -> void:
 			- animated[b[1]].origin.distance_to(animated[b[2]].origin)) * scale
 		var knee_side := bend(animated[b[0]].origin, animated[b[1]].origin, animated[b[2]].origin).normalized().dot(
 			bend(modified[b[0]].origin, modified[b[1]].origin, modified[b[2]].origin).normalized())
-		check("%s foot on the deck: %.6f m, %.5f deg; bone length change %.5f / %.5f m; knee side cos %.3f" % [
-			side, foot_error, foot_rotation, thigh_change, shin_change, knee_side],
+		check("%s foot %s: %.6f m, %.5f deg; bone length change %.5f / %.5f m; knee side cos %.3f" % [
+			side, "as animated" if on_ground else "on the deck", foot_error, foot_rotation, thigh_change, shin_change, knee_side],
 			foot_error < FOOT_POSITION_TOLERANCE and foot_rotation < ROTATION_TOLERANCE
 			and thigh_change < BONE_LENGTH_TOLERANCE and shin_change < BONE_LENGTH_TOLERANCE
-			and knee_side > KNEE_SIDE_MIN_COS)
+			and knee_side > (PUSH_KNEE_SIDE_MIN_COS if on_ground else KNEE_SIDE_MIN_COS))
 
-	# Lowest sole vertex above the deck top, along the tilted deck's normal.
+	# Lowest sole vertex above the deck top, along the tilted deck's normal, or above the ground.
 	var normal: Vector3 = (deck_motion.basis * Vector3.UP).normalized()
 	var top := deck_top(normal)
 	var soles := sole_heights(to_body, normal)
 	for side in ["Left", "Right"]:
+		if is_push(c) and side == "Right":
+			var height: float = sole_heights(to_body, Vector3.UP)[side] - GROUND_HEIGHT
+			check("%s sole %.4f m above the ground" % [side, height], absf(height) < SOLE_GROUND_TOLERANCE)
+			continue
 		var clearance: float = soles[side] - top
 		if not rest_clearance.has(side):
 			rest_clearance[side] = clearance

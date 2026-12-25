@@ -153,7 +153,7 @@ A static obstacle is on collision layer 1, like the houses. The board collides w
 - The collision shape is a cylinder around the trunk, 0.7 m wide, up to 3.5 m above the ground. The mesh of the trunk does not serve: the board takes the roots for a ramp, which lifted it by up to 0.9 m.
 - The canopy has no collision shape. It begins 2.8 m above the road and 2.3 m above the sidewalk; while the board is on the ground, the chase camera is at most 1.8 m above it. Its edge reaches up to 0.2 m into the bays of the houses.
 
-Known effect: after a hit at less than 6 m/s exactly in the middle of a post or trunk, the board stands still, but the motion model does not take the stop over. It gains speed until that counts as a crash, 2.2 s after a hit at 0.3 m/s and 0.9 s after one at 3.9 m/s. The same happens at walls. From 0.2 m off the middle of the post, or 0.4 m off that of the trunk, the board slides past.
+Known effect: after a hit at less than 6 m/s exactly in the middle of a post or trunk, the board stands still, but the motion model does not take the stop over. It gains speed until that counts as a crash, 2.2 s after a hit at 0.3 m/s and 0.9 s after one at 3.9 m/s. The same happens at walls. `Forward` adds nothing to this: a board that is held like this neither pushes nor tucks. From 0.2 m off the middle of the post, or 0.4 m off that of the trunk, the board slides past.
 
 ## Adding an obstacle
 

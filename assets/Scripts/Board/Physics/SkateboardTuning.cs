@@ -52,6 +52,27 @@ namespace HillBomb3d.Board.Physics
 		/// <summary>Spin rate of the board from steer input with the slide input held in the air, rad/s.</summary>
 		public float AirSpinRate;
 
+		/// <summary>Speed from which the forward input tucks instead of pushing, m/s.</summary>
+		public float PushMaxSpeed;
+
+		/// <summary>Speed one push adds, m/s.</summary>
+		public float PushSpeedGain;
+
+		/// <summary>Duration of one push, s.</summary>
+		public float PushDuration;
+
+		/// <summary>Downhill slope along the direction of travel from which the forward input tucks at any speed, radians.</summary>
+		public float TuckMinSlope;
+
+		/// <summary>Acceleration along the direction of travel while tucked, m/s².</summary>
+		public float TuckAcceleration;
+
+		/// <summary>Air drag while tucked as a share of the drag standing upright.</summary>
+		public float TuckDragFactor;
+
+		/// <summary>Steering while tucked as a share of the steering standing upright.</summary>
+		public float TuckSteerFactor;
+
 		/// <summary>Values matching the BoardController defaults: a 75 kg rider standing upright.</summary>
 		public static SkateboardTuning Default => new SkateboardTuning
 		{
@@ -69,6 +90,13 @@ namespace HillBomb3d.Board.Physics
 			SlideRecoveryRate = 6f,
 			AirSteerRate = 1.5f,
 			AirSpinRate = 6f,
+			PushMaxSpeed = 6f,
+			PushSpeedGain = 1.5f,
+			PushDuration = 1f,
+			TuckMinSlope = 5f * (MathF.PI / 180f),
+			TuckAcceleration = 1.5f,
+			TuckDragFactor = 0.7f,
+			TuckSteerFactor = 0.5f,
 		};
 	}
 }

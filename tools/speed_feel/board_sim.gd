@@ -16,6 +16,7 @@ extends SceneTree
 ##   tap        full right for 0.15 s at t = 12 s
 ##   slalom     alternating full left/right every second from t = 8 s
 ##   slide      powerslide to the right from t = 12 s to t = 15 s
+##   tuck       forward input held from the start, no steering
 ##
 ## Columns: lat_acc is the measured acceleration across the direction of travel,
 ## positive to the right; lean_deg is the rider's balance lean, deck_deg the deck
@@ -103,6 +104,8 @@ func _physics_process(delta: float) -> bool:
 		Input.action_press("Left", -u)
 	if scenario == "slide" and u != 0.0:
 		Input.action_press("SpeedRotate")
+	if scenario == "tuck":
+		Input.action_press("Forward")
 
 	var yaw: float = board.get("TravelYaw")
 	var velocity: Vector3 = board.velocity
