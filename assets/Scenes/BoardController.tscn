@@ -11,6 +11,7 @@
 [ext_resource type="Script" uid="uid://bhsog2wt2xjvb" path="res://assets/Scripts/Replay/CrashReplay.cs" id="9_replay"]
 [ext_resource type="Script" uid="uid://bji4qdw0r5pcc" path="res://assets/Scripts/Replay/FreeFlyCamera.cs" id="10_freecam"]
 [ext_resource type="Script" uid="uid://cindm0s6hkeod" path="res://assets/Scripts/Replay/ReplayHud.cs" id="11_hud"]
+[ext_resource type="Script" uid="uid://bi71hbgvan3y8" path="res://assets/Scripts/Rider/RiderMirror.cs" id="12_mirror"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_eswmq"]
 
@@ -57,6 +58,9 @@ collision_mask = 2
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.017, -0.0687, -0.02)
 
 [node name="hilldude_v4" parent="Rider" unique_id=947093364 instance=ExtResource("4_sivs7")]
+
+[node name="RiderMirror" type="SkeletonModifier3D" parent="Rider/hilldude_v4/Armature/Skeleton3D" unique_id=1583920467]
+script = ExtResource("12_mirror")
 
 [node name="RiderLegIK" type="SkeletonModifier3D" parent="Rider/hilldude_v4/Armature/Skeleton3D" unique_id=1739240511]
 script = ExtResource("7_legik")

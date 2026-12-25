@@ -129,6 +129,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private float _hipShift;     // m, rider's hip shift, positive right
 	private RiderStance _shownStance; // stance the rider's animation shows; an ollie shows Riding
 	private RiderLegIK _legIK;
+	private RiderMirror _mirror; // turns the rider toward the tail when the board rolls backward
 	private RiderRagdoll _ragdoll;
 	private CollisionShape3D _riderShape;                           // the rider's capsule, used while riding
 	private CollisionShape3D[] _boardShapes = Array.Empty<CollisionShape3D>(); // deck and trucks, used while bailing
@@ -152,6 +153,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	public RiderStance Stance => _motion.Stance;
 	/// <summary>Progress of the current push, 0 to 1; 0 when the rider is not pushing.</summary>
 	public float PushProgress => _motion.PushProgress;
+	/// <summary>True while the rider faces the tail because the board rolls backward.</summary>
+	public bool Fakie => _motion.Fakie;
 	public bool IsCrashed => _isCrashed;
 	public bool IsGrinding => _isGrinding;
 	/// <summary>Rider's balance lean, radians, positive right: the lean that balances the turn, or the deck tilt when larger.</summary>
@@ -193,6 +196,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private const string RiderPushAnimation = "Push";
 	private const string RiderTuckAnimation = "Tuck";
 	private const float RiderBlendTime = 0.2f; // s, cross-fade between the rider's clips
+	private const float RiderTurnTime = 0.3f;  // s, the rider turning toward the other end of the board
 	private const float OrientationRate = 12f; // 1/s, how fast the body follows the ground and heading
 
 	// Parts of skateboard_deck.glb. Its +X axis points to the nose, +Y up and +Z to the board's
@@ -233,6 +237,11 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_setup = Setup?.ToSetup() ?? SkateboardSetup.Street;
 		_motion.Reset(0f);
 		CacheVisualParts();
+
+		// The riding stance, the start of the clip that plays first, shows the mirror where the feet stand.
+		_riderAnimPlayer?.Play(RiderRideAnimation);
+		_riderAnimPlayer?.Advance(0.0);
+		_mirror?.CaptureStance();
 	}
 
 	public override void _Input(InputEvent @event)
@@ -516,11 +525,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 		if (_legIK != null)
 		{
-			// The pushing foot leaves the deck's tilt before it reaches the ground and takes it up again
-			// as it lands on the deck.
+			// The pushing foot, the one at the trailing end of the board, leaves the deck's tilt before it
+			// reaches the ground and takes it up again as it lands on the deck.
 			bool footOffDeck = PushProgress > 0.08f && PushProgress < 0.72f;
 			float change = dt / (0.2f * Mathf.Max(PushDuration, dt));
-			_legIK.RightFootOnDeck = Mathf.MoveToward(_legIK.RightFootOnDeck, footOffDeck ? 0f : 1f, change);
+			_legIK.LeftFootOnDeck = Mathf.MoveToward(_legIK.LeftFootOnDeck, footOffDeck && Fakie ? 0f : 1f, change);
+			_legIK.RightFootOnDeck = Mathf.MoveToward(_legIK.RightFootOnDeck, footOffDeck && !Fakie ? 0f : 1f, change);
 		}
 
 		PoseBoardAndRider(deckTilt, riderLean, dt);
@@ -540,6 +550,11 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		Transform3D tilt = PoseBoard(deckTilt);
 		_riderLean += (riderLean - _riderLean) * (1f - Mathf.Exp(-RiderLeanRate * dt));
 		_hipShift = Mathf.Clamp(HipShiftPerG * Mathf.Tan(_riderLean), -MaxHipShift, MaxHipShift);
+		if (_mirror != null)
+		{
+			_mirror.Weight = Mathf.MoveToward(_mirror.Weight, Fakie ? 1f : 0f, dt / RiderTurnTime);
+		}
+
 		PoseRiderLegs(tilt);
 	}
 
@@ -596,10 +611,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private void CacheVisualParts()
 	{
 		_deckNode = GetNodeOrNull<Node3D>("skateboard_deck");
-		_legIK = GetNodeOrNull<Node3D>("Rider")?
+		SkeletonModifier3D[] modifiers = GetNodeOrNull<Node3D>("Rider")?
 			.FindChildren("*", nameof(SkeletonModifier3D), true, false)
-			.OfType<RiderLegIK>()
-			.FirstOrDefault();
+			.OfType<SkeletonModifier3D>()
+			.ToArray() ?? Array.Empty<SkeletonModifier3D>();
+		_legIK = modifiers.OfType<RiderLegIK>().FirstOrDefault();
+		_mirror = modifiers.OfType<RiderMirror>().FirstOrDefault();
 
 		(_deckParts, _deckPartsRest) = FindParts(_deckPartPaths);
 		(_frontTruck, _frontTruckRest) = FindParts(_frontTruckPaths);
@@ -1114,6 +1131,11 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_lastStep = default;
 		_airVelY = 0f;
 		_riderLean = 0f;
+		if (_mirror != null)
+		{
+			_mirror.Weight = 0f;
+		}
+
 		PoseBoardAndRider(0f, 0f, 0f);
 		_isCrashed = false;
 		_crashTimer = 0f;

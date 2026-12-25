@@ -12,9 +12,12 @@ extends SceneTree
 ## - downhill the rider tucks at once, gets faster than without the input and turns less;
 ## - releasing Forward, a jump and a powerslide end the tuck or its clip, and it starts again after
 ##   them, without a jump in the rider's pose;
+## - after a half turn in the air the board rolls backward and the rider turns around: looks, tucks
+##   and pushes along the travel, with the left foot, while both feet keep their places on the deck;
 ## - a wall that stops the board also stops the pushes, so that holding Forward does not end in a
 ##   crash, and the rider pushes on after turning away from it;
-## - after a crash from the tuck and a respawn the rider stands as before.
+## - after a crash from the tuck, riding either way, the body opens out of it and moves its arms and
+##   legs, and after a respawn the rider stands as before.
 ##
 ## Run from the project root after building the C# project:
 ##   godot --headless --path . --fixed-fps 60 -s res://tools/push_tuck_check.gd
@@ -33,10 +36,14 @@ const STROKE_END := 0.65
 const STEP := 1.0 / 60.0 # s
 const BLEND_STEPS := 15 # longer than the cross-fade between two clips
 const STAND_UP_STEPS := 40 # longer than the Tuck clip played backward and a cross-fade
+const OLLIE_STEPS := 180 # longer than the Ollie clip, in which the rider looks around, after a landing
 const POSE_TOLERANCE := 0.001 # m
 const LARGEST_MOVE := 0.12 # m per step, of any bone; the hands move the fastest, going down into the tuck
 const DECK_FOOT_TOLERANCE := 0.005 # m
-const GROUND_FOOT_DROP := Vector2(0.055, 0.095) # m, the ball of the foot below its place on the deck, which is 0.066 m high
+const GROUND_FOOT_DROP := Vector2(0.055, 0.095) # m, the ball of the right foot below its place on the deck, which is 0.066 m high
+const LEFT_PLACE_HIGHER := 0.009 # m, the left foot's place against the right one's, which is on the lower part of the deck
+const FEET_ON_DECK_TOLERANCE := 0.03 # m, a foot in the tuck from its place in the riding stance, as it pivots
+const MIN_LOOK := 0.8 # cosine of the angle between the rider's look and the travel, seen from above
 
 var failures := 0
 var steps := 0
@@ -46,6 +53,7 @@ var player: AnimationPlayer
 var skeleton: Skeleton3D
 var shown: Array[Vector3] = [] # bone positions as drawn, after the leg IK, in the board's space
 var standing: Array[Vector3] = [] # the same in the riding stance
+var moved_in_jump := 0.0 # m, see jump_half_turn
 
 
 func _initialize() -> void:
@@ -55,8 +63,11 @@ func _initialize() -> void:
 	await check_tap()
 	await check_tuck()
 	await check_moves()
+	await check_half_turn()
+	await check_fakie_pushes()
 	await check_wall()
-	await check_crash()
+	await check_crash(false)
+	await check_crash(true)
 	print("%s: %d failed checks" % ["FAIL" if failures > 0 else "PASS", failures])
 	quit(1 if failures > 0 else 0)
 
@@ -237,6 +248,83 @@ func check_moves() -> void:
 		not board.get("IsSliding") and board.get("Stance") == TUCKED and player.assigned_animation == "Tuck")
 
 
+func check_half_turn() -> void:
+	print("== half turn in the air, downhill")
+	await start(STREET_SLOPE)
+	await run(120)
+	check("nose first the rider looks along the travel: %.2f" % look_along_travel(), look_along_travel() > MIN_LOOK and not board.get("Fakie"))
+	var turned: float = await jump_half_turn()
+	var moved := moved_in_jump
+	for i in OLLIE_STEPS:
+		moved = maxf(moved, await largest_move(1))
+		if player.assigned_animation == "Ride":
+			break
+	await run(BLEND_STEPS)
+	check("landed after a turn of %.0f deg: rolls backward %s, looks along the travel %.2f, no bone moves more than %.3f m in a step" % [
+		turned, rolls_backward(), look_along_travel(), moved],
+		rolls_backward() and board.get("Fakie") and look_along_travel() > MIN_LOOK and moved < LARGEST_MOVE)
+
+	var speed: float = board.get("Speed")
+	Input.action_press("Forward")
+	moved = await largest_move(BLEND_STEPS * 4)
+	check("Forward: stance %d, clip %s, from %.1f to %.1f m/s in 1 s, no bone moves more than %.3f m in a step" % [
+		board.get("Stance"), player.assigned_animation, speed, board.get("Speed"), moved],
+		board.get("Stance") == TUCKED and player.assigned_animation == "Tuck" and float(board.get("Speed")) > speed + 2.0 and moved < LARGEST_MOVE)
+	check("tucked the rider looks along the travel: %.2f, neck %.2f m ahead of the hips" % [look_along_travel(), neck_ahead()],
+		look_along_travel() > MIN_LOOK and neck_ahead() > 0.25)
+	check("both feet on the deck: left %.3f m, right %.3f m from their places" % [foot_off_place("Left"), foot_off_place("Right")],
+		foot_off_place("Left") < FEET_ON_DECK_TOLERANCE and foot_off_place("Right") < FEET_ON_DECK_TOLERANCE)
+
+	# Back to nose first, tucked all the way.
+	turned = await jump_half_turn()
+	moved = maxf(moved_in_jump, await largest_move(STAND_UP_STEPS))
+	check("after another %.0f deg nose first again: rolls backward %s, looks along the travel %.2f, neck %.2f m ahead, no bone moves more than %.3f m in a step" % [
+		turned, rolls_backward(), look_along_travel(), neck_ahead(), moved],
+		not rolls_backward() and not board.get("Fakie") and look_along_travel() > MIN_LOOK and neck_ahead() > 0.25 and moved < LARGEST_MOVE)
+
+
+func check_fakie_pushes() -> void:
+	for steer: bool in [false, true]:
+		print("== half turn in the air on the flat, then Forward%s" % (" and Right" if steer else ""))
+		await start(0.0)
+		Input.action_press("Forward")
+		await run(10 if steer else 130) # one push or two; the deck tilts farther at a low speed
+		Input.action_release("Forward")
+		await run(90)
+		await jump_half_turn()
+		await run(120)
+		var speed: float = board.get("Speed")
+		Input.action_press("Forward")
+		if steer:
+			Input.action_press("Right")
+		var lowest := INF
+		var highest := -INF
+		var right_moves := 0.0
+		var tilt := 0.0
+		var look := INF
+		var pushes := 0
+		var progress := 1.0
+		while pushes < 3 and board.get("Stance") != TUCKED:
+			await physics_frame
+			var before := progress
+			progress = board.get("PushProgress")
+			if progress < before:
+				pushes += 1
+			if pushes == 2:
+				# In the second push the clip is no longer blended with the riding stance.
+				if progress > STROKE_START and progress < STROKE_END:
+					lowest = minf(lowest, foot_drop("Left"))
+					highest = maxf(highest, foot_drop("Left"))
+					tilt = maxf(tilt, absf(rad_to_deg(board.get("ShownDeckTilt"))))
+				right_moves = maxf(right_moves, foot_off_deck("Right"))
+				look = minf(look, look_along_travel())
+		check("pushes from %.2f to %.2f m/s, rolling backward %s, looking along the travel by %.2f at least" % [speed, board.get("Speed"), rolls_backward(), look],
+			speed > 1.0 and float(board.get("Speed")) > speed + 1.0 and rolls_backward() and look > MIN_LOOK)
+		check("the left foot pushes: %.3f to %.3f m lower than on the level deck, which is tilted by up to %.1f deg" % [lowest, highest, tilt],
+			lowest > GROUND_FOOT_DROP.x + LEFT_PLACE_HIGHER and highest < GROUND_FOOT_DROP.y + LEFT_PLACE_HIGHER and (tilt > 5.0) == steer)
+		check("the right foot stands: %.4f m at most from its place on the deck" % right_moves, right_moves < DECK_FOOT_TOLERANCE)
+
+
 func check_wall() -> void:
 	print("== wall in the way on the flat")
 	await start(0.0)
@@ -261,11 +349,14 @@ func check_wall() -> void:
 		board.global_position.distance_to(stopped_at) > 3.0 and board.get("Stance") != RIDING and not board.get("IsCrashed"))
 
 
-func check_crash() -> void:
-	print("== crash from the tuck")
+func check_crash(backward: bool) -> void:
+	print("== crash from the tuck, rolling %s" % ("backward" if backward else "nose first"))
 	await start(STREET_SLOPE)
 	var tilt := Basis(Vector3.RIGHT, deg_to_rad(STREET_SLOPE))
 	add_box(Vector3(20.0, 4.0, 1.0), Transform3D(Basis.IDENTITY, tilt * Vector3(0.0, 0.0, 40.0) + Vector3(0.0, 1.0, 0.5)))
+	if backward:
+		await run(60)
+		await jump_half_turn()
 	Input.action_press("Forward")
 	var stance := RIDING
 	var speed := 0.0
@@ -274,15 +365,32 @@ func check_crash() -> void:
 		speed = board.get("Speed")
 		await physics_frame
 	var ragdoll := board.get_node("RiderRagdoll")
-	check("crash at %.1f m/s in stance %d; ragdoll %s, stance %d after it" % [speed, stance, ragdoll.get("Active"), board.get("Stance")],
+	check("crash at %.1f m/s in stance %d, fakie %s; ragdoll %s, stance %d after it" % [
+		speed, stance, board.get("Fakie"), ragdoll.get("Active"), board.get("Stance")],
 		stance == TUCKED and ragdoll.get("Active") and board.get("Stance") == RIDING)
-	await run(30)
+
+	# The body opens out of the tuck and keeps moving its limbs once the impact is over.
+	var folded := leg_bend(ragdoll)
+	await run(15)
 	check("Forward does nothing during the fall: stance %d" % board.get("Stance"), board.get("Stance") == RIDING)
 	Input.action_release("Forward")
+	var arms := 0.0
+	var legs := 0.0
+	var last: PackedVector3Array = ragdoll.call("MeasureJointAngles")
+	for i in 60:
+		await physics_frame
+		var now: PackedVector3Array = ragdoll.call("MeasureJointAngles")
+		arms += joint_turn(ragdoll, ["LeftArm", "LeftForeArm", "RightArm", "RightForeArm"], last, now)
+		legs += joint_turn(ragdoll, ["LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg"], last, now)
+		last = now
+	check("hips and knees bent by %.0f deg at the crash, by %.0f deg 1.25 s later" % [folded, leg_bend(ragdoll)], leg_bend(ragdoll) < 0.75 * folded)
+	check("in the last second of it the joints of the arms turn by %.0f deg, those of the legs by %.0f deg" % [arms, legs], arms > 400.0 and legs > 400.0) # limp: 180 to 210 deg for the legs
+
 	board.call("Respawn")
 	await run(BLEND_STEPS)
-	check("respawned: crashed %s, ragdoll %s, clip %s" % [board.get("IsCrashed"), ragdoll.get("Active"), player.assigned_animation],
-		not board.get("IsCrashed") and not ragdoll.get("Active"))
+	check("respawned: crashed %s, ragdoll %s, fakie %s, clip %s" % [
+		board.get("IsCrashed"), ragdoll.get("Active"), board.get("Fakie"), player.assigned_animation],
+		not board.get("IsCrashed") and not ragdoll.get("Active") and not board.get("Fakie"))
 	check_standing()
 
 
@@ -337,6 +445,26 @@ func largest_move(count: int) -> float:
 	return largest
 
 
+## Jumps, turns the board by about half a turn in the air and returns the turn in degrees after the
+## landing. The rider turns around in the air; moved_in_jump is the farthest any bone moves in a step.
+func jump_half_turn() -> float:
+	moved_in_jump = 0.0
+	await press_once("Jump")
+	Input.action_press("SpeedRotate")
+	Input.action_press("Right")
+	var turned := 0.0
+	var yaw: float = board.get("BoardYaw")
+	while turned < 175.0 and not (board.get("Grounded") and turned > 30.0):
+		moved_in_jump = maxf(moved_in_jump, await largest_move(1))
+		turned += absf(rad_to_deg(wrapf(float(board.get("BoardYaw")) - yaw, -PI, PI)))
+		yaw = board.get("BoardYaw")
+	Input.action_release("SpeedRotate")
+	Input.action_release("Right")
+	while not board.get("Grounded"):
+		moved_in_jump = maxf(moved_in_jump, await largest_move(1))
+	return turned
+
+
 func press_once(action: String) -> void:
 	Input.action_press(action)
 	await physics_frame
@@ -364,6 +492,67 @@ func _on_pose_shown() -> void:
 
 func bone_height(bone: String, pose: Array[Vector3]) -> float:
 	return pose[skeleton.find_bone(bone)].y
+
+
+func rolls_backward() -> bool:
+	return absf(wrapf(float(board.get("BoardYaw")) - float(board.get("TravelYaw")), -PI, PI)) > 0.5 * PI
+
+
+## From one bone to another as drawn, along the travel, m.
+func ahead(from: String, to: String) -> float:
+	return level_offset(from, to).dot(travel_direction())
+
+
+## Cosine of the angle between the rider's look and the travel, seen from above.
+func look_along_travel() -> float:
+	return level_offset("Head", "headfront").normalized().dot(travel_direction())
+
+
+func neck_ahead() -> float:
+	return ahead("Hips", "neck")
+
+
+func level_offset(from: String, to: String) -> Vector3:
+	var offset := board.global_basis * (shown[skeleton.find_bone(to)] - shown[skeleton.find_bone(from)])
+	return Vector3(offset.x, 0.0, offset.z)
+
+
+func travel_direction() -> Vector3:
+	var yaw: float = board.get("TravelYaw")
+	return Vector3(sin(yaw), 0.0, cos(yaw))
+
+
+## Distance of the ball of a foot from its place in the riding stance, m.
+func foot_off_place(side: String) -> float:
+	var ball := skeleton.find_bone(side + "ToeBase")
+	return shown[ball].distance_to(standing[ball])
+
+
+## The same against the place's position on the deck as it is tilted now, m.
+func foot_off_deck(side: String) -> float:
+	var deck := board.get_node("skateboard_deck") as Node3D
+	var tilt := Transform3D(Basis(Vector3.RIGHT, float(board.get("ShownDeckTilt"))), Vector3.ZERO)
+	var ball := skeleton.find_bone(side + "ToeBase")
+	return shown[ball].distance_to(deck.transform * tilt * deck.transform.affine_inverse() * standing[ball])
+
+
+## Mean of both legs' bends at the hip and the knee together, degrees.
+func leg_bend(ragdoll: Node) -> float:
+	var names: PackedStringArray = ragdoll.call("SegmentNames")
+	var angles: PackedVector3Array = ragdoll.call("MeasureJointAngles")
+	var sum := 0.0
+	for side in ["Left", "Right"]:
+		sum += angles[names.find(side + "UpLeg")].z - angles[names.find(side + "Leg")].z
+	return 0.5 * sum
+
+
+## How far some joints of the ragdoll turn from one step to the next, degrees, summed.
+func joint_turn(ragdoll: Node, joints: Array, before: PackedVector3Array, after: PackedVector3Array) -> float:
+	var names: PackedStringArray = ragdoll.call("SegmentNames")
+	var sum := 0.0
+	for joint: String in joints:
+		sum += before[names.find(joint)].distance_to(after[names.find(joint)])
+	return sum
 
 
 ## How far the ball of a foot is below its place in the riding stance, m.

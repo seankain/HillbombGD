@@ -6,7 +6,7 @@ namespace HillBomb3d.Board.Physics.Tests
 	/// <summary>One recorded grounded step.</summary>
 	public readonly struct Sample
 	{
-		public Sample(float time, float speed, float travelYaw, float boardYaw, float deckTilt, bool skidding, RiderStance stance, float lateralAccel, BoardStepReport report)
+		public Sample(float time, float speed, float travelYaw, float boardYaw, float deckTilt, bool skidding, RiderStance stance, bool fakie, float lateralAccel, BoardStepReport report)
 		{
 			Time = time;
 			Speed = speed;
@@ -15,6 +15,7 @@ namespace HillBomb3d.Board.Physics.Tests
 			DeckTilt = deckTilt;
 			Skidding = skidding;
 			Stance = stance;
+			Fakie = fakie;
 			LateralAccel = lateralAccel;
 			Report = report;
 		}
@@ -32,6 +33,8 @@ namespace HillBomb3d.Board.Physics.Tests
 		public bool Skidding { get; }
 
 		public RiderStance Stance { get; }
+
+		public bool Fakie { get; }
 
 		/// <summary>Centripetal acceleration of the path, speed × turn rate of the travel direction, m/s².</summary>
 		public float LateralAccel { get; }
@@ -89,7 +92,7 @@ namespace HillBomb3d.Board.Physics.Tests
 				BoardStepReport report = motion.StepGrounded(setup, tuning, input(time), ground, dt);
 
 				float turnRate = SkateboardMotion.WrapAngle(motion.TravelYaw - previousTravel) / dt;
-				samples.Add(new Sample(time + dt, motion.Speed, motion.TravelYaw, motion.BoardYaw, motion.DeckTilt, motion.Skidding, motion.Stance, motion.Speed * turnRate, report));
+				samples.Add(new Sample(time + dt, motion.Speed, motion.TravelYaw, motion.BoardYaw, motion.DeckTilt, motion.Skidding, motion.Stance, motion.Fakie, motion.Speed * turnRate, report));
 			}
 
 			return samples;

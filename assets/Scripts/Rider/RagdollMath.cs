@@ -107,6 +107,14 @@ namespace HillBomb3d.Rider
 				2f * MathF.Atan2(swingZ, s));
 		}
 
+		/// <summary>The rotation that <see cref="Measure"/> splits into <paramref name="angles"/>.</summary>
+		public static Quaternion Compose(JointAngles angles)
+		{
+			// The swing's half-angle tangents give its axis and angle; the twist is applied first.
+			var swing = Quaternion.Normalize(new Quaternion(0f, MathF.Tan(0.5f * angles.SwingY), MathF.Tan(0.5f * angles.SwingZ), 1f));
+			return swing * Quaternion.CreateFromAxisAngle(Vector3.UnitX, angles.Twist);
+		}
+
 		/// <summary>
 		/// For a hinge: the angle, radians, to turn a joint frame about its X axis so that the swing of
 		/// <paramref name="relative"/> lies wholly about the turned Z axis, as a bend toward

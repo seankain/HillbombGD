@@ -115,6 +115,10 @@ namespace HillBomb3d.Board.Physics
 	/// started is finished. Downhill or from that speed on the rider tucks for as long as the input is
 	/// held: an acceleration and less air drag, for a smaller steering range. A powerslide ends both.
 	/// </para>
+	/// <para>
+	/// The rider faces the end of the board that leads: the nose, or the tail when the board rolls
+	/// backward (<see cref="Fakie"/>), as after half a turn in the air. A push drives that end forward.
+	/// </para>
 	/// </remarks>
 	public sealed class SkateboardMotion
 	{
@@ -125,8 +129,12 @@ namespace HillBomb3d.Board.Physics
 		private const float StrokeStart = 0.3f;
 		private const float StrokeEnd = 0.65f;
 
-		// m/s. Rolling backward slower than this, a push drives the nose forward; faster, it speeds up the roll.
-		private const float FakiePushSpeed = 1f;
+		// m/s. Rolling slower than this the rider does not turn around, and a push drives the nose forward.
+		private const float FakieMinSpeed = 1f;
+
+		// Radians. An end of the board leads once it is this much nearer to the direction of travel than
+		// sideways; in between, as in a powerslide, the rider does not turn around.
+		private const float LeadMargin = 10f * (MathF.PI / 180f);
 
 		/// <summary>Speed along <see cref="TravelYaw"/>, m/s, never negative.</summary>
 		public float Speed { get; set; }
@@ -158,6 +166,9 @@ namespace HillBomb3d.Board.Physics
 		/// <summary>Progress of the current push, 0 to 1; 0 when the rider is not pushing.</summary>
 		public float PushProgress { get; private set; }
 
+		/// <summary>True while the rider faces the tail because the board rolls backward.</summary>
+		public bool Fakie { get; private set; }
+
 		/// <summary>Board heading minus direction of travel, radians in (-π, π]; π when rolling backward.</summary>
 		public float SlipAngle => WrapAngle(BoardYaw - TravelYaw);
 
@@ -172,6 +183,7 @@ namespace HillBomb3d.Board.Physics
 			Powersliding = false;
 			SlideDirection = 0f;
 			WobblePhase = 0f;
+			Fakie = false;
 			StandUp();
 		}
 
@@ -183,6 +195,7 @@ namespace HillBomb3d.Board.Physics
 			BoardYaw = TravelYaw;
 			Skidding = false;
 			Powersliding = false;
+			Fakie = false;
 			StandUp();
 		}
 
@@ -366,6 +379,7 @@ namespace HillBomb3d.Board.Physics
 			Speed = MathF.Sqrt((nextX * nextX) + (nextZ * nextZ));
 			// At rest the direction of travel is undefined; take the board's so it starts rolling forward.
 			TravelYaw = Speed > RestSpeed ? MathF.Atan2(nextX, nextZ) : BoardYaw;
+			UpdateFacing();
 			return report;
 		}
 
@@ -404,6 +418,8 @@ namespace HillBomb3d.Board.Physics
 				TravelYaw = WrapAngle(TravelYaw + turn);
 				BoardYaw = WrapAngle(BoardYaw + turn);
 			}
+
+			UpdateFacing();
 		}
 
 		/// <summary>Wobble strength, 0..1, at a speed for an onset speed and ramp.</summary>
@@ -441,29 +457,51 @@ namespace HillBomb3d.Board.Physics
 		/// <summary>Chooses between riding, pushing and tucking; a push that has started is finished first.</summary>
 		private void UpdateStance(bool forward, float alongTravelGravity, in SkateboardTuning tuning)
 		{
-			bool wasPushing = Stance == RiderStance.Pushing;
-			if (wasPushing && PushProgress < 1f && !Powersliding)
+			RiderStance last = Stance;
+			if (last == RiderStance.Pushing && PushProgress < 1f && !Powersliding)
 			{
 				return;
 			}
 
-			float overrun = wasPushing ? PushProgress - 1f : 0f;
+			float overrun = last == RiderStance.Pushing ? PushProgress - 1f : 0f;
 			StandUp();
 			if (!forward || Powersliding)
 			{
 				return;
 			}
 
+			// The rider starts either one facing the way it drives the board.
+			bool rollsBackward = MathF.Abs(SlipAngle) > MathF.PI * 0.5f;
 			bool downhill = alongTravelGravity >= tuning.Gravity * MathF.Sin(tuning.TuckMinSlope);
 			if (downhill || Speed >= tuning.PushMaxSpeed)
 			{
 				Stance = RiderStance.Tucked;
+				if (last != RiderStance.Tucked)
+				{
+					Fakie = rollsBackward;
+				}
 			}
 			else
 			{
 				// Consecutive pushes keep their rhythm at any step length.
 				Stance = RiderStance.Pushing;
 				PushProgress = overrun;
+				Fakie = rollsBackward && Speed >= FakieMinSpeed;
+			}
+		}
+
+		/// <summary>Turns the rider to the end of the board that leads. A push is finished facing the way it started.</summary>
+		private void UpdateFacing()
+		{
+			if (Speed < FakieMinSpeed || Stance == RiderStance.Pushing)
+			{
+				return;
+			}
+
+			float pastSideways = MathF.Abs(SlipAngle) - (MathF.PI * 0.5f);
+			if (MathF.Abs(pastSideways) > LeadMargin)
+			{
+				Fakie = pastSideways > 0f;
 			}
 		}
 
@@ -478,7 +516,8 @@ namespace HillBomb3d.Board.Physics
 			float strokeBefore = StrokeShare(PushProgress);
 			PushProgress += dt / MathF.Max(tuning.PushDuration, dt);
 			float acceleration = tuning.PushSpeedGain * (StrokeShare(PushProgress) - strokeBefore) / dt;
-			return rollingSpeed < 0f && Speed < FakiePushSpeed ? -acceleration : acceleration;
+			bool facesTravel = Fakie == (rollingSpeed < 0f);
+			return facesTravel ? acceleration : -acceleration;
 		}
 
 		/// <summary>Share of a push's speed gain reached at a progress; it rises smoothly while the foot is on the ground.</summary>

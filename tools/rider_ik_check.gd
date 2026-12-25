@@ -1,19 +1,29 @@
 extends SceneTree
 
-## Headless check of the rider's leg IK (RiderLegIK) in BoardController.tscn.
+## Headless check of the rider's skeleton modifiers in BoardController.tscn: RiderMirror, which turns
+## the rider around for a board that rolls backward, and RiderLegIK after it.
 ##
 ## Poses the board through BoardController.PoseBoardAndRider with fixed deck tilts and
-## balance leans, captures the skeleton pose when RiderLegIK has run and compares it with
-## the animated pose. The capture is the modifier's own result, which is what is drawn
-## while the modifier is active with influence 1. Checks that:
+## balance leans, captures the skeleton pose when each modifier has run and compares it with
+## the pose that the modifier started from. The capture is the modifier's own result, which is what
+## is drawn while the modifiers are active with influence 1. Checks of the leg IK that:
 ## - with no tilt and no lean the animated pose is unchanged;
 ## - the feet move rigidly with the tilted deck;
 ## - the hips and every bone above them keep their animated orientation;
 ## - the legs keep their bone lengths and the knees bend to the animated side;
 ## - the soles keep their clearance above the deck top (CPU skinning of the mesh).
 ##
-## The poses are the riding stance, the full tuck and three moments of a push. In the push the right
-## foot is on the ground: it does not follow the deck, and its sole touches the ground.
+## The poses are the riding stance, the full tuck and three moments of a push. In the push the
+## trailing foot, the right one, is on the ground: it does not follow the deck, and its sole touches
+## the ground.
+##
+## Checks of the turned rider, in the same poses, that:
+## - without a turn the animated pose is unchanged;
+## - turned around the rider looks toward the tail as far as before toward the nose, with every bone
+##   as long as before;
+## - the feet that the clip leaves on the deck stand in their places, also halfway through the turn,
+##   when a foot that the clip has on the ground is back on the deck too;
+## - the left foot pushes, on the mirrored path of the right one.
 ##
 ## Run from the project root after building the C# project:
 ##   godot --headless --path . -s res://tools/rider_ik_check.gd
@@ -32,9 +42,12 @@ const SOLE_CLEARANCE_TOLERANCE := 0.003 # m, heel vertices are weighted partly t
 const SOLE_GROUND_TOLERANCE := 0.01 # m
 const KNEE_SIDE_MIN_COS := 0.9
 const PUSH_KNEE_SIDE_MIN_COS := 0.85 # the pushing leg gets almost straight, so a hip shift turns its bend further
+const PLACE_TOLERANCE := 0.001 # m, the ball of a standing foot of the turned rider
+const PIVOT_TOLERANCE := 0.02 # m, the same in the tuck, in which one foot pivots
+const LOOK_TOLERANCE := 0.02 # cosine
 
 # Deck tilt in degrees and balance lean in radians, both positive to the right. The clip is "Ride"
-# unless the case names another.
+# unless the case names another; "turn" is how far the rider has turned around, 0 to 1.
 var cases := [
 	{"name": "no tilt, no lean", "tilt": 0.0, "lean": 0.0},
 	{"name": "deck tilt +10 deg", "tilt": 10.0, "lean": 0.0},
@@ -49,15 +62,27 @@ var cases := [
 	{"name": "push, foot down", "clip": "Push", "time": 0.30, "tilt": 0.0, "lean": 0.0},
 	{"name": "push, foot beside the board, deck +10 deg, 0.5 g right", "clip": "Push", "time": 0.47, "tilt": 10.0, "lean": atan(0.5)},
 	{"name": "push, foot behind, deck -15 deg, 0.5 g left", "clip": "Push", "time": 0.65, "tilt": -15.0, "lean": -atan(0.5)},
+	{"name": "turned around, no tilt, no lean", "turn": 1.0, "tilt": 0.0, "lean": 0.0},
+	{"name": "turned around, deck +10 deg, 0.5 g right", "turn": 1.0, "tilt": 10.0, "lean": atan(0.5)},
+	{"name": "turned around, tuck, no tilt, no lean", "turn": 1.0, "clip": "Tuck", "tilt": 0.0, "lean": 0.0},
+	{"name": "turned around, tuck, deck -15 deg, 1 g left", "turn": 1.0, "clip": "Tuck", "tilt": -15.0, "lean": -atan(1.0)},
+	{"name": "turned around, push, foot down", "turn": 1.0, "clip": "Push", "time": 0.30, "tilt": 0.0, "lean": 0.0},
+	{"name": "turned around, push, foot beside the board, deck +10 deg, 0.5 g right", "turn": 1.0, "clip": "Push", "time": 0.47, "tilt": 10.0, "lean": atan(0.5)},
+	{"name": "turned around, push, foot behind, deck -15 deg, 0.5 g left", "turn": 1.0, "clip": "Push", "time": 0.65, "tilt": -15.0, "lean": -atan(0.5)},
+	{"name": "halfway around, no tilt, no lean", "turn": 0.5, "tilt": 0.0, "lean": 0.0},
+	{"name": "halfway around, push, foot down, deck +10 deg, 0.5 g right", "turn": 0.5, "clip": "Push", "time": 0.30, "tilt": 10.0, "lean": atan(0.5)},
 ]
 
 var board: Node3D
 var ik: SkeletonModifier3D
+var mirror: SkeletonModifier3D
 var skeleton: Skeleton3D
 var mesh_instance: MeshInstance3D
 var legs := {}
 var leg_bones: Array[int] = []
-var modified: Array[Transform3D] = []
+var turned: Array[Transform3D] = [] # the pose after RiderMirror
+var modified: Array[Transform3D] = [] # the pose after RiderLegIK
+var places := {} # ball of each foot in the riding stance, skeleton space
 var rest_clearance := {}
 var frame := 0
 var case_index := -1
@@ -72,7 +97,9 @@ func _initialize() -> void:
 	mesh_instance = board.find_children("*", "MeshInstance3D", true, false).filter(
 		func(n: Node) -> bool: return (n as MeshInstance3D).skin != null)[0] as MeshInstance3D
 	ik = board.find_child("RiderLegIK", true, false) as SkeletonModifier3D
-	ik.connect("modification_processed", _on_modification_processed)
+	ik.connect("modification_processed", capture.bind(modified))
+	mirror = board.find_child("RiderMirror", true, false) as SkeletonModifier3D
+	mirror.connect("modification_processed", capture.bind(turned))
 	for side in ["Left", "Right"]:
 		legs[side] = [
 			skeleton.find_bone(side + "UpLeg"), skeleton.find_bone(side + "Leg"),
@@ -80,10 +107,10 @@ func _initialize() -> void:
 		leg_bones.append_array(legs[side])
 
 
-func _on_modification_processed() -> void:
-	modified.clear()
+func capture(pose: Array[Transform3D]) -> void:
+	pose.clear()
 	for i in skeleton.get_bone_count():
-		modified.append(skeleton.get_bone_global_pose(i))
+		pose.append(skeleton.get_bone_global_pose(i))
 
 
 func _process(_delta: float) -> bool:
@@ -91,7 +118,9 @@ func _process(_delta: float) -> bool:
 	if frame == 2:
 		# After _ready, which turns physics processing on for scripts that define it.
 		board.set_physics_process(false)
-		check("RiderLegIK active with influence %.2f" % ik.influence, ik.active and ik.influence == 1.0)
+		for modifier: SkeletonModifier3D in [mirror, ik]:
+			check("%s active with influence %.2f" % [modifier.name, modifier.influence], modifier.active and modifier.influence == 1.0)
+		check("RiderMirror runs before RiderLegIK", mirror.get_index() < ik.get_index())
 	if frame < 4:
 		return false
 	if case_index >= 0:
@@ -109,21 +138,24 @@ func _process(_delta: float) -> bool:
 	player.play(c.get("clip", "Ride"))
 	player.seek(c.get("time", ANIMATION_TIME), true)
 	player.pause()
-	ik.set("RightFootOnDeck", 0.0 if is_push(c) else 1.0)
+	for side in ["Left", "Right"]:
+		ik.set(side + "FootOnDeck", 0.0 if side == pushing_side(c) else 1.0)
 	board.call("PoseBoardAndRider", deg_to_rad(c["tilt"]), c["lean"], 10.0)
+	mirror.set("Weight", c.get("turn", 0.0))
 	wait = 0
 	return false
 
 
-func is_push(c: Dictionary) -> bool:
-	return c.get("clip", "") == "Push"
+## The side of the foot that is on the ground, "" for none.
+func pushing_side(c: Dictionary) -> String:
+	if c.get("clip", "") != "Push":
+		return ""
+	return {0.0: "Right", 1.0: "Left"}.get(c.get("turn", 0.0), "")
 
 
 func evaluate(c: Dictionary) -> void:
-	# Outside the modification the skeleton holds the animated pose.
-	var animated: Array[Transform3D] = []
-	for i in skeleton.get_bone_count():
-		animated.append(skeleton.get_bone_global_pose(i))
+	# The leg IK starts from the pose that RiderMirror leaves.
+	var animated := turned
 	var to_body: Transform3D = board.global_transform.affine_inverse() * skeleton.global_transform
 	var deck := board.get_node("skateboard_deck") as Node3D
 	var tilt := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(c["tilt"])), Vector3.ZERO)
@@ -131,6 +163,7 @@ func evaluate(c: Dictionary) -> void:
 	var foot_motion: Transform3D = to_body.affine_inverse() * deck_motion * to_body
 	var scale := to_body.basis.get_scale().x
 	print("== %s: hip shift %.3f m, balance lean %.1f deg" % [c["name"], board.get("HipShift"), rad_to_deg(board.get("LeanAngle"))])
+	evaluate_turn(c, scale)
 
 	if c["tilt"] == 0.0 and c["lean"] == 0.0:
 		var max_position := 0.0
@@ -138,7 +171,7 @@ func evaluate(c: Dictionary) -> void:
 		for i in skeleton.get_bone_count():
 			max_position = max(max_position, (modified[i].origin - animated[i].origin).length() * scale)
 			max_rotation = max(max_rotation, rotation_deg(animated[i].basis, modified[i].basis))
-		check("animated pose unchanged: position %.7f m, rotation %.5f deg" % [max_position, max_rotation],
+		check("pose unchanged by the leg IK: position %.7f m, rotation %.5f deg" % [max_position, max_rotation],
 			max_position < IDENTITY_POSITION_TOLERANCE and max_rotation < ROTATION_TOLERANCE)
 
 	# The hips and everything above them: same rotation, same translation.
@@ -158,7 +191,7 @@ func evaluate(c: Dictionary) -> void:
 
 	for side in ["Left", "Right"]:
 		var b: Array = legs[side]
-		var on_ground: bool = is_push(c) and side == "Right"
+		var on_ground: bool = side == pushing_side(c)
 		var expected: Transform3D = animated[b[2]] if on_ground else foot_motion * animated[b[2]]
 		var foot_error: float = (modified[b[2]].origin - expected.origin).length() * scale
 		var foot_rotation := rotation_deg(modified[b[2]].basis, expected.basis)
@@ -179,7 +212,7 @@ func evaluate(c: Dictionary) -> void:
 	var top := deck_top(normal)
 	var soles := sole_heights(to_body, normal)
 	for side in ["Left", "Right"]:
-		if is_push(c) and side == "Right":
+		if side == pushing_side(c):
 			var height: float = sole_heights(to_body, Vector3.UP)[side] - GROUND_HEIGHT
 			check("%s sole %.4f m above the ground" % [side, height], absf(height) < SOLE_GROUND_TOLERANCE)
 			continue
@@ -188,6 +221,57 @@ func evaluate(c: Dictionary) -> void:
 			rest_clearance[side] = clearance
 		check("%s sole clearance %.4f m (no tilt %.4f m)" % [side, clearance, rest_clearance[side]],
 			absf(clearance - rest_clearance[side]) < SOLE_CLEARANCE_TOLERANCE)
+
+
+## Compares the pose that RiderMirror leaves with the animated one, which the skeleton holds outside
+## the modification.
+func evaluate_turn(c: Dictionary, scale: float) -> void:
+	var animated: Array[Transform3D] = []
+	capture(animated)
+	if places.is_empty():
+		for side in ["Left", "Right"]:
+			places[side] = animated[legs[side][3]].origin
+
+	var max_position := 0.0
+	var max_rotation := 0.0
+	var max_length := 0.0
+	for i in skeleton.get_bone_count():
+		max_position = maxf(max_position, (turned[i].origin - animated[i].origin).length() * scale)
+		max_rotation = maxf(max_rotation, rotation_deg(animated[i].basis, turned[i].basis))
+		var parent := skeleton.get_bone_parent(i)
+		if parent >= 0:
+			max_length = maxf(max_length, absf(turned[i].origin.distance_to(turned[parent].origin)
+				- animated[i].origin.distance_to(animated[parent].origin)) * scale)
+	var turn: float = c.get("turn", 0.0)
+	if turn == 0.0:
+		check("not turned around: position %.7f m, rotation %.5f deg from the animated pose" % [max_position, max_rotation],
+			max_position < IDENTITY_POSITION_TOLERANCE and max_rotation < ROTATION_TOLERANCE)
+		return
+
+	check("bone lengths change by %.6f m at most" % max_length, max_length < BONE_LENGTH_TOLERANCE)
+	if turn == 1.0:
+		var before := look_to_nose(animated)
+		var after := look_to_nose(turned)
+		check("looks toward the tail by %.2f, animated toward the nose by %.2f" % [-after, before], absf(before + after) < LOOK_TOLERANCE)
+
+	var middle: float = 0.5 * (places["Left"].x + places["Right"].x)
+	for side in ["Left", "Right"]:
+		var ball: Vector3 = turned[legs[side][3]].origin
+		if side == pushing_side(c):
+			# The mirrored place of the animated pushing foot.
+			var path: Vector3 = animated[legs["Right"][3]].origin
+			path.x = 2.0 * middle - path.x
+			var aside := ball.distance_to(path) * scale
+			check("%s foot %.4f m from the mirrored path of the other" % [side, aside], aside < PLACE_TOLERANCE)
+		else:
+			var away := ball.distance_to(places[side]) * scale
+			check("%s foot %.4f m from its place on the deck" % [side, away], away < (PIVOT_TOLERANCE if c.get("clip", "") == "Tuck" else PLACE_TOLERANCE))
+
+
+## Cosine between the look and the direction of the nose, +X in skeleton space, seen from above.
+func look_to_nose(pose: Array[Transform3D]) -> float:
+	var look := pose[skeleton.find_bone("headfront")].origin - pose[skeleton.find_bone("Head")].origin
+	return Vector3(look.x, 0.0, look.z).normalized().x
 
 
 func check(text: String, ok: bool) -> void:

@@ -35,9 +35,12 @@ namespace HillBomb3d.Rider
 		public Transform3D FootMotion { get; set; } = Transform3D.Identity;
 
 		/// <summary>
-		/// How far the right foot follows <see cref="FootMotion"/>: 1 while it stands on the deck, 0 while
+		/// How far the left foot follows <see cref="FootMotion"/>: 1 while it stands on the deck, 0 while
 		/// it is off the board in a push.
 		/// </summary>
+		public float LeftFootOnDeck { get; set; } = 1f;
+
+		/// <summary>The same for the right foot.</summary>
 		public float RightFootOnDeck { get; set; } = 1f;
 
 		/// <summary>Movement of the hips in skeleton space; the hips do not rotate.</summary>
@@ -68,8 +71,10 @@ namespace HillBomb3d.Rider
 			Transform3D hipsPose = skeleton.GetBoneGlobalPose(_hips);
 			int hipsParent = skeleton.GetBoneParent(_hips);
 			Transform3D hipsParentPose = hipsParent >= 0 ? skeleton.GetBoneGlobalPose(hipsParent) : Transform3D.Identity;
-			_left.Read(skeleton, FootMotion);
-			_right.Read(skeleton, RightFootOnDeck >= 1f ? FootMotion : Transform3D.Identity.InterpolateWith(FootMotion, RightFootOnDeck));
+			_left.Read(skeleton);
+			_right.Read(skeleton);
+			_left.Target = MotionUnder(LeftFootOnDeck) * _left.Foot;
+			_right.Target = MotionUnder(RightFootOnDeck) * _right.Foot;
 
 			// Lower the hips when the shift would stretch a leg beyond its animated length.
 			Vector3 up = Up.Normalized();
@@ -82,6 +87,12 @@ namespace HillBomb3d.Rider
 			_right.Apply(skeleton, _hips, move);
 		}
 
+		/// <summary>Motion of the deck for a foot that follows it by <paramref name="onDeck"/>, 0 to 1.</summary>
+		private Transform3D MotionUnder(float onDeck)
+		{
+			return onDeck >= 1f ? FootMotion : Transform3D.Identity.InterpolateWith(FootMotion, onDeck);
+		}
+
 		private void Resolve(Skeleton3D skeleton)
 		{
 			_resolvedSkeleton = skeleton;
@@ -92,120 +103,6 @@ namespace HillBomb3d.Rider
 			if (!_valid)
 			{
 				GD.PushWarning($"{Name}: the hips, thigh, shin and foot bones must exist, each leg as a thigh-shin-foot chain; leg IK is off.");
-			}
-		}
-
-		private static void SetGlobalPose(Skeleton3D skeleton, int bone, Transform3D pose, Transform3D parentPose)
-		{
-			Transform3D local = parentPose.AffineInverse() * pose;
-			skeleton.SetBonePosePosition(bone, local.Origin);
-			skeleton.SetBonePoseRotation(bone, local.Basis.GetRotationQuaternion());
-		}
-
-		private static bool IsDescendant(Skeleton3D skeleton, int bone, int ancestor)
-		{
-			for (int b = bone; b >= 0; b = skeleton.GetBoneParent(b))
-			{
-				if (b == ancestor)
-				{
-					return true;
-				}
-			}
-
-			return false;
-		}
-
-		private static System.Numerics.Vector3 ToNumerics(Vector3 v)
-		{
-			return new System.Numerics.Vector3(v.X, v.Y, v.Z);
-		}
-
-		private static Vector3 ToGodot(System.Numerics.Vector3 v)
-		{
-			return new Vector3(v.X, v.Y, v.Z);
-		}
-
-		private static Quaternion ToGodot(System.Numerics.Quaternion q)
-		{
-			return new Quaternion(q.X, q.Y, q.Z, q.W);
-		}
-
-		/// <summary>One leg: thigh, shin and foot bones, their animated poses and the foot's target.</summary>
-		private sealed class LegChain
-		{
-			private int _thigh;
-			private int _shin;
-			private int _foot;
-			private int _toe;
-			private int _thighParent;
-			private Transform3D _thighPose;
-			private Transform3D _shinPose;
-			private Transform3D _footPose;
-			private Transform3D _thighParentPose;
-			private Transform3D _target;
-			private Vector3 _toePosition;
-
-			/// <summary>Finds the bones; false unless they form a thigh-shin-foot chain.</summary>
-			public bool Resolve(Skeleton3D skeleton, string thigh, string shin, string foot)
-			{
-				_thigh = skeleton.FindBone(thigh);
-				_shin = skeleton.FindBone(shin);
-				_foot = skeleton.FindBone(foot);
-				if (_thigh < 0 || _shin < 0 || _foot < 0
-					|| skeleton.GetBoneParent(_shin) != _thigh
-					|| skeleton.GetBoneParent(_foot) != _shin)
-				{
-					return false;
-				}
-
-				_thighParent = skeleton.GetBoneParent(_thigh);
-				int[] toes = skeleton.GetBoneChildren(_foot);
-				_toe = toes.Length > 0 ? toes[0] : -1;
-				return true;
-			}
-
-			public void Read(Skeleton3D skeleton, Transform3D footMotion)
-			{
-				_thighPose = skeleton.GetBoneGlobalPose(_thigh);
-				_shinPose = skeleton.GetBoneGlobalPose(_shin);
-				_footPose = skeleton.GetBoneGlobalPose(_foot);
-				_thighParentPose = _thighParent >= 0 ? skeleton.GetBoneGlobalPose(_thighParent) : Transform3D.Identity;
-				_toePosition = _toe >= 0 ? skeleton.GetBoneGlobalPose(_toe).Origin : _footPose.Origin;
-				_target = footMotion * _footPose;
-			}
-
-			/// <summary>How far the hips must lower so this leg is not stretched beyond its animated length.</summary>
-			public float HipDrop(Vector3 shift, Vector3 up)
-			{
-				float animatedReach = _thighPose.Origin.DistanceTo(_footPose.Origin);
-				return LegIK.HipDrop(ToNumerics(_thighPose.Origin + shift), ToNumerics(_target.Origin), ToNumerics(up), animatedReach);
-			}
-
-			public void Apply(Skeleton3D skeleton, int hips, Vector3 move)
-			{
-				// Bones below the hips move with them.
-				bool moved = IsDescendant(skeleton, _thighParent, hips);
-				Transform3D thighParent = moved
-					? new Transform3D(_thighParentPose.Basis, _thighParentPose.Origin + move)
-					: _thighParentPose;
-				Vector3 hip = _thighPose.Origin + (moved ? move : Vector3.Zero);
-
-				// Knees bend over the toes when the animated leg is straight.
-				Vector3 bendHint = _toePosition - _footPose.Origin;
-				LegSolution solution = LegIK.SolveLeg(
-					ToNumerics(_thighPose.Origin),
-					ToNumerics(_shinPose.Origin),
-					ToNumerics(_footPose.Origin),
-					ToNumerics(hip),
-					ToNumerics(_target.Origin),
-					ToNumerics(bendHint));
-
-				var thigh = new Transform3D(new Basis(ToGodot(solution.ThighRotation)) * _thighPose.Basis, hip);
-				var shin = new Transform3D(new Basis(ToGodot(solution.ShinRotation)) * _shinPose.Basis, ToGodot(solution.Knee));
-				var foot = new Transform3D(_target.Basis, ToGodot(solution.Ankle));
-				SetGlobalPose(skeleton, _thigh, thigh, thighParent);
-				SetGlobalPose(skeleton, _shin, shin, thigh);
-				SetGlobalPose(skeleton, _foot, foot, shin);
 			}
 		}
 	}

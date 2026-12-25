@@ -111,7 +111,7 @@ public partial class DebugHud : Control
 		_speedVal.Text = $"{_board.Speed * 3.6f:F1} km/h ({_board.Speed:F2} m/s)";
 
 		string push = _board.Stance == RiderStance.Pushing ? $" {_board.PushProgress * 100f:F0} %" : string.Empty;
-		_stanceVal.Text = $"{_board.Stance}{push}";
+		_stanceVal.Text = $"{_board.Stance}{push}{(_board.Fakie ? ", fakie" : "")}";
 
 		string radius = Mathf.Abs(step.Curvature) > 1e-4f ? $"{1f / Mathf.Abs(step.Curvature):F1} m" : "straight";
 		_steerVal.Text = $"deck {Deg(_board.DeckTilt):F1}° of {Deg(setup.MaxDeckTilt):F1}°  "
