@@ -228,7 +228,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private const float LandingLookAhead = 1.5f; // s of the flight that are searched for the ground
 	private const int LandingLookSteps = 15;   // straight pieces that part of the flight path is traced in
 	private const float GroundMinNormalY = 0.5f; // steeper surfaces are walls, not ground to ride or land on
-	private const float EdgeMinLean = 0.01f;     // share of a contact's normal against the travel; less is an edge beside the board
+	private const float EdgeMinLean = 0.01f;     // share of a normal against the travel; less is an edge beside the board, or level
+	private const float SurfaceMinDot = 0.999f;  // of a contact's normal with that of the ground there; less is an edge of it
 	private const float EdgeInset = 0.02f;       // m behind an edge, where the ground there is searched for
 	private const float EdgeSearch = 0.1f;       // m above and below the edge
 	private const float AirSearchDepth = 30f;    // m, from the board down to the ground under a flight
@@ -484,47 +485,59 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 	/// <summary>
 	/// Normal of the ground under the board: the mean of what the rays at the trucks hit. Where a truck
-	/// has none below it, an edge ahead that the rider's shape has run up on comes first, then the ground
-	/// under the other truck, and last the contact of that shape.
+	/// has none below it, the ground behind an edge ahead that the rider's shape has run up on comes
+	/// first, then the ground under the other truck, and last the contact of that shape. An edge without
+	/// such ground behind it is none itself; over it the board goes on as in the step before.
 	/// </summary>
 	private Vector3 GetSurfaceNormal()
 	{
 		Vector3 front = GroundNormal(FrontTruckRay);
 		Vector3 rear = GroundNormal(RearTruckRay);
-		if (front == Vector3.Zero || rear == Vector3.Zero)
+		Vector3 contact = IsOnFloor() ? GetFloorNormal() : Vector3.Up;
+		if ((front == Vector3.Zero || rear == Vector3.Zero) && TouchesEdgeAhead(out Vector3 behindEdge))
 		{
-			Vector3 behindEdge = GroundNormalBehindEdge();
 			if (behindEdge != Vector3.Zero)
 			{
 				return behindEdge;
 			}
+
+			contact = CurrentSurfaceNormal;
 		}
 
-		if (front != Vector3.Zero || rear != Vector3.Zero)
-		{
-			return (front + rear).Normalized();
-		}
-
-		return IsOnFloor() ? GetFloorNormal() : Vector3.Up;
+		Vector3 underTrucks = (front + rear).Normalized();
+		return underTrucks != Vector3.Zero ? underTrucks : contact;
 	}
 
 	/// <summary>
-	/// Normal of the ground behind an edge ahead that the rider's shape has run up on, such as that of a
-	/// slab a few centimetres higher than the one before it; zero when there is none. The contact itself
-	/// leans back by up to 45° there: along its normal, the speed of the board would throw it high into
-	/// the air.
+	/// Whether the rider's shape stands on something that leans against the travel, such as the edge of a
+	/// slab a few centimetres higher than the one before it. The contact with an edge leans back by up to
+	/// 45°: along its normal, the speed of the board would throw it high into the air. So would ground
+	/// that rises behind an edge. It is the side of a ramp, which the rider's shape, wider than the board,
+	/// can touch beside it, and it counts only once a truck is on it. A ramp straight ahead counts at
+	/// once: there the contact is on its surface.
 	/// </summary>
-	private Vector3 GroundNormalBehindEdge()
+	/// <param name="ground">Normal of the ground behind the contact; zero when there is none that counts.</param>
+	private bool TouchesEdgeAhead(out Vector3 ground)
 	{
-		KinematicCollision3D contact = IsOnFloor() ? GetLastSlideCollision() : null;
+		ground = Vector3.Zero;
+		using KinematicCollision3D contact = IsOnFloor() ? GetLastSlideCollision() : null;
 		Vector3 leaning = contact?.GetNormal() ?? Vector3.Zero;
-		if (leaning.Dot(YawToDirection(_motion.TravelYaw)) > -EdgeMinLean)
+		Vector3 travel = YawToDirection(_motion.TravelYaw);
+		if (leaning.Dot(travel) > -EdgeMinLean)
 		{
-			return Vector3.Zero;
+			return false;
 		}
 
 		Vector3 behind = -new Vector3(leaning.X, 0f, leaning.Z).Normalized() * EdgeInset;
-		return GroundNormalBelow(contact.GetPosition() + behind + (Vector3.Up * EdgeSearch), 2f * EdgeSearch);
+		Vector3 normal = GroundNormalBelow(contact.GetPosition() + behind + (Vector3.Up * EdgeSearch), 2f * EdgeSearch);
+		bool isOnSurface = leaning.Dot(normal) > SurfaceMinDot;
+		bool rises = normal.Dot(travel) < CurrentSurfaceNormal.Dot(travel) - EdgeMinLean;
+		if (isOnSurface || !rises)
+		{
+			ground = normal;
+		}
+
+		return true;
 	}
 
 	/// <summary>Normal of the ground within <paramref name="depth"/> metres straight below a point; zero when there is none.</summary>

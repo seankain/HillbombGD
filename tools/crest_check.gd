@@ -8,7 +8,9 @@ extends "res://tools/ride_check.gd"
 ##   street begins with an edge up to 14 cm high;
 ## - an ollie at the crest or down the street flies little farther than one on the flat at the same
 ##   speed, and long enough for half a turn;
-## - DownhillPull changes nothing on the flat, neither for an ollie nor for a jump off a ramp.
+## - DownhillPull changes nothing on the flat, neither for an ollie nor for a jump off a ramp;
+## - a ramp beside the board does not throw it up. The rider's shape, which is wider than the board, can
+##   touch one, such as the curb ramps at the corners of the intersections.
 ##
 ## Then rides down level.tscn in a tuck, without cars, pedestrians and obstacles. Checks that:
 ## - the board stays on the ground on the way over the crests at top speed;
@@ -37,6 +39,10 @@ const OLLIE_HEIGHT := 3.5 # m, above the ground
 const RAMP := 30.0 # degrees
 const RAMP_SPEED := 12.0 # m/s
 const MIN_LAUNCH := 0.9 # upward speed off the ramp, times that along it
+const BESIDE_SPEEDS := [15.0, 25.0] # m/s
+const BESIDE := [0.25, 0.3, 0.35, 0.4] # m, from the middle of the board to the side of the ramp
+const BESIDE_HEIGHT := 0.4 # m, of the ramp's end
+const MAX_LIFT := 0.5 # m/s upward, off the end of that ramp
 
 const LEVEL_SECONDS := 40
 const LANDING_STEPS := 60 # after which the board has come down at the start
@@ -57,6 +63,8 @@ func run_checks() -> void:
 	for speed: float in SPEEDS:
 		await check_ollies(speed)
 	await check_ramp()
+	for speed: float in BESIDE_SPEEDS:
+		await check_beside_ramp(speed)
 	await check_level()
 
 
@@ -109,6 +117,24 @@ func check_ramp() -> void:
 	var launch := RAMP_SPEED * sin(deg_to_rad(RAMP))
 	check("goes up at %.1f of %.1f m/s, for %.2f s; without the pull for %.2f s" % [flights[0].launch, launch, flights[0].time, flights[1].time],
 		flights[0].launch > MIN_LAUNCH * launch and flights[0] == flights[1])
+
+
+func check_beside_ramp(speed: float) -> void:
+	print("== beside a ramp of %.0f deg at %.0f m/s" % [STREET_SLOPE, speed])
+	await approach(speed, BESIDE.map(func(_beside: float) -> Dictionary: return {"at": FAR, "edge": 0.0}))
+	var tilt := Basis(Vector3.RIGHT, -deg_to_rad(STREET_SLOPE))
+	var length := BESIDE_HEIGHT / sin(deg_to_rad(STREET_SLOPE))
+	for i in BESIDE.size():
+		add_box(Vector3(1.0, 1.0, length), Transform3D(tilt, Vector3(LANE * i + BESIDE[i] + 0.5, 0.0, 2.0) + tilt * Vector3(0.0, -0.5, 0.5 * length)))
+	var highest := 0.0
+	var fastest := -INF
+	for step in ceili(10.0 / speed / STEP):
+		await physics_frame
+		for each in boards:
+			highest = maxf(highest, each.global_position.y - 0.1)
+			fastest = maxf(fastest, each.velocity.y)
+	check("goes up at %.1f m/s at most, and %.2f m high" % [fastest, highest],
+		fastest < MAX_LIFT and highest < BESIDE_HEIGHT and highest > 0.05)
 
 
 func check_level() -> void:
