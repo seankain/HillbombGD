@@ -21,6 +21,9 @@ public partial class TrafficSimulator : Node
 	/// <summary>Distance between the middles of two crossing cars at which they pass each other, m.</summary>
 	private const float CrossingClearance = 3.5f;
 
+	/// <summary>Distance that a pedestrian keeps to the line on which a car drives, or in front of a waiting car, m.</summary>
+	private const float PedestrianClearance = 1.0f;
+
 	private readonly HashSet<NpcCar> _activeCars = new();
 	private readonly CarFollowing _following = new();
 
@@ -95,6 +98,31 @@ public partial class TrafficSimulator : Node
 		}
 
 		return true;
+	}
+
+	/// <summary>
+	/// Whether a car is on the way of a pedestrian who crosses the street from one point to another, or
+	/// will drive over it before it stops for a light. Cars that wait at their stop line are not.
+	/// </summary>
+	public bool IsCarOnTheWay(Vector3 from, Vector3 to)
+	{
+		// Seen from above: the waypoints do not follow the height of the road exactly.
+		from.Y = 0f;
+		to.Y = 0f;
+		foreach (NpcCar car in _activeCars)
+		{
+			Vector3 position = car.RoadPosition with { Y = 0f };
+			Vector3 heading = (car.Heading with { Y = 0f }).Normalized();
+			Vector3 rear = position - (heading * car.RearLength);
+			Vector3 front = position + (heading * (car.FrontLength + DistanceToRedLight(car)));
+			Vector3[] closest = Geometry3D.GetClosestPointsBetweenSegments(rear, front, from, to);
+			if (closest[0].DistanceTo(closest[1]) < PedestrianClearance)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	// How far a car is ahead of one that has yet to drive waypointDistance to the waypoint. The other

@@ -59,7 +59,6 @@ The crash bail is implemented in `BoardController` (`CheckForCrash` / `EnterCras
 Possible extensions of the replay:
 - Keep the recording across a `ChunkCycler` world origin shift (offset the frames before it)
 - Record actors added to `MovableObstacles` after the start
-- Return knocked-down pedestrians to their animation on reset (`MobileNpc.Unragdoll()` is never called)
 - A key that hands the replay camera back to tracking the rider; a choice of camera places (a side view, the chase view)
 
 Implementation approach:
@@ -88,14 +87,13 @@ Effects on the level, measured in rides of 60 s down `level.tscn` without steeri
 
 Spawn cars, pedestrians, and props within hill chunks as the player progresses.
 
-**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians, and movable and static props (recycling bins, streetlights, trees), which are placed at spawn points when a chunk is recycled ([obstacles.md](obstacles.md)). Remaining: more static props, such as street signs, and the difficulty curve.
+**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians ([pedestrians.md](pedestrians.md)), and movable and static props (recycling bins, streetlights, trees), which are placed at spawn points when a chunk is recycled ([obstacles.md](obstacles.md)). Remaining: more static props, such as street signs, and the difficulty curve.
 
 Implementation approach:
 - Each `HillChunk` defines spawn points / lanes for different obstacle types
 - `ChunkCycler` populates obstacles when recycling a chunk to the front
 - Obstacle density increases with distance (difficulty curve)
 - Cars follow lane paths at set speeds using `PathFollow3D`
-- Pedestrians walk on sidewalks with simple patrol behavior
 - Static props are placed at authored positions within chunks: a new one needs a scene, the class, the spawn points and the pool exist ([obstacles.md](obstacles.md#static))
 
 ## Score / UI
@@ -123,7 +121,7 @@ Implementation approach:
 **Priority: High** — The largest measured factor in the speed feel. The street meshes have no texture or markings, so the road nearest the camera shows no motion: 7.6 % of the bottom third of the frame has visible edges. A test noise texture raised the image motion there 3.2-fold. See [speed-feel.md](speed-feel.md).
 
 - Asphalt texture with world-space or tiled UVs that keep their scale across chunks
-- Lane markings and crosswalks
+- Lane markings (two crosswalks per junction have stripes, see [pedestrians.md](pedestrians.md#crosswalks))
 - Cracks, patches, manhole covers, drain grates
 - Once textured, set `CameraController.SlopeLookFollow` to 1 (measured +19 % visible motion over the old camera)
 

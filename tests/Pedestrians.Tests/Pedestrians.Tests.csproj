@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Engine-free tests of how pedestrians cross the street and get out of the way. Compiles those
+    sources directly; not part of HillBomb3d.sln, so Godot builds skip it.
+    Run: dotnet test tests/Pedestrians.Tests
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>HillBomb3d.Pedestrians.Tests</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../assets/Scripts/Pedestrians/Approach.cs" Link="Pedestrians/Approach.cs" />
+    <Compile Include="../../assets/Scripts/Pedestrians/CrossingPace.cs" Link="Pedestrians/CrossingPace.cs" />
+    <Compile Include="../../assets/Scripts/Pedestrians/Dodge.cs" Link="Pedestrians/Dodge.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>

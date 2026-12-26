@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://dvvj6w0j0nas3"]
+
+[ext_resource type="Shader" uid="uid://b8bj785xjuemb" path="res://assets/materials/toon.gdshader" id="1_toon"]
+
+[resource]
+resource_name = "crosswalk_stripes"
+render_priority = 0
+shader = ExtResource("1_toon")
+shader_parameter/albedo = Color(0.85, 0.85, 0.82, 1)
+shader_parameter/roughness = 0.6
+shader_parameter/specular = 0.0

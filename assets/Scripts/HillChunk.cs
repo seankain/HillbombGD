@@ -56,6 +56,7 @@ public partial class HillChunk : Node3D
     {
         if (Spawner != null && pool != null)
             Spawner.Initialize(pool);
+		PedestrianSpawner?.InitializeTraffic(pool?.Simulator);
     }
 
 	/// <summary>

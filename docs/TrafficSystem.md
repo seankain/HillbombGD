@@ -80,6 +80,7 @@ level.tscn
 - Maintains a `HashSet<NpcCar>` of all active cars
 - `ChooseAcceleration(car)` — the lowest acceleration that the cars ahead on the route and the closed stop lines on it allow
 - `CanJoin(car)` — whether a car that is about to be spawned has enough room ahead, behind and to the next closed stop line
+- `IsCarOnTheWay(from, to)` — whether a car is on the way of a pedestrian who crosses the street, or cannot stop before it (see [pedestrians.md](pedestrians.md#crosswalks))
 
 ### CarFollowing (`assets/Scripts/Traffic/CarFollowing.cs`)
 
@@ -119,7 +120,7 @@ Engine-free. Each spawned car gets a driver with a seed of its own, who drifts i
 
 **Phase cycle:** StraightGreen(8s) → StraightYellow(2s) → AllRed(1s) → CrossGreen(8s) → CrossYellow(2s) → AllRed(1s) → repeat.
 
-Cars check lights via the `TrafficWaypoint.StopLight` reference — the controller just cycles the phases.
+Cars check lights via the `TrafficWaypoint.StopLight` reference — the controller just cycles the phases. Pedestrians ask it with `GetRedTimeLeft(stream)` how long the cars of a street still have red.
 
 ## Waypoint Graph Layout Per Chunk
 
@@ -142,7 +143,7 @@ OutgoingEntry (-3, 1, 0)  [spawn, LaneId="OutgoingThru"]
 ### Cross-traffic from right (traveling -X, Z≈107)
 ```
 CrossRightEntry (50, -29, 107)  [spawn]
-  → CrossRightStop (8, -29, 107)  [stop line, IntersectionRightTrafficSignal]
+  → CrossRightStop (16, -29, 107)  [stop line, IntersectionLeftTrafficSignal]
     → CrossRightCenter (0, -29, 107)  [branches:]
       → CrossRightExit (-50, -29, 107)  [sink]
       → OncomingMid (3, -14, 50)  [turn onto oncoming lane]
