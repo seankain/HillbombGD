@@ -39,7 +39,7 @@ The chunk and the code that the design builds on. [Hand-placed houses](#hand-pla
 | Sidewalks | 5 m wide, \|x\| ∈ [7.897, 12.897], top at street-local y = 0.679; the road is about 0.5 m lower | `street_apron.glb` |
 | Building line | \|x\| = 12.9 (outer sidewalk edge) | derived |
 | Sidewalk top at the building line | y = 0.710 − tan 17° · z, for chunk z ∈ [0, 95.6] | derived: 0.679 / cos 17° = 0.710 |
-| Intersection | centre (−0.6, −28.9, 109.7); `ChunkBottom` at (0, −29.1, 123.7) | `HillChunk.tscn` |
+| Intersection | centre (−0.6, −28.9, 109.7); `ChunkBottom` at (0, −29.245, 123.68), where the road of the next chunk continues this one's | `HillChunk.tscn` |
 
 ### Hand-placed houses
 

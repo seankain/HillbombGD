@@ -78,8 +78,8 @@ Tuning: the crash threshold needs to feel fair. Players should be able to brush 
 Holding `Forward` (W) downhill, or from 6 m/s on, crouches the rider: 1.5 m/s² of extra acceleration, 30 % less air drag and half the steering range. On the 17° street the terminal speed rises from 26.5 to 39.1 m/s. This is the counterpoint to the powerslide: the powerslide slows the player down, the tuck speeds them up. On flat ground below 6 m/s the same input pushes. Details and measured values: [board-controller-design.md](board-controller-design.md#push-and-tuck).
 
 Effects on the level, measured in rides of 60 s down `level.tscn` without steering, traffic and pedestrians, with `Forward` held and without it:
-- Highest speed 34.5 m/s, against 23.9 m/s. The speed cues of `CameraController` reach their full strength at 28 m/s (`SpeedCueFull`)
-- Longest flight over the crests 118 m, against 51 m
+- Highest speed 36.5 m/s, against 24.4 m/s. The speed cues of `CameraController` reach their full strength at 28 m/s (`SpeedCueFull`)
+- The board stays on the ground over the crests in both (see [Crests](board-controller-design.md#crests))
 
 ## Obstacle Spawning / Traffic System
 

@@ -49,33 +49,16 @@ func check(text: String, ok: bool) -> void:
 		failures += 1
 
 
-## A new board at rest in the riding stance, with the overrides of level.tscn, on a plane that descends
-## toward +Z, or on a ledge of the given height and length on it.
+## A new board at rest in the riding stance on a plane that descends toward +Z, or on a ledge of the
+## given height and length on it.
 func start(slope_deg: float, ledge_height := 0.0, ledge_length := 0.0) -> void:
-	for action in ["Forward", "Left", "Right", "SpeedRotate", "Jump"]:
-		Input.action_release(action)
-	if stage != null:
-		stage.queue_free()
-		await physics_frame
-	stage = Node3D.new()
-	root.add_child(stage)
+	await clear_stage()
 	var tilt := Basis(Vector3.RIGHT, deg_to_rad(slope_deg))
 	add_box(Vector3(400.0, 1.0, 1000.0), Transform3D(tilt, tilt * Vector3(0.0, -0.5, 450.0)))
 	if ledge_height > 0.0:
 		add_box(Vector3(4.0, ledge_height, ledge_length + 2.0), Transform3D(tilt, tilt * Vector3(0.0, 0.5 * ledge_height, 0.5 * ledge_length - 1.0)))
-	var respawn := Marker3D.new()
-	respawn.add_to_group("Respawn")
-	respawn.position = Vector3(0.0, ledge_height + 0.11, 0.0)
-	stage.add_child(respawn)
 
-	board = (load(BOARD_SCENE) as PackedScene).instantiate() as CharacterBody3D
-	board.set("floor_stop_on_slope", false)
-	board.set("SlideYawAngleDeg", 90.0)
-	board.set("RollingResistance", 0.0)
-	board.position = respawn.position
-	stage.add_child(board)
-	# It would pause the tree for its replay after a fall.
-	board.get_node("CrashReplay").process_mode = Node.PROCESS_MODE_DISABLED
+	board = add_board(Vector3(0.0, ledge_height + 0.11, 0.0))
 	player = board.get_node("Rider/RiderAnimationPlayer") as AnimationPlayer
 	skeleton = board.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	shown.clear()
@@ -84,6 +67,35 @@ func start(slope_deg: float, ledge_height := 0.0, ledge_length := 0.0) -> void:
 		await physics_frame
 	await run(5)
 	standing = shown.duplicate()
+
+
+## An empty stage, and no input.
+func clear_stage() -> void:
+	for action in ["Forward", "Left", "Right", "SpeedRotate", "Jump"]:
+		Input.action_release(action)
+	if stage != null:
+		stage.queue_free()
+		await physics_frame
+	stage = Node3D.new()
+	root.add_child(stage)
+
+
+## A board with the overrides of level.tscn, and a place to respawn where it stands.
+func add_board(at: Vector3) -> CharacterBody3D:
+	var respawn := Marker3D.new()
+	respawn.add_to_group("Respawn")
+	respawn.position = at
+	stage.add_child(respawn)
+
+	var added := (load(BOARD_SCENE) as PackedScene).instantiate() as CharacterBody3D
+	added.set("floor_stop_on_slope", false)
+	added.set("SlideYawAngleDeg", 90.0)
+	added.set("RollingResistance", 0.0)
+	added.position = at
+	stage.add_child(added)
+	# It would pause the tree for its replay after a fall.
+	added.get_node("CrashReplay").process_mode = Node.PROCESS_MODE_DISABLED
+	return added
 
 
 func add_box(size: Vector3, at: Transform3D) -> StaticBody3D:
@@ -96,6 +108,13 @@ func add_box(size: Vector3, at: Transform3D) -> StaticBody3D:
 	body.transform = at
 	stage.add_child(body)
 	return body
+
+
+## The ground under a point: position and normal, empty if there is none.
+func ground_below(point: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(point + 0.5 * Vector3.UP, point + 20.0 * Vector3.DOWN)
+	query.exclude = [board.get_rid()]
+	return board.get_world_3d().direct_space_state.intersect_ray(query)
 
 
 ## Runs some physics steps and returns the speed after them.

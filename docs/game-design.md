@@ -111,6 +111,7 @@ The game should convey the out-of-control speed of a steep hill. Measurements of
 - **Parked cars**: fixed, large. Crash or grind (if hitting edge at angle)
 
 ### Terrain Features (Partially Implemented)
+- **Crests** (implemented): behind every intersection the street drops off again. The board stays on it at any speed it can reach, and an ollie there goes about as far as one on the flat. Details: [board-controller-design.md](board-controller-design.md#crests)
 - **Ramps / funboxes**: launch the player into the air. Currently in scene assets
 - **Curbs**: small step that can be ollied or ridden off
 - **Half pipes**: transition surfaces for wallrides (planned)

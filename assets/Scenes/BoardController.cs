@@ -74,6 +74,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	[ExportGroup("Jump")]
 	[Export] public float JumpSpeed = 5f;           // m/s vertical impulse
 	[Export] public float FallGravityMultiplier = 2.5f; // extra gravity when falling
+	/// <summary>
+	/// Extra gravity in the air over ground that falls away under the flight, such as the street beyond
+	/// a crest: m/s² for every m/s at which it does. With gravity alone the board flies farther the
+	/// faster it goes downhill; this pull brings it back to the street within the same time at any speed.
+	/// </summary>
+	[Export(PropertyHint.Range, "0,10,0.1,suffix:1/s")] public float DownhillPull = 2.5f;
 	[Export(PropertyHint.Range, "0,60,1,suffix:°")] public float OlliePitchDeg = 42f; // steepest pitch of the board after the pop (visual only)
 
 	[ExportGroup("Crash Bail")]
@@ -109,7 +115,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// mask holds their layer, which the board's own mask leaves out: see <see cref="PushObstacles"/>.
 	/// </summary>
 	[Export] public ShapeCast3D ObstacleCast;
-	/// <summary>Traces the flight path of an ollie to the ground it will land on; see <see cref="PredictLanding"/>.</summary>
+	/// <summary>
+	/// Looks for ground out of reach of the truck rays: straight down, see <see cref="GroundNormalBelow"/>,
+	/// and along the flight path of an ollie, see <see cref="PredictLanding"/>.
+	/// </summary>
 	[Export] public RayCast3D LandingRay;
 
 	// Physics state ───────────────────────────────────────────────────────────
@@ -118,6 +127,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private SkateboardSetup _setup = SkateboardSetup.Street;
 	private BoardStepReport _lastStep; // last grounded step; zero in the air, on a rail and while crashed
 	private float _airVelY;     // m/s vertical when airborne
+	private float _takeoffSink; // m/s downward with which the board left the ground or a rail
+	private float _airPull;     // m/s² toward ground that falls away faster than that, on top of gravity
 	private bool _isCrashed;     // true during a crash bail (no control until respawn)
 	private float _crashTimer;   // s remaining in the current bail
 	private bool _isGrinding;    // true while locked onto a grind rail
@@ -216,7 +227,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private const float RideHeight = 0.1f;     // m, of the body's origin above that ground
 	private const float LandingLookAhead = 1.5f; // s of the flight that are searched for the ground
 	private const int LandingLookSteps = 15;   // straight pieces that part of the flight path is traced in
-	private const float LandingMinNormalY = 0.5f; // steeper surfaces are walls, not landings
+	private const float GroundMinNormalY = 0.5f; // steeper surfaces are walls, not ground to ride or land on
+	private const float EdgeMinLean = 0.01f;     // share of a contact's normal against the travel; less is an edge beside the board
+	private const float EdgeInset = 0.02f;       // m behind an edge, where the ground there is searched for
+	private const float EdgeSearch = 0.1f;       // m above and below the edge
+	private const float AirSearchDepth = 30f;    // m, from the board down to the ground under a flight
+	private const float StreetMinNormalY = 0.82f; // steeper surfaces, from 35° on, are the sides of ramps and cars, not a street
 
 	// Parts of skateboard_deck.glb. Its +X axis points to the nose, +Y up and +Z to the board's
 	// right; the "2" truck sits at the nose.
@@ -338,6 +354,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			if (Input.IsActionJustPressed("Jump"))
 			{
 				_airVelY = JumpSpeed;
+				_takeoffSink = 0f;
 				jumping = true;
 				StartOllie();
 			}
@@ -358,15 +375,18 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 			// Leaving the ground keeps the vertical speed of the slope.
 			_airVelY = velocity.Y;
+			_takeoffSink = -velocity.Y;
 		}
 		else
 		{
+			velocity = travel * _motion.Speed;
+			_airPull = JumpArc.DownhillPull(DownhillPull, StreetFallSpeed(velocity), _takeoffSink);
 			if (!jumping)
 			{
 				float gravMult = _airVelY < 0f ? FallGravityMultiplier : 1f;
-				_airVelY -= gravity * gravMult * dt;
+				_airVelY -= ((gravity * gravMult) + _airPull) * dt;
 			}
-			velocity = travel * _motion.Speed;
+
 			velocity.Y = _airVelY;
 		}
 
@@ -462,31 +482,85 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		return IsOnWall() && Velocity.Dot(YawToDirection(_motion.TravelYaw)) < 0.5f * _motion.Speed;
 	}
 
+	/// <summary>
+	/// Normal of the ground under the board: the mean of what the rays at the trucks hit. Where a truck
+	/// has none below it, an edge ahead that the rider's shape has run up on comes first, then the ground
+	/// under the other truck, and last the contact of that shape.
+	/// </summary>
 	private Vector3 GetSurfaceNormal()
 	{
-		bool fHit = FrontTruckRay != null && FrontTruckRay.IsColliding();
-		bool rHit = RearTruckRay != null && RearTruckRay.IsColliding();
-		if (fHit && rHit)
+		Vector3 front = GroundNormal(FrontTruckRay);
+		Vector3 rear = GroundNormal(RearTruckRay);
+		if (front == Vector3.Zero || rear == Vector3.Zero)
 		{
-			return ((FrontTruckRay.GetCollisionNormal() + RearTruckRay.GetCollisionNormal()) * 0.5f).Normalized();
+			Vector3 behindEdge = GroundNormalBehindEdge();
+			if (behindEdge != Vector3.Zero)
+			{
+				return behindEdge;
+			}
 		}
 
-		if (fHit)
+		if (front != Vector3.Zero || rear != Vector3.Zero)
 		{
-			return FrontTruckRay.GetCollisionNormal();
+			return (front + rear).Normalized();
 		}
 
-		if (rHit)
+		return IsOnFloor() ? GetFloorNormal() : Vector3.Up;
+	}
+
+	/// <summary>
+	/// Normal of the ground behind an edge ahead that the rider's shape has run up on, such as that of a
+	/// slab a few centimetres higher than the one before it; zero when there is none. The contact itself
+	/// leans back by up to 45° there: along its normal, the speed of the board would throw it high into
+	/// the air.
+	/// </summary>
+	private Vector3 GroundNormalBehindEdge()
+	{
+		KinematicCollision3D contact = IsOnFloor() ? GetLastSlideCollision() : null;
+		Vector3 leaning = contact?.GetNormal() ?? Vector3.Zero;
+		if (leaning.Dot(YawToDirection(_motion.TravelYaw)) > -EdgeMinLean)
 		{
-			return RearTruckRay.GetCollisionNormal();
+			return Vector3.Zero;
 		}
 
-		if (IsOnFloor())
+		Vector3 behind = -new Vector3(leaning.X, 0f, leaning.Z).Normalized() * EdgeInset;
+		return GroundNormalBelow(contact.GetPosition() + behind + (Vector3.Up * EdgeSearch), 2f * EdgeSearch);
+	}
+
+	/// <summary>Normal of the ground within <paramref name="depth"/> metres straight below a point; zero when there is none.</summary>
+	private Vector3 GroundNormalBelow(Vector3 point, float depth)
+	{
+		if (LandingRay == null)
 		{
-			return GetFloorNormal();
+			return Vector3.Zero;
 		}
 
-		return Vector3.Up;
+		LandingRay.GlobalPosition = point;
+		LandingRay.TargetPosition = Vector3.Down * depth;
+		LandingRay.ForceRaycastUpdate();
+		return GroundNormal(LandingRay);
+	}
+
+	/// <summary>Normal of the ground that a ray hits; zero when it hits nothing, or a wall such as the end of a slab.</summary>
+	private static Vector3 GroundNormal(RayCast3D ray)
+	{
+		if (ray == null || !ray.IsColliding())
+		{
+			return Vector3.Zero;
+		}
+
+		Vector3 normal = ray.GetCollisionNormal();
+		return normal.Y >= GroundMinNormalY ? normal : Vector3.Zero;
+	}
+
+	/// <summary>
+	/// Speed at which the street under the board falls away as the board flies on, m/s: 0 where it is
+	/// level or there is none, negative where it rises.
+	/// </summary>
+	private float StreetFallSpeed(Vector3 horizontalVelocity)
+	{
+		Vector3 normal = GroundNormalBelow(GlobalPosition, AirSearchDepth);
+		return normal.Y >= StreetMinNormalY ? normal.Dot(horizontalVelocity) / normal.Y : 0f;
 	}
 
 	private float ComputeSlopeAngle(Vector3 normal)
@@ -786,14 +860,14 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		{
 			float time = (i + 1) * step;
 			Vector3 to = start + (travel * time);
-			to.Y += JumpArc.Rise(_airVelY, gravity, gravity * FallGravityMultiplier, time);
+			to.Y += JumpArc.Rise(_airVelY, gravity + _airPull, (gravity * FallGravityMultiplier) + _airPull, time);
 			LandingRay.GlobalPosition = from;
 			LandingRay.TargetPosition = to - from;
 			LandingRay.ForceRaycastUpdate();
 			if (LandingRay.IsColliding())
 			{
-				Vector3 surface = LandingRay.GetCollisionNormal();
-				if (surface.Y < LandingMinNormalY)
+				Vector3 surface = GroundNormal(LandingRay);
+				if (surface == Vector3.Zero)
 				{
 					return LandingLookAhead;
 				}
@@ -1216,6 +1290,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		Vector3 travel = GrindNaturalTangent(_grindPath, _grindOffset) * _grindDir;
 		_motion.SetRolling(_motion.Speed, Mathf.Atan2(travel.X, travel.Z));
 		_airVelY = travel.Y * _motion.Speed;
+		_takeoffSink = -_airVelY;
 		if (jumped)
 		{
 			_airVelY += JumpSpeed;
@@ -1337,6 +1412,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_motion.Reset(0f);
 		_lastStep = default;
 		_airVelY = 0f;
+		_takeoffSink = 0f;
 		_riderLean = 0f;
 		if (_mirror != null)
 		{

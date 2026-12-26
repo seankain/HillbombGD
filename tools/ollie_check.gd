@@ -365,13 +365,6 @@ func print_rows(rows: Array) -> void:
 			row.LeftSlide, row.RightSlide, row.knees, row.hips, row.hips_step, row.moved, row.moved_bone])
 
 
-## The ground under a point: position and normal, empty if there is none.
-func ground_below(point: Vector3) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(point + 0.5 * Vector3.UP, point + 20.0 * Vector3.DOWN)
-	query.exclude = [board.get_rid()]
-	return board.get_world_3d().direct_space_state.intersect_ray(query)
-
-
 ## Reads the wheels, the ends of the deck and the soles of the rider in the riding stance.
 func read_model() -> void:
 	deck = board.get_node("skateboard_deck/Deck")
