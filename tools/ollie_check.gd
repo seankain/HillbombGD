@@ -37,6 +37,7 @@ const FOLDED_HIPS := 0.3 # m, lower than in the riding stance
 const FOOT_SLIDE := 0.1 # m, along the deck
 const LANDED_LEVEL := 2.5 # degrees, of the board against the ground it lands on
 const ABSORBED_HIPS := 0.3 # m, lower than in the riding stance
+const CROUCH_STEPS := 40 # longer than a cross-fade into the crouched riding stance and the start of its loop
 const LANDING_STEPS := 12 # in which the knees take the landing
 const TOUCHDOWN_PACE := Vector2(0.5, 1.35) # fall of the hips in the step of the touchdown against the one before
 const LARGEST_MOVE := 0.14 # m per step, of any bone in the board's space
@@ -71,14 +72,14 @@ func check_flat() -> void:
 	print("== on the flat")
 	await ride(0.0, 60)
 	await run(60)
-	check_jump(await jump())
+	await check_jump(await jump())
 
 
 func check_street() -> void:
 	print("== down a street of %.0f deg" % STREET_SLOPE)
 	await ride(STREET_SLOPE, 0)
 	await run(150)
-	check_jump(await jump(), {"tail": TAIL_CLEARANCE_DOWNHILL})
+	await check_jump(await jump(), {"tail": TAIL_CLEARANCE_DOWNHILL})
 
 
 func check_push() -> void:
@@ -88,7 +89,7 @@ func check_push() -> void:
 	while board.get("PushProgress") < 0.45:
 		await physics_frame
 	Input.action_release("Forward")
-	check_jump(await jump(), {"foot_back": "Right", "move": LARGEST_MOVE_FROM_PUSH})
+	await check_jump(await jump(), {"foot_back": "Right", "move": LARGEST_MOVE_FROM_PUSH})
 
 
 func check_tuck() -> void:
@@ -96,7 +97,7 @@ func check_tuck() -> void:
 	await ride(STREET_SLOPE, 0)
 	Input.action_press("Forward")
 	await run(120)
-	check_jump(await jump(), {"tail": TAIL_CLEARANCE_DOWNHILL, "tucks": true})
+	await check_jump(await jump(), {"tail": TAIL_CLEARANCE_DOWNHILL, "tucks": true})
 
 
 func check_fakie() -> void:
@@ -104,14 +105,14 @@ func check_fakie() -> void:
 	await ride(0.0, 60)
 	await run(60)
 	await jump(turn_around)
-	check_jump(await jump())
+	await check_jump(await jump())
 
 
 func check_half_turn() -> void:
 	print("== with half a turn")
 	await ride(STREET_SLOPE, 0)
 	await run(120)
-	check_jump(await jump(turn_around), {"tail": TAIL_CLEARANCE_DOWNHILL})
+	await check_jump(await jump(turn_around), {"tail": TAIL_CLEARANCE_DOWNHILL})
 
 
 func check_again() -> void:
@@ -119,7 +120,7 @@ func check_again() -> void:
 	await ride(0.0, 60)
 	await run(60)
 	await jump(Callable(), 5)
-	check_jump(await jump())
+	await check_jump(await jump())
 
 
 func check_ledge() -> void:
@@ -128,7 +129,7 @@ func check_ledge() -> void:
 	await ride(STREET_SLOPE, 0, 4.0, 12.0)
 	while board.global_position.z < 10.0:
 		await physics_frame
-	check_jump(await jump(), {"tail": TAIL_CLEARANCE_DOWNHILL})
+	await check_jump(await jump(), {"tail": TAIL_CLEARANCE_DOWNHILL})
 
 
 func check_box() -> void:
@@ -137,7 +138,7 @@ func check_box() -> void:
 	add_box(Vector3(4.0, 0.6, 20.0), Transform3D(Basis.IDENTITY, Vector3(0.0, 0.3, 18.0)))
 	while board.global_position.z < 7.0:
 		await physics_frame
-	check_jump(await jump())
+	await check_jump(await jump())
 
 
 func check_rail() -> void:
@@ -156,7 +157,7 @@ func check_rail() -> void:
 		await physics_frame
 	var rows: Array = await jump()
 	check("on the rail: grinding %s, %.1f deg off it" % [board.get("IsGrinding"), rows[-1].body], board.get("IsGrinding") and rows[-1].body < LEVEL)
-	check_jump(rows, {"tail": TAIL_CLEARANCE_DOWNHILL})
+	await check_jump(rows, {"tail": TAIL_CLEARANCE_DOWNHILL})
 
 	var before := board.global_position
 	rows = await jump(Callable(), 20)
@@ -164,7 +165,7 @@ func check_rail() -> void:
 	for row in rows:
 		highest = maxf(highest, (row.place - before).dot(tilt.y))
 	check("off it: %.2f m up from the rail" % highest, highest > 0.4)
-	check_jump(rows, {"tail": TAIL_CLEARANCE_DOWNHILL, "stands": false})
+	await check_jump(rows, {"tail": TAIL_CLEARANCE_DOWNHILL, "stands": false})
 
 
 func check_crash() -> void:
@@ -187,7 +188,7 @@ func check_crash() -> void:
 	check("without the rider it is level again: %.1f deg" % rad_to_deg(board.get("ShownDeckPitch")), is_zero_approx(board.get("ShownDeckPitch")))
 	board.call("Respawn")
 	await run(15)
-	check_standing()
+	await check_standing()
 
 
 func check_reset() -> void:
@@ -200,7 +201,7 @@ func check_reset() -> void:
 	board.call("Respawn")
 	await run(2)
 	check("board pitched by %.0f deg before and %.1f deg after it" % [pitch, rad_to_deg(board.get("ShownDeckPitch"))], pitch > PEAK_PITCH.x and is_zero_approx(board.get("ShownDeckPitch")))
-	check_standing()
+	await check_standing()
 
 
 ## Starts a ride, pushes for a number of steps and reads the model.
@@ -337,7 +338,7 @@ func check_jump(rows: Array, options := {}) -> void:
 		check("tucks again: clip %s, stance %d, hips at least %.2f m lower than riding on the way" % [rows[-1].clip, board.get("Stance"), -highest],
 			rows[-1].clip == "Tuck" and board.get("Stance") == TUCKED and highest < -ABSORBED_HIPS)
 	elif options.get("stands", true):
-		check_standing()
+		await check_standing()
 
 	var fastest := largest(rows, "moved")
 	check("no bone moves more than %.3f m in a step, %s at %.3f s" % [fastest.moved, fastest.moved_bone, STEP * (rows.find(fastest) + 1)],
@@ -349,7 +350,12 @@ func largest(rows: Array, value: String) -> Dictionary:
 	return rows.reduce(func(best: Dictionary, row: Dictionary) -> Dictionary: return row if row[value] > best[value] else best)
 
 
+## Back in the riding stance: as before the jump, or crouched when the board is fast and not on a rail.
 func check_standing() -> void:
+	if float(board.get("Speed")) > float(board.get("CruiseSpeed")) and not board.get("IsGrinding"):
+		await run(CROUCH_STEPS)
+		check_cruising()
+		return
 	var away := farthest_apart(shown, standing)
 	if rolls_backward():
 		# Turned around: only the feet are in the same places.

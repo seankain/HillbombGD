@@ -43,6 +43,54 @@ const LANDING := {
 	"right_foot": Vector3.ZERO,
 }
 
+## The pose at speed, in which "Cruise" and "SlideRecover" end and the slides start.
+const CRUISING := {
+	"hips": Vector3(0.0, -0.15, -0.07),
+	"pelvis": Vector3(27, 13, 0),
+	"chest": Vector3(50, 34, 2),
+	"head": Vector3(10, 3, 0),
+	"left_arm": Vector3(0.34, -0.86, 0.30),
+	"left_forearm": Vector3(0.18, -0.74, 0.64),
+	"right_arm": Vector3(-0.32, -0.76, 0.56),
+	"right_forearm": Vector3(-0.10, -0.70, 0.70),
+	"left_ball": Vector3(0.07, 0.0, 0.0),
+	"left_foot": Vector3(18, 0, 0),
+	"right_ball": Vector3(-0.05, 0.0, -0.01),
+	"right_foot": Vector3(4, 0, 0),
+}
+
+## A powerslide with the chest downhill, which is the board's right side.
+const FRONTSIDE := {
+	"hips": Vector3(0.08, -0.18, -0.03),
+	"pelvis": Vector3(6, 13, 0),
+	"chest": Vector3(10, 30, 0),
+	"head": Vector3(-60, 6, 0),
+	"left_arm": Vector3(0.97, -0.02, -0.25),
+	"left_forearm": Vector3(0.95, 0.12, -0.28),
+	"right_arm": Vector3(-0.88, 0.42, 0.08),
+	"right_forearm": Vector3(-0.78, 0.62, -0.05),
+	"left_ball": Vector3(0.07, 0.0, 0.0),
+	"left_foot": Vector3(4, 0, 0),
+	"right_ball": Vector3(-0.05, 0.0, -0.01),
+	"right_foot": Vector3(-4, 0, 0),
+}
+
+## The same with the back downhill.
+const BACKSIDE := {
+	"hips": Vector3(0.0, -0.23, 0.06),
+	"pelvis": Vector3(32, 8, 0),
+	"chest": Vector3(66, 17, 0),
+	"head": Vector3(80, 2, 0),
+	"left_arm": Vector3(0.94, 0.26, 0.14),
+	"left_forearm": Vector3(0.90, 0.38, 0.15),
+	"right_arm": Vector3(-0.96, -0.04, -0.26),
+	"right_forearm": Vector3(-0.86, 0.42, 0.0),
+	"left_ball": Vector3(0.07, 0.0, 0.0),
+	"left_foot": Vector3(24, 0, 0),
+	"right_ball": Vector3(-0.05, 0.0, -0.01),
+	"right_foot": Vector3(8, 0, 0),
+}
+
 const CLIPS := {
 	# One push. The right foot is on the ground beside the board from 0.30 to 0.65 of the clip, as in
 	# SkateboardMotion (StrokeStart, StrokeEnd), and moves back past the tail. The ground is 0.066 m
@@ -216,6 +264,125 @@ const CLIPS := {
 		"left_foot": {0.0: LANDING.left_foot, 0.15: LANDING.left_foot, 0.60: Vector3.ZERO},
 		"right_ball": {0.0: LANDING.right_ball, 0.15: LANDING.right_ball, 0.60: Vector3.ZERO},
 		"right_foot": Vector3.ZERO,
+	},
+	# Riding down a hill at speed, as a loop: knees bent, the back rounded, the shoulders turned open to
+	# the way ahead and the arms hanging. The rider sinks deeper once per loop and swings the back arm
+	# forward for balance.
+	"Cruise": {
+		"length": 3.2,
+		"loop": true,
+		"on_deck": true,
+		"times": [0.0, 0.8, 1.6, 2.4, 3.2],
+		"hips": [CRUISING.hips, Vector3(0.005, -0.185, -0.075), Vector3(0.01, -0.235, -0.085), Vector3(0.005, -0.19, -0.075), CRUISING.hips],
+		"pelvis": [CRUISING.pelvis, Vector3(27, 15, 0), Vector3(25, 18, 0), Vector3(26, 15, 0), CRUISING.pelvis],
+		"chest": [CRUISING.chest, Vector3(50, 36, 2), Vector3(45, 40, 3), Vector3(47, 37, 2), CRUISING.chest],
+		"head": [CRUISING.head, Vector3(10, 3, 0), Vector3(10, 2, 0), Vector3(10, 3, 0), CRUISING.head],
+		"left_arm": [CRUISING.left_arm, Vector3(0.36, -0.86, 0.25), Vector3(0.45, -0.84, 0.15), Vector3(0.38, -0.86, 0.25), CRUISING.left_arm],
+		"left_forearm": [CRUISING.left_forearm, Vector3(0.22, -0.72, 0.62), Vector3(0.32, -0.72, 0.55), Vector3(0.22, -0.72, 0.62), CRUISING.left_forearm],
+		"right_arm": [CRUISING.right_arm, Vector3(-0.38, -0.70, 0.60), Vector3(-0.50, -0.55, 0.67), Vector3(-0.38, -0.70, 0.60), CRUISING.right_arm],
+		"right_forearm": [CRUISING.right_forearm, Vector3(-0.18, -0.62, 0.76), Vector3(-0.34, -0.42, 0.84), Vector3(-0.20, -0.60, 0.77), CRUISING.right_forearm],
+		"left_ball": CRUISING.left_ball,
+		"left_foot": CRUISING.left_foot,
+		"right_ball": CRUISING.right_ball,
+		"right_foot": CRUISING.right_foot,
+	},
+	# Into a powerslide with the chest downhill. The rider drops, winds up and kicks the board across the
+	# hill; the shoulders stay behind it, facing the way ahead, and both arms go up. BoardController
+	# turns the board and shifts the hips uphill, and "SlideFrontsideHold" follows.
+	"SlideFrontside": {
+		"length": 0.42,
+		"loop": false,
+		"on_deck": true,
+		"times": [0.0, 0.12, 0.27, 0.42],
+		"hips": [CRUISING.hips, Vector3(0.0, -0.31, -0.07), Vector3(0.0, -0.24, -0.05), FRONTSIDE.hips],
+		"pelvis": [CRUISING.pelvis, Vector3(24, 18, 0), Vector3(14, 14, 0), FRONTSIDE.pelvis],
+		"chest": [CRUISING.chest, Vector3(42, 36, 0), Vector3(22, 30, 0), FRONTSIDE.chest],
+		"head": [CRUISING.head, Vector3(-12, 2, 0), Vector3(-44, 2, 0), FRONTSIDE.head],
+		"left_arm": [CRUISING.left_arm, Vector3(0.62, -0.62, -0.30), Vector3(0.86, -0.20, -0.30), FRONTSIDE.left_arm],
+		"left_forearm": [CRUISING.left_forearm, Vector3(0.62, -0.55, 0.20), Vector3(0.85, 0.05, -0.15), FRONTSIDE.left_forearm],
+		"right_arm": [CRUISING.right_arm, Vector3(-0.70, 0.05, 0.65), Vector3(-0.80, 0.42, 0.35), FRONTSIDE.right_arm],
+		"right_forearm": [CRUISING.right_forearm, Vector3(-0.62, 0.30, 0.66), Vector3(-0.76, 0.60, 0.25), FRONTSIDE.right_forearm],
+		"left_ball": FRONTSIDE.left_ball,
+		"left_foot": [CRUISING.left_foot, Vector3(14, 0, 0), Vector3(8, 0, 0), FRONTSIDE.left_foot],
+		"right_ball": FRONTSIDE.right_ball,
+		"right_foot": FRONTSIDE.right_foot,
+	},
+	# The slide itself, as a loop: the arms wave for balance and the knees take up the chatter.
+	"SlideFrontsideHold": {
+		"length": 1.2,
+		"loop": true,
+		"on_deck": true,
+		"times": [0.0, 0.4, 0.8, 1.2],
+		"hips": [FRONTSIDE.hips, Vector3(0.11, -0.21, -0.035), Vector3(0.04, -0.17, -0.03), FRONTSIDE.hips],
+		"pelvis": [FRONTSIDE.pelvis, Vector3(8, 14, 2), Vector3(4, 12, -1), FRONTSIDE.pelvis],
+		"chest": [FRONTSIDE.chest, Vector3(14, 32, 4), Vector3(6, 34, -2), FRONTSIDE.chest],
+		"head": FRONTSIDE.head,
+		"left_arm": [FRONTSIDE.left_arm, Vector3(0.95, 0.02, -0.30), Vector3(0.96, 0.10, -0.24), FRONTSIDE.left_arm],
+		"left_forearm": [FRONTSIDE.left_forearm, Vector3(0.42, 0.72, 0.30), Vector3(0.66, 0.74, -0.10), FRONTSIDE.left_forearm],
+		"right_arm": [FRONTSIDE.right_arm, Vector3(-0.96, 0.20, 0.12), Vector3(-0.96, 0.08, 0.06), FRONTSIDE.right_arm],
+		"right_forearm": [FRONTSIDE.right_forearm, Vector3(-0.90, 0.42, 0.10), Vector3(-0.68, 0.72, 0.0), FRONTSIDE.right_forearm],
+		"left_ball": FRONTSIDE.left_ball,
+		"left_foot": FRONTSIDE.left_foot,
+		"right_ball": FRONTSIDE.right_ball,
+		"right_foot": FRONTSIDE.right_foot,
+	},
+	# The same with the back downhill. The rider looks over the front shoulder, leans uphill over the
+	# toes and stretches the front arm down the hill.
+	"SlideBackside": {
+		"length": 0.42,
+		"loop": false,
+		"on_deck": true,
+		"times": [0.0, 0.12, 0.27, 0.42],
+		"hips": [CRUISING.hips, Vector3(0.0, -0.31, -0.06), Vector3(0.0, -0.27, 0.0), BACKSIDE.hips],
+		"pelvis": [CRUISING.pelvis, Vector3(24, 18, 0), Vector3(30, 11, 0), BACKSIDE.pelvis],
+		"chest": [CRUISING.chest, Vector3(50, 34, 0), Vector3(60, 22, 0), BACKSIDE.chest],
+		"head": [CRUISING.head, Vector3(26, 2, 0), Vector3(54, 2, 0), BACKSIDE.head],
+		"left_arm": [CRUISING.left_arm, Vector3(0.70, -0.35, 0.50), Vector3(0.88, 0.15, 0.25), BACKSIDE.left_arm],
+		"left_forearm": [CRUISING.left_forearm, Vector3(0.68, 0.0, 0.62), Vector3(0.86, 0.32, 0.22), BACKSIDE.left_forearm],
+		"right_arm": [CRUISING.right_arm, Vector3(-0.62, -0.62, -0.30), Vector3(-0.88, -0.10, -0.25), BACKSIDE.right_arm],
+		"right_forearm": [CRUISING.right_forearm, Vector3(-0.60, -0.45, 0.30), Vector3(-0.72, 0.45, 0.10), BACKSIDE.right_forearm],
+		"left_ball": BACKSIDE.left_ball,
+		"left_foot": [CRUISING.left_foot, Vector3(20, 0, 0), Vector3(23, 0, 0), BACKSIDE.left_foot],
+		"right_ball": BACKSIDE.right_ball,
+		"right_foot": BACKSIDE.right_foot,
+	},
+	"SlideBacksideHold": {
+		"length": 1.2,
+		"loop": true,
+		"on_deck": true,
+		"times": [0.0, 0.4, 0.8, 1.2],
+		"hips": [BACKSIDE.hips, Vector3(0.01, -0.26, 0.055), Vector3(-0.01, -0.22, 0.06), BACKSIDE.hips],
+		"pelvis": [BACKSIDE.pelvis, Vector3(33, 9, 2), Vector3(31, 7, -1), BACKSIDE.pelvis],
+		"chest": [BACKSIDE.chest, Vector3(69, 20, 4), Vector3(63, 16, -2), BACKSIDE.chest],
+		"head": BACKSIDE.head,
+		"left_arm": [BACKSIDE.left_arm, Vector3(0.95, 0.12, 0.18), Vector3(0.93, 0.34, 0.10), BACKSIDE.left_arm],
+		"left_forearm": [BACKSIDE.left_forearm, Vector3(0.82, 0.46, 0.22), Vector3(0.88, 0.46, 0.08), BACKSIDE.left_forearm],
+		"right_arm": [BACKSIDE.right_arm, Vector3(-0.95, 0.06, -0.28), Vector3(-0.96, -0.12, -0.24), BACKSIDE.right_arm],
+		"right_forearm": [BACKSIDE.right_forearm, Vector3(-0.55, 0.78, 0.12), Vector3(-0.90, 0.25, 0.05), BACKSIDE.right_forearm],
+		"left_ball": BACKSIDE.left_ball,
+		"left_foot": BACKSIDE.left_foot,
+		"right_ball": BACKSIDE.right_ball,
+		"right_foot": BACKSIDE.right_foot,
+	},
+	# Out of a powerslide of either kind, blended in while the board turns back: the rider drops into a
+	# deep crouch as the wheels grip, lets the arms sink and rises into "Cruise".
+	"SlideRecover": {
+		"length": 1.1,
+		"loop": false,
+		"on_deck": true,
+		"times": [0.0, 0.22, 0.45, 0.75, 1.1],
+		"hips": [Vector3(0.0, -0.29, -0.08), Vector3(0.0, -0.42, -0.13), Vector3(0.0, -0.44, -0.14), Vector3(0.0, -0.31, -0.10), CRUISING.hips],
+		"pelvis": [Vector3(22, 16, 0), Vector3(26, 28, 0), Vector3(27, 31, 0), Vector3(27, 22, 0), CRUISING.pelvis],
+		"chest": [Vector3(38, 32, 0), Vector3(46, 48, 0), Vector3(46, 55, 0), Vector3(48, 45, 0), CRUISING.chest],
+		"head": [Vector3(-6, 2, 0), Vector3(6, -2, 0), Vector3(8, -4, 0), Vector3(8, 0, 0), CRUISING.head],
+		"left_arm": [Vector3(0.70, -0.55, -0.25), Vector3(0.50, -0.82, -0.05), Vector3(0.40, -0.88, 0.15), Vector3(0.36, -0.88, 0.22), CRUISING.left_arm],
+		"left_forearm": [Vector3(0.70, -0.60, 0.05), Vector3(0.40, -0.80, 0.35), Vector3(0.22, -0.76, 0.58), Vector3(0.20, -0.74, 0.62), CRUISING.left_forearm],
+		"right_arm": [Vector3(-0.78, 0.48, 0.38), Vector3(-0.66, -0.15, 0.72), Vector3(-0.45, -0.60, 0.66), Vector3(-0.36, -0.72, 0.60), CRUISING.right_arm],
+		"right_forearm": [Vector3(-0.72, 0.58, 0.45), Vector3(-0.45, -0.35, 0.80), Vector3(-0.22, -0.66, 0.70), Vector3(-0.14, -0.68, 0.70), CRUISING.right_forearm],
+		"left_ball": CRUISING.left_ball,
+		"left_foot": CRUISING.left_foot,
+		"right_ball": CRUISING.right_ball,
+		"right_foot": CRUISING.right_foot,
 	},
 }
 

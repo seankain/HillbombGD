@@ -73,7 +73,7 @@ const ARM_FIRST_SECONDS := 0.2 # s
 # At rest the joints hold: a wrong axis or sign would leave them far outside their limits.
 const REST_GAP_TOLERANCE := 0.01 # m
 const REST_ANGLE_TOLERANCE := 5.0 # degrees past a limit
-const SKELETON_FOLLOW_TOLERANCE := 0.03 # m, the Head body's origin against the Head bone
+const SKELETON_FOLLOW_TOLERANCE := 0.03 # m, the Head body's origin against the Head bone, beyond the largest joint gap: the bones keep their lengths
 const REPLAY_POSITION_TOLERANCE := 1e-4 # m
 const REPLAY_BONE_TOLERANCE := 1e-3 # m
 const REPLAY_ROTATION_TOLERANCE := 1e-3 # quaternion component
@@ -377,7 +377,7 @@ func measure_fall() -> void:
 	if head_body != null:
 		var head := skeleton.global_transform * skeleton.get_bone_global_pose(head_bone).origin
 		if fall_ticks > yield_ticks():
-			max_follow = maxf(max_follow, head.distance_to(head_body.global_position))
+			max_follow = maxf(max_follow, head.distance_to(head_body.global_position) - tick_gap)
 
 
 ## Ticks after the crash in which joints may give more than usual.
@@ -543,7 +543,7 @@ func on_replay_started() -> void:
 	check("joints closed at rest: largest gap %.4f m" % rest["gap"], rest["gap"] < REST_GAP_TOLERANCE)
 	check("joints within their limits at rest: largest excess %.2f deg %s" % [rest["over"], rest["text"]],
 		rest["over"] < REST_ANGLE_TOLERANCE)
-	check("skeleton follows the bodies: Head bone %.4f m from its body at most" % max_follow, max_follow < SKELETON_FOLLOW_TOLERANCE)
+	check("skeleton follows the bodies: Head bone %.4f m farther from its body than the joints gape at most" % max_follow, max_follow < SKELETON_FOLLOW_TOLERANCE)
 	# The step that starts the replay is recorded too, before CrashReplay pauses the tree.
 	var expected_frames := frames_before_crash + fall_ticks + 1
 	check("recording holds the riding and the fall: %d frames (%d + %d + 1)" % [replay.get("FrameCount"), frames_before_crash, fall_ticks],

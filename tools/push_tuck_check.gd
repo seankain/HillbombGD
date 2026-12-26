@@ -11,7 +11,7 @@ extends "res://tools/ride_check.gd"
 ## - a tap of Forward gives one push, after which the rider stands as before;
 ## - downhill the rider tucks at once, gets faster than without the input and turns less;
 ## - releasing Forward, a jump and a powerslide end the tuck or its clip, and it starts again after
-##   them, without a jump in the rider's pose;
+##   them, without a jump in the rider's pose; a slow rider stands up, a fast one stays crouched;
 ## - after a half turn in the air the board rolls backward and the rider turns around: looks, tucks
 ##   and pushes along the travel, with the left foot, while both feet keep their places on the deck;
 ## - a wall that stops the board also stops the pushes, so that holding Forward does not end in a
@@ -181,7 +181,7 @@ func check_moves() -> void:
 	print("== out of the tuck and back")
 	await start(STREET_SLOPE)
 	Input.action_press("Forward")
-	await run(120)
+	await run(30)
 	Input.action_release("Forward")
 	await run(2)
 	check("released: stance %d, clip %s backward" % [board.get("Stance"), player.assigned_animation],
@@ -190,7 +190,13 @@ func check_moves() -> void:
 	check_standing()
 
 	Input.action_press("Forward")
+	await run(60)
+	Input.action_release("Forward")
 	var moved: float = await largest_move(STAND_UP_STEPS)
+	check_cruising()
+
+	Input.action_press("Forward")
+	moved = maxf(moved, await largest_move(STAND_UP_STEPS))
 	Input.action_release("Forward")
 	moved = maxf(moved, await largest_move(6))
 	Input.action_press("Forward")
