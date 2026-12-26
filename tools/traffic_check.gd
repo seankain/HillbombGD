@@ -26,7 +26,7 @@ const TICKS_PER_SECOND := 60
 const SAMPLE_TICKS := 6 # between two measurements of speeds and gaps
 const SETTLE_TICKS := 3 # after a car is taken out of the pool, until its node has followed its body
 const RIDE_SPEED := 18.0 # m/s
-const RIDE_SLOPE := 29.3 / 123.6 # of the chunks, start to end
+const RIDE_SLOPE := 29.245 / 123.68 # of the chunks, start to end
 
 const LANE_OFFSET := 3.0 # m across, at most, between cars in the same lane
 const MIN_GAP := 1.5 # m, bumper to bumper

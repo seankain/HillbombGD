@@ -122,11 +122,11 @@ IsRespawnChunk = true
 
 [node name="HillChunk2" parent="HillChunks" unique_id=2015328473 instance=ExtResource("1_wcm61")]
 unique_name_in_owner = true
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.23517e-08, -29.3, 123.6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -29.245, 123.68)
 
 [node name="HillChunk3" parent="HillChunks" unique_id=784248094 instance=ExtResource("1_wcm61")]
 unique_name_in_owner = true
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -58.5, 247.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -58.49, 247.36)
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=987081032]
 environment = SubResource("Environment_ghquh")
