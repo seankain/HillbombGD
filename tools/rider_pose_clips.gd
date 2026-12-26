@@ -1,9 +1,12 @@
 extends RefCounted
 
-## Poses the rider clips that have no source animation of their own: "Push", "Tuck", "Ollie" and "Land".
+## Poses the rider clips that have no source animation of their own: "Push", "Tuck", "Ollie", "Land",
+## "Cruise" and the powerslides.
 ##
 ## Used by bake_rider_animations.gd. All but "Land" start from the baked "Ride" pose, "Push" and "Land"
 ## end with it, and "Land" starts where "Ollie" ends, so the stances follow each other without a jump.
+## "Cruise", the crouch at speed, is held instead of "Ride"; each slide's entry ends where its "Hold"
+## starts, and "SlideRecover" ends in "Cruise".
 ## The keys below give offsets from the riding pose in model space: +X toward the nose (the rider's
 ## left), +Y up, +Z the way the rider faces (the board's right side). The legs follow the hips and the
 ## feet with a two-bone IK, so a foot that is on the deck stays where it is.

@@ -301,9 +301,9 @@ At speed the deck barely tilts, so a fast turn shows mainly as the hip shift. In
 |---|---|
 | Riding, no tilt, no lean | bone positions change by at most 0.3 mm and rotations by 0.05°, as the lock puts the soles down |
 | Deck tilt ±10°, −15°; board pitched by 42° | feet follow the deck to 10⁻⁶ m and 0.0001° |
-| Hip shift up to 0.18 m | hips and upper body: rotation change below 0.00001°, the same translation for all bones within 2·10⁻⁷ m; hips lower by up to 0.029 m, 0.063 m in a push and 0.088 m in the tuck |
-| All cases | bone lengths kept to 10⁻⁵ m; knee bend direction within 12.3° of the animation's when riding, 19.1° in the tuck, 21.1° in an ollie and 30.0° for the almost straight leg at the end of a push |
-| Lowest sole vertex above the deck top | −1.3 to 2.5 mm for every foot on the deck, riding, tucked, pushing and in an ollie, against 0.1 mm in the riding stance; heel vertices are weighted partly to the shin |
+| Hip shift up to 0.18 m | hips and upper body: rotation change below 0.00001°, the same translation for all bones within 2·10⁻⁷ m; hips lower by up to 0.029 m, 0.063 m in a push, 0.066 m in a powerslide and 0.088 m in the tuck |
+| All cases | bone lengths kept to 10⁻⁵ m; knee bend direction within 12.3° of the animation's when riding, 19.1° in the tuck, 18.4° in a powerslide, 21.1° in an ollie and 30.0° for the almost straight leg at the end of a push |
+| Lowest sole vertex above the deck top | −1.6 to 2.5 mm for every foot on the deck, riding, tucked, pushing, sliding and in an ollie, against 0.1 mm in the riding stance; heel vertices are weighted partly to the shin |
 | Lowest sole vertex of the pushing foot | −0.4 to 5.7 mm above the ground, with the deck level and tilted by +10° and −15° |
 | Turned around | looks toward the tail as far as the animated rider toward the nose (cosine 0.94 riding, 0.98 tucked, 0.95 pushing, 0.83 to 0.92 in an ollie); bone lengths kept to 10⁻⁶ m; feet in their places to 0.1 mm, except for the 16 mm by which one foot pivots in the tuck; the pushing left foot on the right one's mirrored path to 0.1 mm |
 | Not turned around | the mirror leaves the animated pose unchanged |
