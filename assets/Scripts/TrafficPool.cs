@@ -14,6 +14,9 @@ public partial class TrafficPool : Node3D
 	private HashSet<NpcCar> _active;
 	private TrafficSimulator _simulator;
 
+	/// <summary>Knows the cars on the street; null until <see cref="SetSimulator"/>.</summary>
+	public TrafficSimulator Simulator => _simulator;
+
 	public override void _Ready()
 	{
 		_available = new Stack<NpcCar>(PoolSize);

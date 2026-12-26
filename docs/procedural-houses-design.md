@@ -435,7 +435,7 @@ An 8 m lot always holds a `RowHouse` with one bay column and one entry, so each 
 
 - Box sizes are set through `BoxShape3D.Size`, never through node scale. The `CollisionShape3D` reference warns: "A non-uniformly scaled CollisionShape3D will likely not behave as expected."
 - Unused pool boxes are parked rather than disabled: size 0.01 m, 500 m below the lot. The class reference says `disabled` "should be changed with set_deferred", and regeneration runs inside the `BodyExited` callback. A deferred change could also land after the deferred navigation bake. Parked boxes lie outside every corridor, so the bake skips them.
-- Stoops project 1.546 m into the 5 m sidewalk and are cut out of the pedestrian corridor. Massing boxes end at the building line. Bay boxes start at F1, above the agent-height band, so they do not change the corridor. The corridor of `HillChunk` covers only the right-hand sidewalk (x > 0), so the left-hand stoops do not change it either.
+- Stoops project 1.546 m into the 5 m sidewalk and are cut out of the pedestrian corridor. Massing boxes end at the building line. Bay boxes start at F1, above the agent-height band, so they do not change the corridor. On the slope the corridor of `HillChunk` covers only the right-hand sidewalk (x > 0), so the left-hand stoops do not change it either.
 
 ![Collision boxes](images/procedural-houses/chunk-collision.jpg)
 *The right-hand houses of chunk seed 1 seen from the left sidewalk, with Godot's visible collision shapes (cyan outlines): one massing box, one stoop and one bay stack per house.*

@@ -1,5 +1,15 @@
 using Godot;
 
+/// <summary>The cars that get green together.</summary>
+public enum TrafficStream
+{
+	/// <summary>Along the main street.</summary>
+	Straight,
+
+	/// <summary>Along the side street.</summary>
+	Cross
+}
+
 public partial class TrafficLightController : Node3D
 {
 	[Export]
@@ -42,6 +52,22 @@ public partial class TrafficLightController : Node3D
 		_phaseTimer -= (float)delta;
 		if (_phaseTimer <= 0f)
 			AdvancePhase();
+	}
+
+	/// <summary>Time until the cars of a stream get green, s; 0 while they have green or yellow.</summary>
+	public float GetRedTimeLeft(TrafficStream stream)
+	{
+		bool isStraight = stream == TrafficStream.Straight;
+		float otherStream = GreenDuration + YellowDuration + AllRedDuration;
+		return _currentPhase switch
+		{
+			Phase.StraightGreen => isStraight ? 0f : _phaseTimer + YellowDuration + AllRedDuration,
+			Phase.StraightYellow => isStraight ? 0f : _phaseTimer + AllRedDuration,
+			Phase.AllRedBeforeCross => isStraight ? _phaseTimer + otherStream : _phaseTimer,
+			Phase.CrossGreen => isStraight ? _phaseTimer + YellowDuration + AllRedDuration : 0f,
+			Phase.CrossYellow => isStraight ? _phaseTimer + AllRedDuration : 0f,
+			_ => isStraight ? _phaseTimer : _phaseTimer + otherStream,
+		};
 	}
 
 	private void AdvancePhase()

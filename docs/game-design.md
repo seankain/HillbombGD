@@ -93,9 +93,9 @@ The game should convey the out-of-control speed of a steep hill. Measurements of
 
 ## Obstacle Types
 
-### Mobile / NPC (Planned)
+### Mobile / NPC (Partially Implemented)
 - **Cars**: moving along cross streets or parked. Largest collision threat
-- **Pedestrians**: walking on sidewalks, occasionally crossing. Smaller hitbox but still crash-worthy at speed
+- **Pedestrians** (implemented): walk on the sidewalk, cross at the crosswalks while the lights hold back the cars, and dash out of the way of the skateboarder. Smaller hitbox but still crash-worthy at speed. See [pedestrians.md](pedestrians.md)
 - **Other skaters / cyclists**: moving in the same direction, slower. Minor collisions = bump, head-on = crash
 
 ### Movable Props (Partially Implemented)

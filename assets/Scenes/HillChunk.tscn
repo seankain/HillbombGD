@@ -22,6 +22,8 @@
 [ext_resource type="Material" uid="uid://dfwi38rqqqvjw" path="res://assets/materials/toon_street.tres" id="29_toon"]
 [ext_resource type="Script" uid="uid://8cdt34w1267g" path="res://assets/Scripts/Obstacles/ObstacleSpawnPoint.cs" id="30_spawn"]
 [ext_resource type="PackedScene" uid="uid://ejifyq40pslc" path="res://assets/models/Environment/Obstacles/StreetLight.tscn" id="31_lamp"]
+[ext_resource type="Script" uid="uid://cqieuvt3p416t" path="res://assets/Scripts/Pedestrians/Crosswalk.cs" id="32_crosswalk"]
+[ext_resource type="Material" uid="uid://dvvj6w0j0nas3" path="res://assets/materials/crosswalk_stripes.tres" id="33_stripes"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ag2bn"]
 
@@ -276,6 +278,19 @@ StraightIncoming = NodePath("../IncomingStraightTrafficSignal")
 CrossRight = NodePath("../IntersectionRightTrafficSignal")
 CrossLeft = NodePath("../IntersectionLeftTrafficSignal")
 
+[node name="MainStreetCrosswalk" type="Node3D" parent="Intersection" unique_id=705425564 node_paths=PackedStringArray("Lights")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.675, -0.2, -12)
+script = ExtResource("32_crosswalk")
+Lights = NodePath("../TrafficLightController")
+StripeMaterial = ExtResource("33_stripes")
+
+[node name="SideStreetCrosswalk" type="Node3D" parent="Intersection" unique_id=2045525362 node_paths=PackedStringArray("Lights")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.5, -0.2, 0)
+script = ExtResource("32_crosswalk")
+Lights = NodePath("../TrafficLightController")
+CrossedStream = 1
+StripeMaterial = ExtResource("33_stripes")
+
 [node name="ChunkTop" type="Node3D" parent="." unique_id=6297915]
 
 [node name="Area3D" type="Area3D" parent="ChunkTop" unique_id=349957651]
@@ -409,7 +424,7 @@ NextWaypoints = [NodePath("../CrossRightStop")]
 IsSpawnPoint = true
 
 [node name="CrossRightStop" type="Node3D" parent="." unique_id=1026000273 node_paths=PackedStringArray("NextWaypoints", "StopLight")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, -29, 107)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, -29, 107)
 script = ExtResource("21_twp")
 NextWaypoints = [NodePath("../CrossRightCenter")]
 IsStopLine = true
@@ -459,10 +474,11 @@ transform = Transform3D(1, 0, 0, 0, 0.9396927, -0.3420202, 0, 0.3420202, 0.93969
 [node name="Node3D" parent="." unique_id=657898662 instance=ExtResource("23_b0onn")]
 transform = Transform3D(0.53, 0, 0, 0, 0.50684154, -0.15495698, 0, 0.15495698, 0.50684154, 7.5, -5.47, 19.3)
 
-[node name="HumanNpcSpawner" type="Node3D" parent="." unique_id=1386428373 node_paths=PackedStringArray("NavigationRegions")]
+[node name="HumanNpcSpawner" type="Node3D" parent="." unique_id=1386428373 node_paths=PackedStringArray("NavigationRegions", "Crosswalks")]
 script = ExtResource("24_qfue7")
 HumanNpcScene = ExtResource("25_ydq0s")
 NavigationRegions = [NodePath("NavigationRegion3D")]
+Crosswalks = [NodePath("../Intersection/MainStreetCrosswalk"), NodePath("../Intersection/SideStreetCrosswalk")]
 
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="HumanNpcSpawner" unique_id=762619847]
 navigation_mesh = SubResource("NavigationMesh_b0onn")
@@ -474,8 +490,38 @@ visible = false
 mesh = SubResource("PlaneMesh_b0onn")
 surface_material_override/0 = ExtResource("24_wx5ig")
 
-[node name="MeshInstance3D2" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=97803030]
-transform = Transform3D(2.87, 0, 0, 0, 1, 0, 0, 0, 16, 10.572241, -28.702541, 107.76896)
+[node name="CornerUpperRight" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=97803030]
+transform = Transform3D(2.87, 0, 0, 0, 1, 0, 0, 0, 5.2, 10.572241, -28.702541, 96.96896)
+visible = false
+mesh = SubResource("PlaneMesh_qfue7")
+surface_material_override/0 = ExtResource("24_wx5ig")
+
+[node name="CornerLowerRight" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=333946139]
+transform = Transform3D(2.87, 0, 0, 0, 1, 0, 0, 0, 3.285, 10.57, -28.702541, 120.485)
+visible = false
+mesh = SubResource("PlaneMesh_qfue7")
+surface_material_override/0 = ExtResource("24_wx5ig")
+
+[node name="SideStreetCrosswalk" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=857876999]
+transform = Transform3D(1.5, 0, 0, 0, 1, 0, 0, 0, 8.25, 11.9, -28.702541, 109.75)
+visible = false
+mesh = SubResource("PlaneMesh_qfue7")
+surface_material_override/0 = ExtResource("24_wx5ig")
+
+[node name="MainStreetCrosswalk" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=1407871144]
+transform = Transform3D(8.5, 0, 0, 0, 1, 0, 0, 0, 1.5, 0.0, -28.702541, 97.7)
+visible = false
+mesh = SubResource("PlaneMesh_qfue7")
+surface_material_override/0 = ExtResource("24_wx5ig")
+
+[node name="CornerUpperLeft" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=113694312]
+transform = Transform3D(3.0, 0, 0, 0, 1, 0, 0, 0, 3.0, -10.6, -28.702541, 99.2)
+visible = false
+mesh = SubResource("PlaneMesh_qfue7")
+surface_material_override/0 = ExtResource("24_wx5ig")
+
+[node name="SideStreetSidewalkLeft" type="MeshInstance3D" parent="HumanNpcSpawner/NavigationRegion3D" unique_id=165555737]
+transform = Transform3D(10.3, 0, 0, 0, 1, 0, 0, 0, 2.25, -23.7, -28.702541, 99.45)
 visible = false
 mesh = SubResource("PlaneMesh_qfue7")
 surface_material_override/0 = ExtResource("24_wx5ig")

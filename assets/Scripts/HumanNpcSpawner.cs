@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using HillBomb3d.Pedestrians;
 
 /// <summary>
 /// Spawns and recycles a pool of <see cref="MobileNpc"/> pedestrians and sends
@@ -44,6 +45,16 @@ public partial class HumanNpcSpawner : Node3D
 	[Export]
 	public NavigationRegion3D[] NavigationRegions;
 
+	/// <summary>
+	/// Crosswalks on the navigation meshes. The NPCs wait for the lights in front of them, and none
+	/// is spawned or sent to a place on the road.
+	/// </summary>
+	[Export]
+	public Crosswalk[] Crosswalks = [];
+
+	// Random points drawn until one is not on a crosswalk.
+	private const int MaxPointDraws = 8;
+
 	private readonly List<NavigationRegion3D> _regions = new();
 	private Stack<MobileNpc> _available;
 	private HashSet<MobileNpc> _active;
@@ -71,6 +82,7 @@ public partial class HumanNpcSpawner : Node3D
 			var npc = HumanNpcScene.Instantiate<MobileNpc>();
 			AddChild(npc);
 			npc.AddToGroup("MovableObstacles");
+			npc.Crosswalks = Crosswalks;
 
 			// Pedestrians pass through each other. Colliding capsules otherwise
 			// block each other head-on or climb on top of one another.
@@ -129,6 +141,15 @@ public partial class HumanNpcSpawner : Node3D
 		float speed = _rng.RandfRange(MinSpeed, MaxSpeed);
 		npc.Activate(spawnPoint, speed);
 		npc.SetDestination(destination);
+	}
+
+	/// <summary>Shows the pedestrians at the crosswalks the cars on the street.</summary>
+	public void InitializeTraffic(TrafficSimulator traffic)
+	{
+		foreach (Crosswalk crosswalk in Crosswalks)
+		{
+			crosswalk.Traffic = traffic;
+		}
 	}
 
 	private void HandleNpcReachedTarget(object sender, EventArgs e)
@@ -200,7 +221,40 @@ public partial class HumanNpcSpawner : Node3D
 			ReturnNpc(npc);
 	}
 
+	/// <summary>Draws a random point of the navigation meshes that is not on the road.</summary>
 	private bool TryGetRandomNavPoint(out Vector3 point)
+	{
+		for (int draw = 0; draw < MaxPointDraws; draw++)
+		{
+			if (!TryDrawNavPoint(out point))
+			{
+				return false;
+			}
+
+			if (!IsOnCrosswalk(point))
+			{
+				return true;
+			}
+		}
+
+		point = Vector3.Zero;
+		return false;
+	}
+
+	private bool IsOnCrosswalk(Vector3 point)
+	{
+		foreach (Crosswalk crosswalk in Crosswalks)
+		{
+			if (crosswalk.IsOnRoad(point))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private bool TryDrawNavPoint(out Vector3 point)
 	{
 		point = Vector3.Zero;
 		if (_regions.Count == 0)
