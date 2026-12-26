@@ -13,6 +13,9 @@ const RIDING := 0 # RiderStance
 const PUSHING := 1
 const TUCKED := 2
 
+const CROUCHED_HIPS := Vector2(0.12, 0.26) # m, the hips in the clip "Cruise" below those in the riding stance
+const CROUCHED_FEET := 0.09 # m, the feet in it from their places in the riding stance, as it is wider
+
 var failures := 0
 var steps := 0
 var stage: Node3D
@@ -147,6 +150,16 @@ func farthest_bone(a: Array[Transform3D], b: Array[Transform3D]) -> int:
 		if a[bone].origin.distance_squared_to(b[bone].origin) > a[farthest].origin.distance_squared_to(b[farthest].origin):
 			farthest = bone
 	return farthest
+
+
+## Checks that the rider is in the riding stance at speed, crouched and with both feet on the deck.
+func check_cruising() -> void:
+	var lowered := place("Hips", standing).y - place("Hips", shown).y
+	var feet := maxf(place("LeftToeBase", shown).distance_to(place("LeftToeBase", standing)),
+		place("RightToeBase", shown).distance_to(place("RightToeBase", standing)))
+	check("the rider rides crouched: %.1f m/s, clip %s, hips %.2f m lower, feet at most %.3f m from their places" % [
+		board.get("Speed"), player.assigned_animation, lowered, feet],
+		player.assigned_animation == "Cruise" and lowered > CROUCHED_HIPS.x and lowered < CROUCHED_HIPS.y and feet < CROUCHED_FEET)
 
 
 func press_once(action: String) -> void:

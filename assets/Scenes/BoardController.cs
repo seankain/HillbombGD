@@ -35,6 +35,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// </summary>
 	[Export(PropertyHint.Range, "0,1,0.01,suffix:m")] public float HipShiftPerG = 0.3f;
 	[Export(PropertyHint.Range, "0,0.4,0.01,suffix:m")] public float MaxHipShift = 0.18f;
+	[Export] public float CruiseSpeed = 5f;          // m/s, from this speed on the rider rides crouched instead of upright (visual only)
 
 	[ExportGroup("Speed Wobble")]
 	[Export] public float WobbleSpeedThreshold = 18f;  // m/s, onset on a medium board; tighter trucks and harder bushings raise it
@@ -143,6 +144,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private float _riderLean;    // rad, rider's balance lean, positive right
 	private float _hipShift;     // m, rider's hip shift, positive right
 	private RiderStance _shownStance; // stance the rider's animation shows; an ollie shows Riding
+	private float _shownSlide;        // slide direction the rider's animation shows, positive right; 0 outside of a powerslide
+	private bool _cruising;           // true while the riding stance is the crouched one, at speed
 	private float _riderBlend;        // s left of the cross-fade into the rider's clip
 	private OllieClip _ollieClip;     // phases of the Ollie clip
 	private float _landTouchdown;     // s into the Land clip, when the board touches down
@@ -218,8 +221,21 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private const string RiderLandAnimation = "Land";
 	private const string RiderPushAnimation = "Push";
 	private const string RiderTuckAnimation = "Tuck";
+	private const string RiderCruiseAnimation = "Cruise";
+	private const string RiderFrontsideAnimation = "SlideFrontside";
+	private const string RiderFrontsideHoldAnimation = "SlideFrontsideHold";
+	private const string RiderBacksideAnimation = "SlideBackside";
+	private const string RiderBacksideHoldAnimation = "SlideBacksideHold";
+	private const string RiderSlideRecoverAnimation = "SlideRecover";
 	private const float RiderBlendTime = 0.2f; // s, cross-fade between the rider's clips
 	private const float OllieBlendTime = 0.1f; // s, cross-fade from a push into an ollie and from an ollie into its landing
+	private const float SlideRecoverBlendTime = 0.35f; // s, cross-fade out of a powerslide; the rider may turn around in it
+	private const float SlideCommitTime = 0.2f; // s into a powerslide's clip, before which the rider goes back to the crouch without a recovery
+	private const float CruiseBlendTime = 0.4f; // s, the rider sinking into the crouch or standing up from it
+	private const float CruiseSpeedMargin = 1f; // m/s below CruiseSpeed at which the rider stands up again
+	private const float TuckFromCruise = 0.18f; // s into the "Tuck" clip, where the hips are as low as in "Cruise"
+	private const float SlideShowSpeed = 1.5f;  // m/s, a slower board turns across the hill without a powerslide being shown
+	private const float SlideStopSpeed = 0.5f;  // m/s, at which a powerslide that was shown has stopped the board
 	private const float RiderTurnTime = 0.3f;  // s, the rider turning toward the other end of the board
 	private const float OrientationRate = 12f; // 1/s, how fast the body follows the ground and heading
 	private const float StraightLegPitch = 10f; // degrees of pitch from which on the legs may stretch to the deck
@@ -796,6 +812,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 		PlayRider(RiderOllieAnimation, blend, 0f);
 		_shownStance = RiderStance.Riding;
+		_shownSlide = 0f;
 	}
 
 	/// <summary>
@@ -915,25 +932,45 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	}
 
 	/// <summary>
-	/// Plays the clip of the rider's stance when the stance changes. The push loops at the pace of the
-	/// motion model's pushes. An ollie plays on until the rider has landed, before the rider pushes or
-	/// tucks on the ground again.
+	/// Plays the clip of the rider's stance or powerslide when it changes, and lets the riding stance
+	/// follow the speed. The push loops at the pace of the motion model's pushes. An ollie plays on
+	/// until the rider has landed, before the rider pushes, tucks or slides on the ground again.
 	/// </summary>
 	private void ShowRiderStance(bool onGround)
 	{
+		if (_riderAnimPlayer == null)
+		{
+			return;
+		}
+
 		RiderStance stance = _motion.Stance;
-		if (_riderAnimPlayer == null || stance == _shownStance || (stance != RiderStance.Riding && !onGround))
-		{
-			return;
-		}
-
+		float slide = SlideToShow(onGround);
+		_cruising = !_isGrinding && _motion.Speed > (_cruising ? CruiseSpeed - CruiseSpeedMargin : CruiseSpeed);
 		bool isLanding = _riderAnimPlayer.AssignedAnimation == RiderLandAnimation;
-		if (isLanding && _riderAnimPlayer.CurrentAnimationPosition < _landAbsorbed)
+		bool hasLanded = !isLanding || _riderAnimPlayer.CurrentAnimationPosition >= _landAbsorbed;
+		if (stance == _shownStance && slide == _shownSlide)
+		{
+			if (stance == RiderStance.Riding && slide == 0f && hasLanded)
+			{
+				FollowRidingSpeed(isLanding);
+			}
+
+			return;
+		}
+
+		if (!hasLanded || (stance != RiderStance.Riding && !onGround))
 		{
 			return;
 		}
 
-		if (stance == RiderStance.Pushing)
+		if (slide != 0f)
+		{
+			// Steering left swings the nose to the left, so the rider, who faces the board's right side,
+			// slides with the chest downhill; steering right, with the back downhill.
+			PlayRider(slide < 0f ? RiderFrontsideAnimation : RiderBacksideAnimation, RiderBlendTime);
+			_riderAnimPlayer.Queue(slide < 0f ? RiderFrontsideHoldAnimation : RiderBacksideHoldAnimation);
+		}
+		else if (stance == RiderStance.Pushing)
 		{
 			float length = _riderAnimPlayer.GetAnimation(RiderPushAnimation).Length;
 			PlayRider(RiderPushAnimation, RiderBlendTime, length / PushDuration);
@@ -941,14 +978,16 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		}
 		else if (stance == RiderStance.Tucked)
 		{
-			// While the rider still stands up from the last tuck, the clip only turns around.
-			bool isStandingUp = _riderAnimPlayer.AssignedAnimation == RiderTuckAnimation;
-			PlayRider(RiderTuckAnimation, isStandingUp ? 0f : RiderBlendTime);
-			if (isLanding)
-			{
-				// Down already: only the rest of the clip, for as long as the cross-fade takes.
-				_riderAnimPlayer.Seek(_riderAnimPlayer.CurrentAnimationLength - RiderBlendTime);
-			}
+			ShowTuck(isLanding);
+		}
+		else if (_cruising && HasSlid())
+		{
+			PlayRider(RiderSlideRecoverAnimation, SlideRecoverBlendTime);
+			_riderAnimPlayer.Queue(RiderCruiseAnimation);
+		}
+		else if (_cruising)
+		{
+			PlayRider(RiderCruiseAnimation, CruiseBlendTime);
 		}
 		else if (_shownStance == RiderStance.Tucked)
 		{
@@ -960,10 +999,69 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		}
 		else
 		{
-			PlayRider(RiderRideAnimation, RiderBlendTime);
+			PlayRider(RiderRideAnimation, _shownSlide != 0f ? CruiseBlendTime : RiderBlendTime);
 		}
 
 		_shownStance = stance;
+		_shownSlide = slide;
+	}
+
+	/// <summary>
+	/// Direction of the powerslide the rider shows, positive right, 0 for none. A slide that leaves the
+	/// ground without a jump is shown until the board lands.
+	/// </summary>
+	private float SlideToShow(bool onGround)
+	{
+		if (!onGround && !_isGrinding)
+		{
+			return _shownSlide;
+		}
+
+		bool isFast = _motion.Speed > (_shownSlide == 0f ? SlideShowSpeed : SlideStopSpeed);
+		return _motion.Powersliding && isFast ? _motion.SlideDirection : 0f;
+	}
+
+	/// <summary>True when the rider shows a powerslide and has got far enough into it to need a recovery.</summary>
+	private bool HasSlid()
+	{
+		string clip = _riderAnimPlayer.AssignedAnimation;
+		bool isEntering = clip == RiderFrontsideAnimation || clip == RiderBacksideAnimation;
+		return _shownSlide != 0f && (!isEntering || _riderAnimPlayer.CurrentAnimationPosition >= SlideCommitTime);
+	}
+
+	/// <summary>
+	/// Crouches the rider at speed and stands them up when the board slows down. After a landing at
+	/// speed the rider rises only as far as the crouch.
+	/// </summary>
+	private void FollowRidingSpeed(bool isLanding)
+	{
+		string clip = _riderAnimPlayer.AssignedAnimation;
+		if (_cruising && (isLanding || clip == RiderRideAnimation))
+		{
+			PlayRider(RiderCruiseAnimation, CruiseBlendTime);
+		}
+		else if (!_cruising && clip == RiderCruiseAnimation)
+		{
+			PlayRider(RiderRideAnimation, CruiseBlendTime);
+		}
+	}
+
+	private void ShowTuck(bool isLanding)
+	{
+		// While the rider still stands up from the last tuck, the clip only turns around.
+		string clip = _riderAnimPlayer.AssignedAnimation;
+		bool isCrouched = clip == RiderCruiseAnimation || clip == RiderSlideRecoverAnimation;
+		float blend = _shownSlide != 0f ? SlideRecoverBlendTime : RiderBlendTime;
+		PlayRider(RiderTuckAnimation, clip == RiderTuckAnimation ? 0f : blend);
+		if (isLanding)
+		{
+			// Down already: only the rest of the clip, for as long as the cross-fade takes.
+			_riderAnimPlayer.Seek(_riderAnimPlayer.CurrentAnimationLength - RiderBlendTime);
+		}
+		else if (isCrouched)
+		{
+			_riderAnimPlayer.Seek(TuckFromCruise);
+		}
 	}
 
 	/// <summary>
@@ -1454,6 +1552,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 		PlayRider(RiderRideAnimation, 0f);
 		_shownStance = RiderStance.Riding;
+		_shownSlide = 0f;
+		_cruising = false;
 	}
 }
 
