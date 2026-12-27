@@ -12,9 +12,9 @@ Each chunk has a `HumanNpcSpawner` that keeps up to `MaxActive` pedestrians walk
 | `WaitingToCross` | stands 0.3 to 1.2 m before the kerb and faces the street | the crosswalk is free, see below | `StandPhone` |
 | `Crossing` | walks over the road, faster than usual if time is short | the far kerb is reached | `WalkPhone`, above 3 m/s `PanicRun` |
 | `Panicking` | dashes to the side, then cowers | the skateboarder has been away for `CalmDownTime` | `PanicRun`, `PanicStand` |
-| `KnockedDown` | lies on the ground as a ragdoll | the spawner uses the pedestrian again | |
+| `KnockedDown` | is thrown by the hit and lies on the ground as a ragdoll | the spawner uses the pedestrian again | |
 
-Panic takes precedence over walking, waiting and crossing. Afterwards the pedestrian plans the path anew; on the road the crossing goes on. A contact with the board knocks a pedestrian down in every state.
+Panic takes precedence over walking, waiting and crossing. Afterwards the pedestrian plans the path anew; on the road the crossing goes on. A hit knocks a pedestrian down in every state, see [Hits](#hits).
 
 ## Crosswalks
 
@@ -40,6 +40,22 @@ Stop lines have to lie so far back that the car, 1.8 m of which are in front of 
 
 `Dodge` chooses the side: the one that gets the pedestrian farther from the course before the skateboarder is there, up to 2.5 m. So a pedestrian next to a wall runs across the course if there is time. The room to either side is measured on the navigation mesh, which leaves out obstacles; the road counts as blocked for those who are not on it. The choice is made again every 0.25 s while the skateboarder comes closer, because that one steers.
 
+## Hits
+
+`MobileNpc.KnockDown(Strike)` turns the pedestrian into a ragdoll in the pose shown and gives it the force of the hit. A `Strike` holds the place and direction of the contact and the velocity and mass of the striker.
+
+| Striker | Found by | Mass | Knocks down |
+|---|---|---|---|
+| Skateboarder | the board's `MoveAndSlide` (`BoardController.KnockDownPedestrians`), before the hit counts as a crash; or the pedestrian's | `BoardController.Mass`, 75 kg | always |
+| Car | the pedestrian's `MoveAndSlide` | infinite: a car is not slowed down | from `MinKnockdownSpeed` |
+| Recycling bin, ragdoll of the rider and other bodies that the physics engine moves | the contacts that the engine reports for the pedestrian | their own | from `MinKnockdownSpeed` |
+
+`MinKnockdownSpeed` is compared with the speed that the hit gives to a standing pedestrian, v / (1 + m/M), where v is the speed of the striker along the contact normal, M its mass and m that of the pedestrian. With 0.6 m/s that is 2.0 m/s for the recycling bin of 30 kg. The pedestrian's own speed does not count, so one who walks into a standing car stays up.
+
+`Strike.Launch` takes the pedestrian for one rigid body in the moment of the hit. The impulse is the one of [`PushObstacles`](obstacles.md#contact-with-the-board), with a bounce of 0.1. A hit off the centre of mass turns the pedestrian and throws less far.
+
+Cars drive over the ragdoll. They move kinematically and would push it along to the end of their route.
+
 ## Where they walk
 
 The hidden planes below `HumanNpcSpawner/NavigationRegion3D` outline the area: the right sidewalk, the two right corners, both crosswalks, the upper left corner and 20 m of the side street's sidewalk behind it. The left sidewalk of the slope is left out, because its collision surface lies up to 0.5 m above the visible one ([obstacles.md](obstacles.md#movable-points)). Nobody is spawned on the road or sent to a place on it.
@@ -55,13 +71,15 @@ The model comes with `WalkPhone` only. `tools/bake_pedestrian_animations.gd` pos
 | `AlarmTimeRange` | 0.8 to 1.8 s | MobileNpc | Warning at which pedestrians notice the skateboarder; shorter means more hits |
 | `CalmDownTime` | 1.5 s | MobileNpc | Time until they walk on |
 | `DangerDistance`, `MinSpeed` | 2.0 m, 2.0 m/s | Approach | What frightens them |
+| `Mass` | 70 kg | MobileNpc | A heavier pedestrian is thrown less far by the skateboarder and by obstacles; cars throw all alike |
+| `MinKnockdownSpeed` | 0.6 m/s | MobileNpc | Weakest hit of a car or an obstacle that knocks down |
 | `Speed`, `Acceleration`, `SafeDistance` | 4.5 m/s, 10 m/s², 2.5 m | Dodge | The dash |
 | `BriskWalk`, `Reserve` | 2.4 m/s, 1.0 s | CrossingPace | How late they still set out, and how early they arrive |
 | `MaxActive`, `PoolSize` | 5, 8 | HumanNpcSpawner | Pedestrians per chunk |
 
 ## Verification
 
-`dotnet test tests/Pedestrians.Tests` tests `CrossingPace`, `Approach` and `Dodge` without the engine.
+`dotnet test tests/Pedestrians.Tests` tests `CrossingPace`, `Approach`, `Dodge` and `Strike` without the engine.
 
 `tools/pedestrian_check.gd` runs `level.tscn`. `lights` sends pedestrians over the crosswalks in the traffic; `panic` moves the board toward them, and with `calm` they do not see it:
 
@@ -70,6 +88,21 @@ godot --headless --path . --fixed-fps 60 -s res://tools/pedestrian_check.gd -- l
 godot --headless --path . --fixed-fps 60 -s res://tools/pedestrian_check.gd -- panic speed=14
 godot --headless --path . --fixed-fps 60 -s res://tools/pedestrian_check.gd -- panic calm
 ```
+
+`tools/knockdown_check.gd` lets the skateboarder, a car, a recycling bin and a ball run into a pedestrian on an empty street, and the pedestrian walk into a standing car and bin:
+
+```bash
+godot --headless --path . --fixed-fps 60 -s res://tools/knockdown_check.gd
+```
+
+| Hit | Speed of the pedestrian after it |
+|---|---|
+| Skateboarder at 4.4 m/s, no crash | 1.6 m/s |
+| Skateboarder at 10.9 m/s, crash; 0.4 m beside the middle | 3.9 m/s; 3.6 m/s |
+| Car at 7.8 m/s; at 17.2 m/s | 8.5 m/s; 18.5 m/s; lies 5.0 m and 17.2 m farther on |
+| Recycling bin at 7.3 m/s | 2.3 m/s |
+| Ball of 10 kg at 11.8 m/s | 1.6 m/s |
+| Walking into a standing car or bin; bin of less than 1 m/s | stays up |
 
 | Case | Result |
 |---|---|

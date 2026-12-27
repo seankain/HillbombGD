@@ -1,6 +1,8 @@
 using Godot;
 using System;
+using System.Linq;
 using HillBomb3d.Pedestrians;
+using HillBomb3d.Rider;
 
 /// <summary>What a pedestrian is doing. See docs/pedestrians.md.</summary>
 public enum PedestrianState
@@ -72,6 +74,17 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 	[Export]
 	public float RunClipSpeed = 3.9f;
 
+	/// <summary>Mass of the pedestrian, kg. The bodies of the ragdoll share it equally.</summary>
+	[Export]
+	public float Mass = 70.0f;
+
+	/// <summary>
+	/// A car or a loose body knocks the pedestrian down if the hit gives a pedestrian who stands still
+	/// at least this speed, m/s. The skateboarder does so at any speed.
+	/// </summary>
+	[Export]
+	public float MinKnockdownSpeed = 0.6f;
+
 	// Horizontal distance to the next path point below which the NPC stops
 	// steering, so it neither jitters nor spins on the spot.
 	private const float MinSteeringDistance = 0.05f;
@@ -113,6 +126,9 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 	private const float RunningSpeed = 3.0f;
 	private const float AnimationBlendTime = 0.2f;
 
+	// Bodies touching the pedestrian that the physics engine reports for each step.
+	private const int MaxContacts = 8;
+
 	private Node3D _player;
 	private Crosswalk _crosswalk;
 	private Vector3 _wayAcross;
@@ -123,6 +139,8 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 	private float _dashPlanLeft;
 	private Vector3 _refuge;
 	private string _clip = "";
+	private PhysicalBone3D[] _bones = [];
+	private bool _ignoresCars;
 
 	// Reused by every step-up test so no collision object is allocated per
 	// physics frame.
@@ -144,6 +162,15 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 		// target. A destination set from TargetReached is discarded by that
 		// step, which left NPCs standing still after their first trip.
 		navigationAgent.NavigationFinished += HandleNavigationFinished;
+
+		// The physics engine does not tell a character about the bodies that run into it by itself.
+		PhysicsServer3D.BodySetMaxContactsReported(GetRid(), MaxContacts);
+		_bones = boneSimulator.GetChildren().OfType<PhysicalBone3D>().ToArray();
+		foreach (PhysicalBone3D bone in _bones)
+		{
+			bone.Mass = Mass / _bones.Length;
+		}
+
 		PlayClip("WalkPhone");
     }
 
@@ -312,6 +339,12 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 
 	public override void _PhysicsProcess(double delta)
 	{
+		if (IsStruckByLooseBody(out Strike strike))
+		{
+			KnockDown(strike);
+			return;
+		}
+
 		float dt = (float)delta;
 		UpdatePathHeightOffset();
 
@@ -347,17 +380,121 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 
 		MoveAndSlide();
 		Animate(motion.Length());
-		for(var i = 0; i < this.GetSlideCollisionCount(); i++)
-        {
-            // Disposed at once: grounded NPCs report a floor collision every
-            // physics frame, and undisposed wrappers accumulate until exit.
-            using var col = this.GetSlideCollision(i);
-            if (((Node)col.GetCollider()).IsInGroup("Player"))
-            {
-                Ragdoll();
-            }
-        }
+		if (IsStruckWhileMoving(out strike))
+		{
+			KnockDown(strike);
+		}
+	}
 
+	/// <summary>
+	/// Knocks the pedestrian down with the force of <paramref name="strike"/>: the ragdoll starts in
+	/// the pose shown and is thrown away from the striker. Does nothing to one who is down already.
+	/// </summary>
+	public void KnockDown(Strike strike)
+	{
+		if (State == PedestrianState.KnockedDown)
+		{
+			return;
+		}
+
+		Vector3 before = Velocity;
+		IgnoreCars();
+		Ragdoll();
+
+		System.Numerics.Vector3[] positions = _bones.Select(bone => bone.GlobalPosition.ToNumerics()).ToArray();
+		float[] masses = _bones.Select(bone => bone.Mass).ToArray();
+		var velocities = new System.Numerics.Vector3[_bones.Length];
+		Vector3 angular = strike.Launch(positions, masses, before.ToNumerics(), velocities).ToGodot();
+		for (int i = 0; i < _bones.Length; i++)
+		{
+			_bones[i].LinearVelocity = velocities[i].ToGodot();
+			_bones[i].AngularVelocity = angular;
+		}
+	}
+
+	/// <summary>
+	/// Lets cars drive over the ragdoll. Nothing slows a car down, so it would push the ragdoll along
+	/// to the end of its route. The cars are pooled, so once is enough.
+	/// </summary>
+	private void IgnoreCars()
+	{
+		if (_ignoresCars)
+		{
+			return;
+		}
+
+		_ignoresCars = true;
+		foreach (NpcCar car in GetTree().GetNodesInGroup("MovableObstacles").OfType<NpcCar>())
+		{
+			foreach (PhysicalBone3D bone in _bones)
+			{
+				bone.AddCollisionExceptionWith(car);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Whether a body that the physics engine moves, such as a recycling bin or the ragdoll of the
+	/// rider, has run into the pedestrian in the last physics step.
+	/// </summary>
+	private bool IsStruckByLooseBody(out Strike strike)
+	{
+		strike = default;
+		PhysicsDirectBodyState3D state = PhysicsServer3D.BodyGetDirectState(GetRid());
+		for (int i = 0; i < state.GetContactCount(); i++)
+		{
+			// The velocity is that before the contact: the body has bounced off since.
+			strike = new Strike(
+				state.GetContactColliderPosition(i).ToNumerics(), state.GetContactLocalNormal(i).ToNumerics(),
+				state.GetContactColliderVelocityAtPosition(i).ToNumerics(), GetStrikeMass(state.GetContactColliderObject(i)));
+			if (strike.Shove(Mass) >= MinKnockdownSpeed)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Whether <see cref="CharacterBody3D.MoveAndSlide"/> has met the skateboarder, or something that
+	/// runs into the pedestrian, such as a car.
+	/// </summary>
+	private bool IsStruckWhileMoving(out Strike strike)
+	{
+		strike = default;
+		for (int i = 0; i < GetSlideCollisionCount(); i++)
+		{
+			// Disposed at once: grounded NPCs report a floor collision every
+			// physics frame, and undisposed wrappers accumulate until exit.
+			using KinematicCollision3D collision = GetSlideCollision(i);
+			for (int j = 0; j < collision.GetCollisionCount(); j++)
+			{
+				GodotObject collider = collision.GetCollider(j);
+				var board = collider as BoardController;
+				strike = new Strike(
+					collision.GetPosition(j).ToNumerics(), collision.GetNormal(j).ToNumerics(),
+					(board?.Velocity ?? collision.GetColliderVelocity(j)).ToNumerics(), GetStrikeMass(collider));
+				if (board is { IsCrashed: false } || strike.Shove(Mass) >= MinKnockdownSpeed)
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>Mass with which a body hits the pedestrian, kg. One that moves by itself, such as a car, does not give way.</summary>
+	private static float GetStrikeMass(GodotObject striker)
+	{
+		return striker switch
+		{
+			BoardController board => board.StrikeMass,
+			RigidBody3D body => body.Mass,
+			PhysicalBone3D bone => bone.Mass,
+			_ => float.PositiveInfinity,
+		};
 	}
 
 	// The methods of the states return the horizontal velocity for the physics step.
