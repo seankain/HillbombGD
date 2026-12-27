@@ -3,6 +3,7 @@ using System.Linq;
 using Godot;
 using HillBomb3d.Board;
 using HillBomb3d.Board.Physics;
+using HillBomb3d.Pedestrians;
 using HillBomb3d.Rider;
 
 /// <summary>
@@ -179,6 +180,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// <summary>True while the rider faces the tail because the board rolls backward.</summary>
 	public bool Fakie => _motion.Fakie;
 	public bool IsCrashed => _isCrashed;
+
+	/// <summary>Mass that hits a pedestrian, kg: rider and board, or the loose board alone after a crash.</summary>
+	public float StrikeMass => _isCrashed && _ragdoll != null ? Mathf.Max(Mass - _ragdoll.TotalMass, 1f) : Mass;
+
 	public bool IsGrinding => _isGrinding;
 	/// <summary>Rider's balance lean, radians, positive right: the lean that balances the turn, or the deck tilt when larger.</summary>
 	public float LeanAngle => _riderLean;
@@ -414,6 +419,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		Velocity = velocity;
 		Vector3 preMoveVelocity = velocity;
 		MoveAndSlide();
+		KnockDownPedestrians(preMoveVelocity);
 
 		// Latching onto a rail takes priority over crashing: a grindable contact
 		// becomes a grind instead of a bail when approached along the rail.
@@ -1132,6 +1138,27 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		_airVelY += change.Y;
 		velocity += change;
 		return hardestImpact;
+	}
+
+	/// <summary>
+	/// Knocks down the pedestrians that the board has run into in this step, with the velocity it had
+	/// before <see cref="CharacterBody3D.MoveAndSlide"/> deflected it. They cannot see to it
+	/// themselves: a crash takes the rider off the board before their next step.
+	/// </summary>
+	private void KnockDownPedestrians(Vector3 preMoveVelocity)
+	{
+		for (int i = 0; i < GetSlideCollisionCount(); i++)
+		{
+			KinematicCollision3D collision = GetSlideCollision(i);
+			for (int j = 0; j < collision.GetCollisionCount(); j++)
+			{
+				if (collision.GetCollider(j) is MobileNpc pedestrian)
+				{
+					pedestrian.KnockDown(new Strike(
+						collision.GetPosition(j).ToNumerics(), -collision.GetNormal(j).ToNumerics(), preMoveVelocity.ToNumerics(), StrikeMass));
+				}
+			}
+		}
 	}
 
 	/// <summary>

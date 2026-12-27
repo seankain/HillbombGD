@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Engine-free tests of how pedestrians cross the street and get out of the way. Compiles those
+    Engine-free tests of how pedestrians cross the street, get out of the way and are hit. Compiles those
     sources directly; not part of HillBomb3d.sln, so Godot builds skip it.
     Run: dotnet test tests/Pedestrians.Tests
   -->
@@ -15,6 +15,7 @@
     <Compile Include="../../assets/Scripts/Pedestrians/Approach.cs" Link="Pedestrians/Approach.cs" />
     <Compile Include="../../assets/Scripts/Pedestrians/CrossingPace.cs" Link="Pedestrians/CrossingPace.cs" />
     <Compile Include="../../assets/Scripts/Pedestrians/Dodge.cs" Link="Pedestrians/Dodge.cs" />
+    <Compile Include="../../assets/Scripts/Pedestrians/Strike.cs" Link="Pedestrians/Strike.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
