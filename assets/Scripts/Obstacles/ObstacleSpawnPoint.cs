@@ -13,13 +13,16 @@ namespace HillBomb3d.Obstacles
 		/// <summary>Type of the obstacles that may stand here.</summary>
 		[Export] public ObstacleType ObstacleType = ObstacleType.MovableProp;
 
-		/// <summary>The scenes of the pool that may stand here; empty allows all of the type.</summary>
+		/// <summary>
+		/// Part of the street where the point lies. The <see cref="ObstacleBudget"/>s of the chunk tell
+		/// how common each obstacle is there.
+		/// </summary>
+		[Export] public ObstacleLocation Location = ObstacleLocation.RoadEdge;
+
+		/// <summary>The scenes that may stand here; empty allows all of the type.</summary>
 		[Export] public PackedScene[] Scenes = [];
 
-		/// <summary>Chance of an obstacle standing here, drawn each time the chunk is placed.</summary>
-		[Export(PropertyHint.Range, "0,1,0.05")] public float SpawnChance = 0.5f;
-
-		/// <summary>Largest turn of the obstacle about +Y to either side, degrees, drawn with it.</summary>
+		/// <summary>Largest turn of the obstacle about +Y to either side, degrees, drawn each time the chunk is placed.</summary>
 		[Export(PropertyHint.Range, "0,180,1,suffix:°")] public float MaxTurnDeg = 10f;
 	}
 }

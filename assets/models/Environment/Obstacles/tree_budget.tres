@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ObstacleBudget" format=3 uid="uid://74dn6jaxp6u1"]
+
+[ext_resource type="PackedScene" uid="uid://bymc4e6ft43ia" path="res://assets/models/Environment/Obstacles/tree1.tscn" id="1_scene"]
+[ext_resource type="Script" uid="uid://de4xb08l5yrhj" path="res://assets/Scripts/Obstacles/ObstacleBudget.cs" id="2_budget"]
+
+[resource]
+script = ExtResource("2_budget")
+Scene = ExtResource("1_scene")
+CornerWeight = 0.0

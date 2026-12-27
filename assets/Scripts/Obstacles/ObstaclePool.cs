@@ -1,7 +1,5 @@
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
-using HillBomb3d.Buildings.Generation;
 
 namespace HillBomb3d.Obstacles
 {
@@ -13,7 +11,10 @@ namespace HillBomb3d.Obstacles
 	[GlobalClass]
 	public partial class ObstaclePool : Node3D
 	{
-		/// <summary>The obstacles to place. The root node of each scene implements <see cref="IObstacleType"/>.</summary>
+		/// <summary>
+		/// The obstacles that the chunks can place. The root node of each scene implements
+		/// <see cref="IObstacleType"/>. How many a chunk gets is up to its <see cref="ObstacleBudget"/>s.
+		/// </summary>
 		[Export] public PackedScene[] ObstacleScenes = [];
 
 		/// <summary>Instances created of each scene.</summary>
@@ -22,7 +23,7 @@ namespace HillBomb3d.Obstacles
 		private readonly List<Stock> _stocks = [];
 		private readonly Dictionary<Node3D, Stock> _stockOf = [];
 		private bool _created;
-		private bool _shortageReported;
+		private readonly HashSet<PackedScene> _reported = [];
 
 		public override void _Ready()
 		{
@@ -30,31 +31,37 @@ namespace HillBomb3d.Obstacles
 		}
 
 		/// <summary>
-		/// Puts a stored obstacle at rest at <paramref name="transform"/>, in world space, as a child of
-		/// <paramref name="parent"/>. <paramref name="random"/> picks one of the scenes that may stand at
-		/// <paramref name="point"/>. Returns null when no obstacle of them is left.
+		/// Gets the type of the obstacles of <paramref name="scene"/>. Returns false, and warns once, if
+		/// the pool has none of them.
 		/// </summary>
-		public Node3D Place(ObstacleSpawnPoint point, ref HouseRandom random, Node parent, Transform3D transform)
+		public bool TryGetType(PackedScene scene, out ObstacleType type)
 		{
 			// A ChunkCycler that becomes ready before this node places obstacles already.
 			CreateObstacles();
-
-			// Draws a scene, not one of the stored obstacles: their order depends on what has been
-			// placed before, and a chunk seed has to give the same obstacles each time.
-			List<Stock> matching = _stocks.FindAll(stock => stock.Stored.Count > 0 && stock.Type == point.ObstacleType
-				&& (point.Scenes.Length == 0 || point.Scenes.Contains(stock.Scene)));
-			if (matching.Count == 0)
+			Stock stock = _stocks.Find(candidate => candidate.Scene == scene);
+			type = stock?.Type ?? default;
+			if (stock == null)
 			{
-				if (!_shortageReported)
-				{
-					_shortageReported = true;
-					GD.PushWarning($"{Name}: no {point.ObstacleType} obstacle left for {point.Name}; raise {nameof(PoolSize)}, or check the point's {nameof(point.Scenes)}.");
-				}
+				WarnOnce(scene, $"has no {scene.ResourcePath}; add it to {nameof(ObstacleScenes)}.");
+			}
 
+			return stock != null;
+		}
+
+		/// <summary>
+		/// Puts a stored obstacle of <paramref name="scene"/> at rest at <paramref name="transform"/>, in
+		/// world space, as a child of <paramref name="parent"/>. Returns null when none is left.
+		/// </summary>
+		public Node3D Place(PackedScene scene, Node parent, Transform3D transform)
+		{
+			CreateObstacles();
+			List<Node3D> stored = _stocks.Find(stock => stock.Scene == scene)?.Stored;
+			if (stored == null || stored.Count == 0)
+			{
+				WarnOnce(scene, $"has no {scene.ResourcePath} left; raise {nameof(PoolSize)}.");
 				return null;
 			}
 
-			List<Node3D> stored = matching[random.Index(matching.Count)].Stored;
 			Node3D obstacle = stored[^1];
 			stored.RemoveAt(stored.Count - 1);
 			obstacle.Reparent(parent, false);
@@ -80,6 +87,14 @@ namespace HillBomb3d.Obstacles
 			obstacle.Visible = false;
 			obstacle.Reparent(this, false);
 			_stockOf[obstacle].Stored.Add(obstacle);
+		}
+
+		private void WarnOnce(PackedScene scene, string problem)
+		{
+			if (_reported.Add(scene))
+			{
+				GD.PushWarning($"{Name} {problem}");
+			}
 		}
 
 		private void CreateObstacles()
