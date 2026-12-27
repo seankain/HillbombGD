@@ -1,4 +1,6 @@
 using Godot;
+using HillBomb3d.Rider;
+using HillBomb3d.Traffic;
 
 public partial class TrafficSpawner : Node3D
 {
@@ -17,9 +19,21 @@ public partial class TrafficSpawner : Node3D
 	[Export]
 	public float MaxCarSpeed = 15.0f;
 
+	/// <summary>No car appears closer to the player than this, m.</summary>
+	[Export]
+	public float MinPlayerDistance = 40.0f;
+
+	/// <summary>
+	/// No car appears that would come up to the player sooner than this, s, if both keep their
+	/// velocities.
+	/// </summary>
+	[Export]
+	public float MinPlayerTime = 2.5f;
+
 	private TrafficPool _pool;
 	private float[] _spawnTimers;
 	private RandomNumberGenerator _rng;
+	private Node3D _player;
 
 	public void Initialize(TrafficPool pool)
 	{
@@ -64,18 +78,52 @@ public partial class TrafficSpawner : Node3D
 					continue;
 				}
 
+				float speed = _rng.RandfRange(MinCarSpeed, MaxCarSpeed);
+				if (!IsClearOfPlayer(wp, speed))
+				{
+					continue;
+				}
+
 				var car = _pool.Checkout();
 				if (car == null)
 				{
 					continue;
 				}
 
-				if (!car.TryActivate(wp, _rng.RandfRange(MinCarSpeed, MaxCarSpeed)))
+				if (!car.TryActivate(wp, speed))
 				{
 					_pool.Return(car);
 				}
 			}
 		}
+	}
+
+	/// <summary>
+	/// Whether a car that starts at <paramref name="waypoint"/> neither appears on top of the player
+	/// nor runs into the player before there is time to react.
+	/// </summary>
+	private bool IsClearOfPlayer(TrafficWaypoint waypoint, float speed)
+	{
+		if (!IsInstanceValid(_player))
+		{
+			_player = GetTree().GetFirstNodeInGroup("Player") as Node3D;
+		}
+
+		if (_player == null)
+		{
+			return true;
+		}
+
+		Vector3 carVelocity = Vector3.Zero;
+		if (waypoint.NextWaypoints is [TrafficWaypoint next, ..])
+		{
+			carVelocity = waypoint.GlobalPosition.DirectionTo(next.GlobalPosition) * speed;
+		}
+
+		Vector3 playerVelocity = (_player as CharacterBody3D)?.Velocity ?? Vector3.Zero;
+		return SpawnClearance.IsClear(
+			(_player.GlobalPosition - waypoint.GlobalPosition).ToNumerics(), carVelocity.ToNumerics(), playerVelocity.ToNumerics(),
+			MinPlayerDistance, MinPlayerTime);
 	}
 
 	/// <summary>

@@ -107,8 +107,9 @@ Engine-free. Each spawned car gets a driver with a seed of its own, who drifts i
 - `TrafficWaypoint[] SpawnPoints` — waypoints where cars can spawn
 - `float MinSpawnInterval/MaxSpawnInterval` — timer range per spawn point
 - `float MinCarSpeed/MaxCarSpeed` — speed range
+- `float MinPlayerDistance`, `float MinPlayerTime` — how far from the player cars appear (see [Appearance](#appearance))
 
-**Behavior:** On timer expiry, takes a car from the pool and calls `NpcCar.TryActivate()`. If the traffic leaves no room, the car goes back to the pool and the timer starts over.
+**Behavior:** On timer expiry, takes a car from the pool and calls `NpcCar.TryActivate()`. Near the player it leaves the car out until the next expiry. If the traffic leaves no room, the car goes back to the pool and the timer starts over.
 
 ### TrafficLight (`assets/Scripts/TrafficLight.cs`)
 
@@ -190,6 +191,13 @@ and accelerates by `MaxAcceleration · (1 − (v / CruiseSpeed)⁴ − (s* / gap
 - **Spawning:** a car joins only if neither it nor the car behind it has to brake harder than 1.5 m/s². It may join slower than its cruise speed, but not below 7 m/s, so no cars are added to a lane that is backed up.
 - **Capacity:** cars at these gaps need more green time than cars bumper to bumper. If the spawn intervals are shortened or the green phases cut, the lanes fill up and the queues at the lights grow.
 
+## Appearance
+
+A car must not appear on top of the player. Two rules see to it:
+
+- **Place:** `TrafficSpawner` spawns no car at a waypoint that is closer to the player than `MinPlayerDistance`, or from where the car would come up to the player within `MinPlayerTime` if both kept their velocities (`SpawnClearance`). `OutgoingEntry` lies at the top of the chunk, 3.6 m from where the board starts.
+- **Moment:** the node of an `AnimatableBody3D` follows its body a physics step later (`sync_to_physics`). Until then it is where the car last was, or at the origin of the pool, which is also next to the start. So `NpcCar` stays hidden for its first step. Its body is at the waypoint from the beginning.
+
 ## Drivers
 
 Cars that hold the middle of the lane at a constant speed leave a corridor of 3 m between the lanes that is always free. `Driver` takes that certainty away:
@@ -215,15 +223,17 @@ ChunkCycler._Ready()
   └─ chunk.InitializeTraffic(pool, simulator) for each chunk
 
 SpawnTick() timer expires
+  └─ SpawnClearance.IsClear(waypoint, player) → otherwise wait for the next expiry
   └─ Pool.Checkout() → SetSimulator()
       └─ car.TryActivate(waypoint, speed)
           └─ New Driver with a random seed
           └─ Plan the route
           └─ Simulator.CanJoin(car) → otherwise Pool.Return(car)
           └─ Simulator.Register(car)
-          └─ GlobalTransform = spawn waypoint → Enable()
+          └─ GlobalTransform = spawn waypoint → Enable(), still hidden
 
 Car._PhysicsProcess()
+  └─ From the second step on: visible
   └─ Extend the route to 80 m
   └─ Simulator.ChooseAcceleration() → new speed
   └─ Advance along the segment, lerp position, slerp rotation, add the driver's drift
@@ -247,6 +257,8 @@ Player respawn → TrafficPool.ReturnAll()
 | `MaxSpawnInterval` | 5.0s | TrafficSpawner | Maximum time between spawns per point |
 | `MinCarSpeed` | 8.0 m/s | TrafficSpawner | Slowest NPC car speed |
 | `MaxCarSpeed` | 15.0 m/s | TrafficSpawner | Fastest NPC car speed |
+| `MinPlayerDistance` | 40 m | TrafficSpawner | No car appears closer to the player |
+| `MinPlayerTime` | 2.5 s | TrafficSpawner | No car appears that would come up to the player sooner |
 | `StandingGap` | 3.0 m | CarFollowing | Gap between bumpers in a standing queue |
 | `Headway` | 1.8 s | CarFollowing | Time gap to the car ahead, in addition to `StandingGap` |
 | `MaxAcceleration` | 2.5 m/s² | CarFollowing | Acceleration from a standstill |
@@ -266,9 +278,9 @@ Player respawn → TrafficPool.ReturnAll()
 
 ## Verification
 
-`dotnet test tests/Traffic.Tests` tests `CarFollowing` and `Driver` without the engine: headway, queues, stops at a line, limits and smoothness of the drift, distances with restless drivers.
+`dotnet test tests/Traffic.Tests` tests `CarFollowing`, `Driver` and `SpawnClearance` without the engine: headway, queues, stops at a line, limits and smoothness of the drift, distances with restless drivers, places near the player.
 
-`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: overlaps, gaps, headways, trains, jumps, braking, red lights, standing times and how far cars leave the straight line they were on 2 s before. With `ride` it moves the board down the street, so that chunks are recycled. One run takes about 25 s:
+`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: overlaps, gaps, headways, trains, jumps, braking, red lights, standing times, how far cars leave the straight line they were on 2 s before, and how far from the board they appear. With `ride` it moves the board down the street, so that chunks are recycled. One run takes about 25 s:
 
 ```bash
 godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride seed=1
@@ -283,6 +295,7 @@ godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride
 | `assets/Scripts/TrafficSimulator.cs` | Spacing: cars ahead, stop lines, junctions, room for spawned cars |
 | `assets/Scripts/Traffic/CarFollowing.cs` | Engine-free following model and its tuning |
 | `assets/Scripts/Traffic/Driver.cs` | Engine-free drift in the lane and changes of speed |
+| `assets/Scripts/Traffic/SpawnClearance.cs` | Engine-free test whether a car may appear at a distance from the player |
 | `assets/Scripts/Traffic/SmoothNoise.cs` | Engine-free smooth random value used by `Driver` |
 | `assets/Scripts/TrafficPool.cs` | Object pool: checkout, return, simulator wiring |
 | `assets/Scripts/TrafficSpawner.cs` | Per-chunk spawner: timer-based spawning at waypoints |
@@ -294,5 +307,5 @@ godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride
 | `assets/Scripts/HillChunk.cs` | Chunk container: spawner export, traffic initialization |
 | `assets/Scenes/HillChunk.tscn` | Chunk scene: 14 waypoints, intersection, traffic signals |
 | `assets/Scenes/level.tscn` | Level root: TrafficPool, ChunkCycler wiring |
-| `tests/Traffic.Tests` | Tests of `CarFollowing` and `Driver` |
-| `tools/traffic_check.gd` | Headless check of the spacing in the level |
+| `tests/Traffic.Tests` | Tests of `CarFollowing`, `Driver` and `SpawnClearance` |
+| `tools/traffic_check.gd` | Headless check of the spacing and the appearance of the cars in the level |

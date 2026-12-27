@@ -9,11 +9,12 @@ extends SceneTree
 ## - no two cars overlap, in a lane or across lanes;
 ## - cars in a lane keep their distance bumper to bumper, standing and moving;
 ## - cars do not drive in trains;
-## - cars do not jump, and they brake and accelerate no harder than a car can;
+## - cars do not jump, not even when they appear, and they brake and accelerate no harder than a car can;
 ## - no car passes a red light;
 ## - cars do not drive as if on rails: in LOOKAHEAD seconds they leave the straight line they were
 ##   on, but no part of them leaves the lane;
-## - no car stands still for longer than the lights can hold it.
+## - no car stands still for longer than the lights can hold it;
+## - no car appears near the board, or so that it comes up to the board before there is time to react.
 ##
 ## Run from the project root after building the C# project:
 ##   godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- [ride] [seed=N] [seconds=N]
@@ -24,7 +25,6 @@ const LEVEL := "res://assets/Scenes/level.tscn"
 const SECONDS := 240 # without the argument seconds=N
 const TICKS_PER_SECOND := 60
 const SAMPLE_TICKS := 6 # between two measurements of speeds and gaps
-const SETTLE_TICKS := 3 # after a car is taken out of the pool, until its node has followed its body
 const RIDE_SPEED := 18.0 # m/s
 const RIDE_SLOPE := 29.245 / 123.68 # of the chunks, start to end
 
@@ -43,6 +43,8 @@ const LOOKAHEAD := 2.0 # s, about what a player has to react to an oncoming car
 const LANE_HALF_WIDTH := 3.0 # m, to the middle of the street and to the obstacles at the kerb
 const MIN_DRIFT := 0.3 # m across, after LOOKAHEAD, in one of four cases
 const MAX_STANDING := 22.0 # s, one cycle of the lights
+const MIN_BOARD_DISTANCE := 40.0 # m, TrafficSpawner.MinPlayerDistance
+const MIN_BOARD_TIME := 2.0 # s, TrafficSpawner.MinPlayerTime less what a driver may be faster than the spawner's speed
 
 var failures := 0
 var tick := 0
@@ -57,12 +59,12 @@ var front := 0.0 # m, from the origin of a car to its front bumper
 var rear := 0.0
 var half_width := 0.0
 
-var shown_at := {}
 var last_position := {}
 var last_sample := {}
 var last_speed := {}
 var last_passed := {}
 var standing := {}
+var appeared: Array[Node3D] = [] # since the last physics step
 
 var smallest_gap := INF
 var smallest_gap_at := ""
@@ -90,6 +92,11 @@ var widest := 0.0
 var crossing_samples := 0
 var longest_queue := 0
 var speeds := 0.0
+var appearances := 0
+var closest_appearance := INF # m, to the board
+var near_appearances := 0
+var soonest_arrival := INF # s, at the board, had both kept their velocities
+var early_arrivals := 0
 
 
 func _initialize() -> void:
@@ -128,7 +135,8 @@ func _physics_process(delta: float) -> bool:
 	if tick == 1:
 		start()
 	if ride:
-		board.global_position += Vector3(0.0, -RIDE_SLOPE, 1.0) * RIDE_SPEED * delta
+		board.velocity = Vector3(0.0, -RIDE_SLOPE, 1.0) * RIDE_SPEED
+		board.global_position += board.velocity * delta
 	if tick > seconds * TICKS_PER_SECOND:
 		finish()
 		quit(1 if failures > 0 else 0)
@@ -170,20 +178,41 @@ func extend_body(box: AABB) -> void:
 
 ## A car can return to the pool and leave it again between two physics steps.
 func forget(car: Node3D) -> void:
-	shown_at[car] = tick
 	last_position.erase(car)
 	last_sample.erase(car)
 	last_speed.erase(car)
 	last_passed.erase(car)
 	tracks.erase(car)
 	standing.erase(car)
+	appeared.erase(car)
+	if car.visible:
+		appeared.append(car)
+
+
+## Where the cars that came out of the pool are seen first.
+func measure_appearances() -> void:
+	for car in appeared:
+		var to_board := board.global_position - car.global_position
+		var distance := to_board.length()
+		appearances += 1
+		closest_appearance = minf(closest_appearance, distance)
+		near_appearances += 1 if distance < MIN_BOARD_DISTANCE - MAX_STEP else 0
+
+		var from := (car.get("CurrentWaypoint") as Node3D).global_position
+		var direction := from.direction_to((car.get("TargetWaypoint") as Node3D).global_position)
+		var closing := (direction * float(car.get("CruiseSpeed")) - board.velocity).dot(to_board) / distance
+		if closing > 0.0:
+			soonest_arrival = minf(soonest_arrival, distance / closing)
+			early_arrivals += 1 if distance / closing < MIN_BOARD_TIME else 0
+	appeared.clear()
 
 
 func _after_physics_step() -> void:
+	measure_appearances()
 
 	var active: Array[Node3D] = []
 	for car in cars:
-		if car.visible and tick >= shown_at[car] + SETTLE_TICKS:
+		if car.visible:
 			active.append(car)
 			if last_position.has(car) and car.global_position.distance_to(last_position[car]) > MAX_STEP:
 				jumps += 1
@@ -372,6 +401,10 @@ func finish() -> void:
 		share(speed_errors, 0.5), share(speed_errors, 0.25), share(speed_errors, 0.05)])
 	check("cars reached %.2f m to the side of the middle of their lane" % widest, widest < LANE_HALF_WIDTH)
 	check("longest stand %.1f s; longest standing queue %d cars" % [longest_stand, longest_queue], longest_stand <= MAX_STANDING)
+	check("%d cars appeared, the closest %.1f m from the board; %d closer than %.0f m" % [
+		appearances, closest_appearance, near_appearances, MIN_BOARD_DISTANCE], appearances > 0 and near_appearances == 0)
+	check("the soonest would have come up to the board in %.1f s; %d in less than %.1f s" % [
+		soonest_arrival, early_arrivals, MIN_BOARD_TIME], early_arrivals == 0)
 
 
 ## The value that a share of the sorted values reaches.
