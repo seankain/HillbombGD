@@ -87,14 +87,14 @@ Effects on the level, measured in rides of 60 s down `level.tscn` without steeri
 
 Spawn cars, pedestrians, and props within hill chunks as the player progresses.
 
-**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians ([pedestrians.md](pedestrians.md)), and movable and static props (recycling bins, streetlights, trees), which are placed at spawn points when a chunk is recycled ([obstacles.md](obstacles.md)). Remaining: more static props, such as street signs, and the difficulty curve.
+**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians ([pedestrians.md](pedestrians.md)), and movable and static props (recycling bins, streetlights, trees), which are placed at spawn points when a chunk is recycled, within budgets per scene ([obstacles.md](obstacles.md)). Remaining: more static props, such as street signs, and the difficulty curve.
 
 Implementation approach:
 - Each `HillChunk` defines spawn points / lanes for different obstacle types
 - `ChunkCycler` populates obstacles when recycling a chunk to the front
 - Obstacle density increases with distance (difficulty curve)
 - Cars follow lane paths at set speeds using `PathFollow3D`
-- Static props are placed at authored positions within chunks: a new one needs a scene, the class, the spawn points and the pool exist ([obstacles.md](obstacles.md#static))
+- Static props are placed at authored positions within chunks: a new one needs a scene and a budget, the class, the spawn points and the pool exist ([obstacles.md](obstacles.md#static))
 
 ## Score / UI
 

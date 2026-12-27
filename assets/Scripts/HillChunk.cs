@@ -36,6 +36,10 @@ public partial class HillChunk : Node3D
 	[Export]
 	public ChunkBuildings Buildings;
 
+	/// <summary>How many obstacles of each scene the chunk gets, and where they mostly stand.</summary>
+	[Export]
+	public ObstacleBudget[] ObstacleBudgets = [];
+
     public ChunkTrigger EntryTrigger;
     public ChunkTrigger ExitTrigger;
 
@@ -71,9 +75,9 @@ public partial class HillChunk : Node3D
 
 	/// <summary>
 	/// Returns the chunk's obstacles to <paramref name="pool"/> and puts others on its
-	/// <see cref="ObstacleSpawnPoint"/>s, drawn from <paramref name="chunkSeed"/>. Call it once the
-	/// chunk is in place and before <see cref="CycleObstacles"/>: the navigation rebake requested
-	/// there then includes the obstacles.
+	/// <see cref="ObstacleSpawnPoint"/>s, as many as its <see cref="ObstacleBudgets"/> allow, drawn
+	/// from <paramref name="chunkSeed"/>. Call it once the chunk is in place and before
+	/// <see cref="CycleObstacles"/>: the navigation rebake requested there then includes the obstacles.
 	/// </summary>
 	public void PlaceObstacles(ObstaclePool pool, uint chunkSeed)
 	{
@@ -84,24 +88,53 @@ public partial class HillChunk : Node3D
 
 		_obstacles.Clear();
 		_obstacleSpawnPoints ??= FindChildren("*", nameof(Marker3D), true, false).OfType<ObstacleSpawnPoint>().ToArray();
+		var random = new HouseRandom(HouseHash.Combine(chunkSeed, ObstacleSeedSalt));
+		int[] budgetAt = AllocateObstacles(pool, ref random);
 		for (int i = 0; i < _obstacleSpawnPoints.Length; i++)
 		{
-			// Each point draws from a seed of its own, so changing one leaves the others as they were.
-			ObstacleSpawnPoint point = _obstacleSpawnPoints[i];
-			var random = new HouseRandom(HouseHash.Combine(chunkSeed, ObstacleSeedSalt, (uint)i));
-			if (!random.Chance(point.SpawnChance))
+			if (budgetAt[i] == ObstacleAllocation.Empty)
 			{
 				continue;
 			}
 
+			ObstacleSpawnPoint point = _obstacleSpawnPoints[i];
 			float turn = Mathf.DegToRad((float)random.Range(-point.MaxTurnDeg, point.MaxTurnDeg));
 			Transform3D place = point.GlobalTransform.Orthonormalized() * new Transform3D(new Basis(Vector3.Up, turn), Vector3.Zero);
-			Node3D placed = pool.Place(point, ref random, this, place);
+			Node3D placed = pool.Place(ObstacleBudgets[budgetAt[i]].Scene, this, place);
 			if (placed != null)
 			{
 				_obstacles.Add(placed);
 			}
 		}
+	}
+
+	/// <summary>
+	/// Draws the number of obstacles of each budget and their spawn points. Returns the index of the
+	/// budget for each point, or <see cref="ObstacleAllocation.Empty"/>.
+	/// </summary>
+	private int[] AllocateObstacles(ObstaclePool pool, ref HouseRandom random)
+	{
+		var counts = new int[ObstacleBudgets.Length];
+		var weights = new double[ObstacleBudgets.Length, _obstacleSpawnPoints.Length];
+		for (int i = 0; i < ObstacleBudgets.Length; i++)
+		{
+			// An element added in the inspector is empty until a budget is assigned.
+			ObstacleBudget budget = ObstacleBudgets[i];
+			if (budget?.Scene == null || !pool.TryGetType(budget.Scene, out ObstacleType type))
+			{
+				continue;
+			}
+
+			counts[i] = random.RangeInt(budget.MinPerChunk, Mathf.Max(budget.MinPerChunk, budget.MaxPerChunk));
+			for (int j = 0; j < _obstacleSpawnPoints.Length; j++)
+			{
+				ObstacleSpawnPoint point = _obstacleSpawnPoints[j];
+				bool isAllowed = point.ObstacleType == type && (point.Scenes.Length == 0 || point.Scenes.Contains(budget.Scene));
+				weights[i, j] = isAllowed ? budget.WeightAt(point.Location) : 0.0;
+			}
+		}
+
+		return ObstacleAllocation.Allocate(counts, weights, ref random);
 	}
 
     public void CycleObstacles()

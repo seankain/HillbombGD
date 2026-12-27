@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Engine-free tests of how the obstacles share the spawn points of a chunk. Compiles those sources
+    directly; not part of HillBomb3d.sln, so Godot builds skip it.
+    Run: dotnet test tests/Obstacles.Tests
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>HillBomb3d.Obstacles.Tests</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../assets/Scripts/Obstacles/ObstacleAllocation.cs" Link="Obstacles/ObstacleAllocation.cs" />
+    <Compile Include="../../assets/Scripts/Buildings/Generation/HouseHash.cs" Link="Generation/HouseHash.cs" />
+    <Compile Include="../../assets/Scripts/Buildings/Generation/HouseRandom.cs" Link="Generation/HouseRandom.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>

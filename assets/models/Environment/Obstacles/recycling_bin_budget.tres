@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="ObstacleBudget" format=3 uid="uid://cbuuiebu1s24p"]
+
+[ext_resource type="PackedScene" uid="uid://clt0xxofjxbwi" path="res://assets/models/Environment/Obstacles/RecyclingBin.tscn" id="1_scene"]
+[ext_resource type="Script" uid="uid://de4xb08l5yrhj" path="res://assets/Scripts/Obstacles/ObstacleBudget.cs" id="2_budget"]
+
+[resource]
+script = ExtResource("2_budget")
+Scene = ExtResource("1_scene")
+MinPerChunk = 3
+MaxPerChunk = 7

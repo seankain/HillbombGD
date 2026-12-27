@@ -1,13 +1,13 @@
 extends SceneTree
 
-## Headless check of the obstacles: ObstacleSpawnPoint, ObstaclePool, their placement by HillChunk and
-## ChunkCycler, BoardController.PushObstacles and the crash into a static obstacle.
+## Headless check of the obstacles: ObstacleSpawnPoint, ObstacleBudget, ObstaclePool, their placement by
+## HillChunk and ChunkCycler, BoardController.PushObstacles and the crash into a static obstacle.
 ##
 ## Lets the board ride through level.tscn, without cars and pedestrians, and knocks the movable
 ## obstacles of passed chunks about. Checks that:
-## - placed obstacles stand on their chunk's spawn points, one on each, only where the point allows
-##   them, turned no more than it allows, and do not slide down the slope; the static ones do not
-##   move at all;
+## - placed obstacles stand on their chunk's spawn points, one on each, only where the point and the
+##   budget allow them, turned no more than the point allows, and do not slide down the slope; the
+##   static ones do not move at all;
 ## - stored obstacles are hidden and out of the physics space;
 ## - a recycled chunk has obstacles at rest on its points, although the old ones were in motion, and
 ##   none was created for it;
@@ -15,7 +15,9 @@ extends SceneTree
 ## - the pool is large enough for all spawn points at once;
 ## - a chunk seed gives the same obstacles again after others have been placed, and another seed
 ##   gives others;
-## - every scene of the pool is drawn.
+## - a chunk gets as many obstacles of each scene as its budget says, from the least to the largest
+##   number;
+## - they are more common at the locations with a larger weight in their budget.
 ##
 ## Then lets the board roll down a slope into a recycling bin and checks that:
 ## - it knocks the bin away and rolls on, slower, on the ground, without a crash and without a gain
@@ -40,7 +42,8 @@ const RUN_SEED := 7
 const REST_TICKS := 120 # after the start, before the obstacles are checked for sliding
 const RECYCLES := 3
 const RIDE_TIMEOUT := 3000 # ticks
-const DRAWN_SEEDS := 40 # chunk seeds whose obstacles are compared
+const DRAWN_SEEDS := 200 # chunk seeds whose obstacles are compared
+const LOCATION_WEIGHTS: Array[String] = ["RoadEdgeWeight", "SidewalkWeight", "KerbWeight", "CornerWeight"] # by ObstacleLocation
 const POSITION_TOLERANCE := 0.002 # m
 const TURN_TOLERANCE := 0.1 # degrees
 const REST_TOLERANCE := 0.02 # m, settling on the collision hull
@@ -145,7 +148,7 @@ func movable(among: Array) -> Array:
 
 
 func spawn_points(chunk: Node) -> Array:
-	return chunk.find_children("*", "Marker3D", true, false).filter(func(node: Node) -> bool: return node.get("SpawnChance") != null)
+	return chunk.find_children("*", "Marker3D", true, false).filter(func(node: Node) -> bool: return node.get("MaxTurnDeg") != null)
 
 
 ## The spawn point nearest to an obstacle and how far the obstacle stands from it and is turned.
@@ -163,10 +166,24 @@ func placement(chunk: Node, obstacle: Node3D) -> Dictionary:
 	}
 
 
-## Whether a spawn point is for obstacles of this type and scene.
-func allows(point: Node, obstacle: Node) -> bool:
+## The budget of a chunk for the scene of an obstacle.
+func budget_of(chunk: Node, scene_path: String) -> Resource:
+	for budget: Resource in chunk.get("ObstacleBudgets"):
+		if (budget.get("Scene") as PackedScene).resource_path == scene_path:
+			return budget
+	return null
+
+
+## How common the obstacles of a budget are at a spawn point.
+func weight_at(budget: Resource, point: Node) -> float:
+	return budget.get(LOCATION_WEIGHTS[point.get("Location")])
+
+
+## Whether a spawn point is for obstacles of this type and scene, and their budget for its location.
+func allows(chunk: Node, point: Node, obstacle: Node) -> bool:
 	var scenes: Array = point.get("Scenes")
-	return point.get("ObstacleType") == obstacle.get("ObstacleType") and (scenes.is_empty()
+	var budget := budget_of(chunk, obstacle.scene_file_path)
+	return budget != null and weight_at(budget, point) > 0.0 and point.get("ObstacleType") == obstacle.get("ObstacleType") and (scenes.is_empty()
 		or scenes.any(func(scene: PackedScene) -> bool: return scene.resource_path == obstacle.scene_file_path))
 
 
@@ -187,7 +204,7 @@ func check_placement(title: String, only: Array[Node3D], tolerance: float) -> vo
 			var found := placement(chunk, obstacle)
 			count += 1
 			taken[found["point"]] = true
-			if not allows(found["point"], obstacle):
+			if not allows(chunk, found["point"], obstacle):
 				misplaced += 1
 			if obstacle is StaticBody3D:
 				fixed += 1
@@ -288,9 +305,9 @@ func run_reset() -> void:
 			print("== every spawn point in use")
 			var points := 0
 			for chunk in chunks:
-				for point: Node in spawn_points(chunk):
-					point.set("SpawnChance", 1.0)
-					points += 1
+				points += spawn_points(chunk).size()
+				for budget: Resource in chunk.get("ObstacleBudgets"):
+					budget.set("MinPerChunk", 100)
 			cycler.call("ResetChunks")
 			var count := 0
 			for chunk in chunks:
@@ -323,27 +340,59 @@ func layout(chunk_seed: int) -> Dictionary:
 
 ## What DRAWN_SEEDS chunk seeds put in the first chunk, in two rounds.
 func check_seeds() -> void:
+	var chunk := chunks[0]
 	var layouts: Array[Dictionary] = []
 	var different := 0
 	var repeated := 0
 	var misplaced := 0
-	var drawn := {}
-	for scene: PackedScene in pool.get("ObstacleScenes"):
-		drawn[scene.resource_path] = 0
+	var numbers := {} # by scene, of the obstacles in each layout
+	var at_location := {} # by scene, then by location
 	for chunk_seed in DRAWN_SEEDS:
 		var first := layout(chunk_seed)
 		different += 0 if layouts.has(first) else 1
 		layouts.append(first)
-		for obstacle: PhysicsBody3D in placed(chunks[0]):
-			drawn[obstacle.scene_file_path] += 1
-			misplaced += 0 if allows(placement(chunks[0], obstacle)["point"], obstacle) else 1
+		var number := {}
+		for obstacle: PhysicsBody3D in placed(chunk):
+			var point: Node = placement(chunk, obstacle)["point"]
+			var scene := obstacle.scene_file_path
+			number[scene] = number.get(scene, 0) + 1
+			var locations: Dictionary = at_location.get_or_add(scene, {})
+			locations[point.get("Location")] = locations.get(point.get("Location"), 0) + 1
+			misplaced += 0 if allows(chunk, point, obstacle) else 1
+		for budget: Resource in chunk.get("ObstacleBudgets"):
+			var scene := (budget.get("Scene") as PackedScene).resource_path
+			(numbers.get_or_add(scene, []) as Array).append(number.get(scene, 0))
 	for chunk_seed in DRAWN_SEEDS:
 		repeated += 1 if layout(chunk_seed) == layouts[chunk_seed] else 0
 	check("%d chunk seeds place %d different sets of obstacles" % [DRAWN_SEEDS, different], different == DRAWN_SEEDS)
 	check("%d of them place the same obstacles in a second round" % repeated, repeated == DRAWN_SEEDS)
-	for scene: String in drawn:
-		check("%s is placed %d times" % [scene.get_file(), drawn[scene]], drawn[scene] > 0)
-	check("%d of the obstacles stand on a point that does not allow them" % misplaced, misplaced == 0)
+	check("%d of the obstacles stand where the point or the budget does not allow them" % misplaced, misplaced == 0)
+	for budget: Resource in chunk.get("ObstacleBudgets"):
+		var scene := (budget.get("Scene") as PackedScene).resource_path
+		check("%s: %d to %d in a chunk, with a budget of %d to %d" % [
+			scene.get_file(), numbers[scene].min(), numbers[scene].max(), budget.get("MinPerChunk"), budget.get("MaxPerChunk")],
+			numbers[scene].min() == budget.get("MinPerChunk") and numbers[scene].max() == budget.get("MaxPerChunk"))
+		check_locations(chunk, budget, at_location[scene])
+
+
+## How often each spawn point of a location is taken by the obstacles of a budget.
+func check_locations(chunk: Node, budget: Resource, taken: Dictionary) -> void:
+	var sample := (budget.get("Scene") as PackedScene).instantiate()
+	var type: int = sample.get("ObstacleType")
+	sample.free()
+	var points := {}
+	for point: Node in spawn_points(chunk):
+		if point.get("ObstacleType") == type:
+			points[point.get("Location")] = points.get(point.get("Location"), 0) + 1
+	var shares: Array = []
+	for location: int in points:
+		shares.append([budget.get(LOCATION_WEIGHTS[location]), float(taken.get(location, 0)) / points[location] / DRAWN_SEEDS, location])
+	shares.sort()
+	var ordered := true
+	for i in range(1, shares.size()):
+		ordered = ordered and (shares[i][0] == shares[i - 1][0] or shares[i][1] > shares[i - 1][1])
+	check("a point has one in %s of the chunks" % ", ".join(shares.map(func(entry: Array) -> String:
+		return "%.0f %% (%s %.1f)" % [100.0 * entry[1], LOCATION_WEIGHTS[entry[2]], entry[0]])), ordered)
 
 
 func start_hits() -> void:
