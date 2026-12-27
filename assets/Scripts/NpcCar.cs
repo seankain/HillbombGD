@@ -58,6 +58,7 @@ public partial class NpcCar : AnimatableBody3D
 	private readonly List<TrafficWaypoint> _route = new();
 	private Driver _driver;
 	private bool _active;
+	private bool _hasStepped;
 	private float _segmentLength;
 	private TrafficSimulator _simulator;
 	private RandomNumberGenerator _rng;
@@ -82,6 +83,14 @@ public partial class NpcCar : AnimatableBody3D
 			return;
 		}
 
+		// The node follows its body a physics step later. Until then it is where the car last was,
+		// possibly right next to the player, so the car is hidden for its first step.
+		if (_hasStepped)
+		{
+			Visible = true;
+		}
+
+		_hasStepped = true;
 		PlanRoute();
 		float dt = (float)delta;
 		_driver.Wait(dt);
@@ -95,8 +104,9 @@ public partial class NpcCar : AnimatableBody3D
 
 	/// <summary>
 	/// Places the car at a waypoint, with a driver who drives at about <paramref name="cruiseSpeed"/>,
-	/// and enables it. The car starts slower if the traffic ahead requires it. Returns false and leaves the car disabled if there is no
-	/// road ahead or not enough room in the traffic.
+	/// and enables it. The car starts slower if the traffic ahead requires it, and is visible from its
+	/// second physics step on. Returns false and leaves the car disabled if there is no road ahead or
+	/// not enough room in the traffic.
 	/// </summary>
 	public bool TryActivate(TrafficWaypoint startWaypoint, float cruiseSpeed)
 	{
@@ -178,7 +188,7 @@ public partial class NpcCar : AnimatableBody3D
 
 	public void Enable()
 	{
-		Visible = true;
+		_hasStepped = false;
 		// Inherit, not Always: traffic stops while the tree is paused, as during a crash replay.
 		ProcessMode = ProcessModeEnum.Inherit;
 		SetPhysicsProcess(true);
