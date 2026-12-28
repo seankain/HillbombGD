@@ -123,24 +123,10 @@ namespace HillBomb3d.Street
 			}
 		}
 
-		/// <summary>
-		/// The corners of a box of a car. The box leans up the hill, so that its sides are upright: the
-		/// board takes surfaces up to 75° for floor, and the upper side of a box at a right angle to the
-		/// slope of 17° would be one that it rolls up.
-		/// </summary>
-		private Vector3[] GetHull(Transform3D car, Aabb box)
+		/// <summary>The corners of a box of a car.</summary>
+		private static Vector3[] GetHull(Transform3D car, Aabb box)
 		{
-			Vector3 up = _street.GlobalBasis.Orthonormalized().Transposed() * Vector3.Up;
-			var lean = new Vector3(up.X / up.Y, 0f, up.Z / up.Y);
-			float middle = box.GetCenter().Y;
-			var corners = new Vector3[8];
-			for (int i = 0; i < corners.Length; i++)
-			{
-				Vector3 corner = box.GetEndpoint(i);
-				corners[i] = (car * corner) + ((corner.Y - middle) * lean);
-			}
-
-			return corners;
+			return Enumerable.Range(0, 8).Select(corner => car * box.GetEndpoint(corner)).ToArray();
 		}
 
 		private static Transform3D TransformBelow(Node ancestor, Node3D node)

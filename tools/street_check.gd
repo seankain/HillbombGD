@@ -196,7 +196,7 @@ func parked_cars() -> Array:
 	return cars
 
 
-## The ground that a parked car stands on. Above it all of them lean up the hill alike.
+## The ground that a parked car stands on.
 func outline(hull: ConvexPolygonShape3D) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for point in hull.points:

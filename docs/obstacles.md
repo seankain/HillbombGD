@@ -149,7 +149,7 @@ The placement precedes `CycleObstacles`. The navigation rebake requested there c
 
 The physics engine does not handle this contact:
 
-- The board's collision mask leaves out layer 2. The board takes surfaces up to 75° for floor (`floor_max_angle`), so a tipped bin would be a ramp.
+- The board's collision mask leaves out layer 2. The board takes surfaces up to 70° for floor (`floor_max_angle`), so a tipped bin would be a ramp.
 - Each obstacle has a collision exception with the board. To the engine a `CharacterBody3D` is immovable: it would press an obstacle through the wall behind it, and a respawn would throw the obstacles in its way. The obstacle looks for the board, in the group `Player`, when it becomes ready.
 
 `BoardController.PushObstacles` exchanges momentum instead, before each move:
@@ -190,14 +190,14 @@ A static obstacle is on collision layer 1, like the houses. The board collides w
 - The collision shape is a cylinder around the trunk, 0.7 m wide, up to 3.5 m above the ground. The mesh of the trunk does not serve: the board takes the roots for a ramp, which lifted it by up to 0.9 m.
 - The canopy has no collision shape. It begins 2.8 m above the road and 2.3 m above the sidewalk; while the board is on the ground, the chase camera is at most 1.8 m above it. Its edge reaches up to 0.2 m into the bays of the houses.
 
-After a hit at less than 6 m/s in the middle of a post or trunk, the board stands still until the rider turns away. The motion model does not take the stop over: it keeps the speed of the hit. While something steeper than 60° takes more than half of that speed, neither the slope nor `Forward` adds to it (`BoardController.IsHeldByWall`), so the board can be held for any length of time without a crash. The same goes for walls and parked cars. Off the middle the board slides past. Time from the hit until it is 2 m past the middle, on the 17° slope without steering:
+After a hit at less than 6 m/s in the middle of a post or trunk, the board stands still until the rider turns away. The motion model does not take the stop over: it keeps the speed of the hit. While a surface too steep for floor takes more than half of that speed, neither the slope nor `Forward` adds to it (`BoardController.IsHeldByWall`), so the board can be held for any length of time without a crash. The same goes for walls and parked cars. Off the middle the board slides past. Time from the hit until it is 2 m past the middle, on the 17° slope without steering:
 
 | Off the middle of | 0.05 m | 0.1 m | 0.2 m | 0.3 m |
 |---|---|---|---|---|
-| a post, hit at 3.8 m/s | 6.3 s | 3.1 s | 0.8 s | 0.7 s |
-| a post, hit at 0.3 m/s | 5.5 s | 3.3 s | 2.3 s | 1.7 s |
-| a trunk, hit at 3.8 m/s | | 5.8 s | 1.5 s | 0.9 s |
-| a trunk, hit at 0.3 m/s | | 7.0 s | 3.6 s | 2.8 s |
+| a post, hit at 3.8 m/s | 6.2 s | 3.0 s | 0.8 s | 0.7 s |
+| a post, hit at 0.3 m/s | 2.6 s | 1.5 s | 1.4 s | 1.4 s |
+| a trunk, hit at 3.8 m/s | | 5.7 s | 1.4 s | 0.8 s |
+| a trunk, hit at 0.3 m/s | | 3.6 s | 1.6 s | 1.5 s |
 
 ## Adding an obstacle
 
