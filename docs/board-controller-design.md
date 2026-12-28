@@ -165,7 +165,7 @@ Halving the range halves the turn only where the wheels hold the upright one. Th
 | 22.7 m/s | 17.0° → 12.0° (−29 %) | 23.9° → 11.2° (−53 %) | 28.6° → 13.5° (−53 %) |
 | 35 m/s | 12.1° → 8.3° (−32 %) | 16.1° → 7.7° (−52 %) | 19.5° → 9.1° (−53 %) |
 
-A powerslide, a crash and a grind end a push or a tuck; so does a wall that takes more than half of the board's speed (`IsHeldByWall`). The motion model keeps its speed at a wall, so driving on would raise it until it counts as a crash (see [obstacles.md](obstacles.md#static-obstacles)). The board still pivots there, so the player can turn away and push on.
+A powerslide, a crash and a grind end a push or a tuck; so does a wall that takes more than half of the board's speed (`IsHeldByWall`). The motion model keeps its speed at a wall, so driving on would raise it until it counts as a crash (see [obstacles.md](obstacles.md#static-obstacles)); for the same reason the slope adds no speed there. A wall is any contact steeper than 60°, like the limit for ground: on a slope the rider's capsule touches the upper edge of a parked car with a normal that `floor_max_angle` still counts as floor. The board still pivots there, so the player can turn away and push on.
 
 `BoardController.Stance`, `PushProgress` and `Fakie` report the state; the debug HUD shows them. The clips are described under Rider animations.
 
