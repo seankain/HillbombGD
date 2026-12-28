@@ -186,7 +186,14 @@ A static obstacle is on collision layer 1, like the houses. The board collides w
 - The collision shape is a cylinder around the trunk, 0.7 m wide, up to 3.5 m above the ground. The mesh of the trunk does not serve: the board takes the roots for a ramp, which lifted it by up to 0.9 m.
 - The canopy has no collision shape. It begins 2.8 m above the road and 2.3 m above the sidewalk; while the board is on the ground, the chase camera is at most 1.8 m above it. Its edge reaches up to 0.2 m into the bays of the houses.
 
-Known effect: after a hit at less than 6 m/s exactly in the middle of a post or trunk, the board stands still, but the motion model does not take the stop over. It gains speed until that counts as a crash, 2.2 s after a hit at 0.3 m/s and 0.9 s after one at 3.9 m/s. The same happens at walls. `Forward` adds nothing to this: a board that is held like this neither pushes nor tucks. From 0.2 m off the middle of the post, or 0.4 m off that of the trunk, the board slides past.
+After a hit at less than 6 m/s in the middle of a post or trunk, the board stands still until the rider turns away. The motion model does not take the stop over: it keeps the speed of the hit. While something steeper than 60° takes more than half of that speed, neither the slope nor `Forward` adds to it (`BoardController.IsHeldByWall`), so the board can be held for any length of time without a crash. The same goes for walls and parked cars. Off the middle the board slides past. Time from the hit until it is 2 m past the middle, on the 17° slope without steering:
+
+| Off the middle of | 0.05 m | 0.1 m | 0.2 m | 0.3 m |
+|---|---|---|---|---|
+| a post, hit at 3.8 m/s | 6.3 s | 3.1 s | 0.8 s | 0.7 s |
+| a post, hit at 0.3 m/s | 5.5 s | 3.3 s | 2.3 s | 1.7 s |
+| a trunk, hit at 3.8 m/s | | 5.8 s | 1.5 s | 0.9 s |
+| a trunk, hit at 0.3 m/s | | 7.0 s | 3.6 s | 2.8 s |
 
 ## Adding an obstacle
 
