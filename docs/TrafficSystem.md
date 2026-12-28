@@ -290,7 +290,7 @@ Player respawn → TrafficPool.ReturnAll()
 
 `dotnet test tests/Traffic.Tests` tests `CarFollowing`, `Driver` and `SpawnClearance` without the engine: headway, queues, stops at a line, limits and smoothness of the drift, also on a narrow lane, distances with restless drivers, places near the player.
 
-`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: overlaps, gaps, headways, trains, jumps, braking, red lights, standing times, how far cars leave the straight line they were on 2 s before, how close they come to the edges of their lanes and to parked cars, and how far from the board they appear. With `ride` it moves the board down the street, so that chunks are recycled. One run takes about 25 s:
+`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: overlaps, gaps, headways, trains, jumps, braking, red lights, standing times, how far cars leave the straight line they were on 2 s before, how close they come to the edges of their lanes and to parked cars, and how far from the board they appear. With `ride` it moves the board down the street, so that chunks are recycled. One run takes about 40 s:
 
 ```bash
 godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride seed=1
