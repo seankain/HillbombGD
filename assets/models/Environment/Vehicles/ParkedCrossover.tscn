@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://c0diconghec2k"]
+
+[ext_resource type="PackedScene" uid="uid://bckk13j3d467d" path="res://assets/models/Environment/Vehicles/crossover.glb" id="1_crossover"]
+[ext_resource type="Material" uid="uid://8fktnjio681r" path="res://assets/materials/toon_parked_car.tres" id="2_paint"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(1.93, 1.2, 4.29)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cabin"]
+size = Vector3(1.62, 0.79, 2.64)
+
+[node name="ParkedCrossover" type="StaticBody3D" unique_id=194365999]
+
+[node name="crossover" parent="." unique_id=1392466105 instance=ExtResource("1_crossover")]
+
+[node name="Car" parent="crossover" index="0"]
+surface_material_override/0 = ExtResource("2_paint")
+
+[node name="Body" type="CollisionShape3D" parent="." unique_id=1050184283]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="Cabin" type="CollisionShape3D" parent="." unique_id=1075162312]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.595, -0.62)
+shape = SubResource("BoxShape3D_cabin")
+
+[editable path="crossover"]
