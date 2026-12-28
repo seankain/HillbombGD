@@ -509,23 +509,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// </summary>
 	private bool IsHeldByWall()
 	{
-		if (GetRealVelocity().Dot(YawToDirection(_motion.TravelYaw)) >= 0.5f * _motion.Speed)
-		{
-			return false;
-		}
-
-		// IsOnWall is not enough. On a slope the rider touches the upper edge of a car, and the normal of
-		// that contact leans back as the rider does: by an angle that the engine still takes for a floor.
-		for (int i = 0; i < GetSlideCollisionCount(); i++)
-		{
-			using KinematicCollision3D contact = GetSlideCollision(i);
-			if (contact.GetNormal().Y < GroundMinNormalY)
-			{
-				return true;
-			}
-		}
-
-		return false;
+		return IsOnWall() && Velocity.Dot(YawToDirection(_motion.TravelYaw)) < 0.5f * _motion.Speed;
 	}
 
 	/// <summary>

@@ -302,8 +302,8 @@ func measure_parked_gap(car: Node3D) -> void:
 			parked_gap = minf(parked_gap, apart)
 
 
-## The corners of the parked cars of a street, seen from above. Each car has two collision hulls, the
-## one of its body first. They lean up the hill, so half way up they are where the car is.
+## The corners of the ground below the parked cars of a street, seen from above. Each car has two
+## collision hulls, the one of its body first.
 func parked_cars(street: Node3D) -> Array:
 	var cars := []
 	var shapes := street.get_node("ParkedCars").get_children()
@@ -311,7 +311,7 @@ func parked_cars(street: Node3D) -> Array:
 		var points: PackedVector3Array = ((shapes[2 * i] as CollisionShape3D).shape as ConvexPolygonShape3D).points
 		var ground: Array[Vector2] = []
 		for corner: int in [0, 1, 4, 5]:
-			ground.append(flat(street.to_global(points[corner].lerp(points[corner + 2], 0.5))))
+			ground.append(flat(street.to_global(points[corner])))
 		cars.append(ground)
 	return cars
 

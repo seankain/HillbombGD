@@ -109,7 +109,7 @@ The double yellow line between the lanes ends 95 m down the street, before the c
 `ParkedCar.tscn` is the car of the traffic at 0.7 of its size: 5.29 × 2.08 m, about the size of a real saloon. The car of the traffic is 7.56 m long; at a right angle to the kerb it would take more than half of the road.
 
 - **Drawing:** one `MultiMesh` per mesh of the scene. The colour of an instance is the paint, one of `Paints`; `vehicle_paint.gdshader` puts it in place of the palette cell of the car's body. The renderer converts instance colours from sRGB, so `Paints` holds the colours as the inspector shows them.
-- **Collision:** a hull for the body and one for the cabin, from the boxes of the scene, in one `StaticBody3D` on layer 1. The hulls lean up the hill, so that their sides are upright. At a right angle to the slope of 17° the upper side would lean back to 73°, which the board takes for floor (`floor_max_angle` 75°): it would roll up the car.
+- **Collision:** a hull for the body and one for the cabin, from the boxes of the scene, in one `StaticBody3D` on layer 1. The upper side of a car on the slope of 17° leans back to 73°. The board takes surfaces up to 70° for floor (`floor_max_angle`); with a limit of 75° it would roll up the car.
 - **Pool:** nodes and shapes are created up to the largest number of cars the chunk has had, then reused. Unused shapes lie 500 m below the street, because `Disabled` must not be changed inside a physics callback.
 
 The contact with the board is that with any fixed obstacle: a crash from 6.0 m/s along the contact normal, below it the car stops the board, and at its edge the board slides past (see [obstacles.md](obstacles.md#static-obstacles)). The ragdoll, the loose board and movable obstacles collide with the cars too.
@@ -154,7 +154,7 @@ godot --headless --path . --fixed-fps 60 -s res://tools/street_check.gd
 | Lanes in them | at least 4.35 m wide and clear; the ends at most 0.006 m from where the scene has them |
 | Time for a layout | 0.5–0.7 ms at the median, 25 ms for the first one, which creates the nodes |
 | Hits at 7.6 and 10.6 m/s on the side, the rear and the front of a car | crash in the step of the hit; the board stays in front of the car, on the road |
-| Hits at 2.4 and 2.5 m/s | no crash; the board stands still, and 3 s after the rider starts to turn away it is 6.7 m off |
+| Hits at 2.4 and 2.5 m/s | no crash; the board stands still, and 3 s after the rider starts to turn away it is 9.6 m off |
 | Ride 0.7 m beside a row of 12 cars at up to 17.6 m/s | no contact |
 | Traffic, 8 runs of 240 s | no car touches another or a parked one, 0.29 m at the least; the corners swing out of the lane by at most 0.05 m, in its bends |
 
