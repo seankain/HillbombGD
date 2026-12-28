@@ -17,6 +17,9 @@ namespace HillBomb3d.Street
 	/// <summary>Where cars are parked on both sides of the street. Engine-free.</summary>
 	public readonly record struct PatternSpec(RowSpec Oncoming, RowSpec Outgoing);
 
+	/// <summary>The size of a vehicle that can be parked, m. Engine-free.</summary>
+	public readonly record struct VehicleSize(float Length, float Width);
+
 	/// <summary>The street of a chunk as <see cref="StreetPlanner"/> reads it; lengths are metres. Engine-free.</summary>
 	public sealed class StreetSpec
 	{
@@ -35,11 +38,8 @@ namespace HillBomb3d.Street
 		/// </summary>
 		public required float LanesEnd { get; init; }
 
-		/// <summary>Length of a parked car.</summary>
-		public required float CarLength { get; init; }
-
-		/// <summary>Width of a parked car.</summary>
-		public required float CarWidth { get; init; }
+		/// <summary>The vehicles that can be parked, each equally likely. Every stall has room for the largest.</summary>
+		public required IReadOnlyList<VehicleSize> Vehicles { get; init; }
 
 		/// <summary>Least share of a bay's stalls that is taken; each share up to the largest is equally likely.</summary>
 		public required float MinOccupancy { get; init; }

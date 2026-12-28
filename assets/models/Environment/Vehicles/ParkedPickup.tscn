@@ -4,10 +4,10 @@
 [ext_resource type="Material" uid="uid://8fktnjio681r" path="res://assets/materials/toon_parked_car.tres" id="2_paint"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
-size = Vector3(2.1, 1.41, 5.5)
+size = Vector3(2, 1.35, 5.25)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_cabin"]
-size = Vector3(1.74, 0.59, 1.69)
+size = Vector3(1.66, 0.56, 1.61)
 
 [node name="ParkedPickup" type="StaticBody3D" unique_id=311053647]
 
@@ -17,11 +17,11 @@ size = Vector3(1.74, 0.59, 1.69)
 surface_material_override/0 = ExtResource("2_paint")
 
 [node name="Body" type="CollisionShape3D" parent="." unique_id=1565560512]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.705, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.675, 0)
 shape = SubResource("BoxShape3D_body")
 
 [node name="Cabin" type="CollisionShape3D" parent="." unique_id=1475603025]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.705, 0.31)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.63, 0.3)
 shape = SubResource("BoxShape3D_cabin")
 
 [editable path="pickup"]

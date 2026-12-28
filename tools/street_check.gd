@@ -6,6 +6,7 @@ extends "res://tools/ride_check.gd"
 ## Lays out the street of a chunk in level.tscn, without traffic and pedestrians, from many chunk seeds.
 ## Checks that:
 ## - every pattern occurs, about as often as its weight says;
+## - every vehicle of the layout is parked, each about equally often;
 ## - parked cars stand on the road and touch neither each other nor anything else, such as the kerb, the
 ##   rail or an obstacle;
 ## - both lanes are clear over their whole width, end where the scene has them and keep their heights;
@@ -28,7 +29,7 @@ const PARALLEL := 1 # ParkingKind
 const PERPENDICULAR := 2
 
 const DRAWS := 1000 # chunk seeds whose patterns are counted
-const SHARE_TOLERANCE := 0.05 # of the chunks
+const SHARE_TOLERANCE := 0.05 # of the chunks, or of the parked cars
 const SEEDS := 150 # chunk seeds whose layouts are looked at
 const ON_ROAD := 0.02 # m, between the road and the bottom of a parked car
 const LIFT := 0.2 # m, by which shapes are held above the road to look for what they touch
@@ -118,6 +119,11 @@ func check_layouts() -> void:
 	var original := (load(CHUNK) as PackedScene).instantiate()
 	var layouts := []
 	var cars := 0
+	var vehicles := {} # number of cars by the length of their body
+	for scene: PackedScene in street.get("ParkedCars"):
+		var vehicle := scene.instantiate()
+		vehicles[snappedf(((vehicle.get_node("Body") as CollisionShape3D).shape as BoxShape3D).size.z, 0.01)] = 0
+		vehicle.free()
 	var most_cars := 0
 	var off_road := 0.0
 	var touched := {}
@@ -133,6 +139,8 @@ func check_layouts() -> void:
 		cars += hulls.size()
 		most_cars = maxi(most_cars, hulls.size())
 		for hull: Dictionary in hulls:
+			var length := snappedf((hull["body"].points[0] as Vector3).distance_to(hull["body"].points[1]), 0.01)
+			vehicles[length] = vehicles.get(length, 0) + 1
 			off_road = maxf(off_road, distance_to_road(hull["body"]))
 			for shape: Shape3D in [hull["body"], hull["cabin"]]:
 				for each in touching(shape, street.global_transform.translated_local(LIFT * Vector3.UP), true):
@@ -153,6 +161,9 @@ func check_layouts() -> void:
 	original.free()
 
 	check("%d parked cars, at most %d on a street, at most %.3f m off the road" % [cars, most_cars, off_road], cars > 0 and off_road < ON_ROAD)
+	check("by length in metres they are %s" % vehicles,
+		vehicles.size() == (street.get("ParkedCars") as Array).size() and vehicles.values().all(
+			func(count: int) -> bool: return absf(float(count) / cars - 1.0 / vehicles.size()) < SHARE_TOLERANCE))
 	check("%d of them overlap, %d other things are touched %s" % [overlaps, touched.size(), touched if not touched.is_empty() else ""],
 		overlaps == 0 and touched.is_empty())
 	check("the lanes are at least %.2f m wide, with %d things in them %s" % [narrowest, in_lane.size(), in_lane if not in_lane.is_empty() else ""],

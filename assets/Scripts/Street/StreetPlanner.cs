@@ -81,14 +81,15 @@ namespace HillBomb3d.Street
 
 		private static ParkingStyle StyleOf(ParkingKind kind) => kind == ParkingKind.Perpendicular ? _perpendicular : _parallel;
 
-		// Size of a parked car across the street.
-		private static float CarDepth(StreetSpec street, ParkingKind kind) =>
-			kind == ParkingKind.Perpendicular ? street.CarLength : street.CarWidth;
+		// Size of a parked vehicle across the street.
+		private static float DepthOf(VehicleSize vehicle, ParkingKind kind) =>
+			kind == ParkingKind.Perpendicular ? vehicle.Length : vehicle.Width;
 
 		/// <summary>Divides the bays, as far as they lie in the rows of the pattern, into stalls.</summary>
 		private static List<StallGroup> MarkStalls(StreetSpec street, PatternSpec pattern)
 		{
 			var stalls = new List<StallGroup>();
+			var largest = new VehicleSize(street.Vehicles.Max(vehicle => vehicle.Length), street.Vehicles.Max(vehicle => vehicle.Width));
 			foreach (BaySpec bay in street.Bays)
 			{
 				RowSpec row = bay.Side == StreetSide.Oncoming ? pattern.Oncoming : pattern.Outgoing;
@@ -99,13 +100,13 @@ namespace HillBomb3d.Street
 
 				float from = MathF.Max(bay.From, row.From);
 				float to = MathF.Min(bay.To, row.To);
-				float carLength = row.Kind == ParkingKind.Perpendicular ? street.CarWidth : street.CarLength;
+				float carLength = row.Kind == ParkingKind.Perpendicular ? largest.Width : largest.Length;
 				float stallLength = carLength + StyleOf(row.Kind).StallGap;
 				int count = (int)MathF.Floor((to - from) / stallLength);
 				if (count > 0)
 				{
 					float first = 0.5f * (from + to - (count * stallLength));
-					float depth = KerbGap + KerbGapSpread + (2f * TurnRoom) + CarDepth(street, row.Kind);
+					float depth = KerbGap + KerbGapSpread + (2f * TurnRoom) + DepthOf(largest, row.Kind);
 					stalls.Add(new StallGroup(bay.Side, row.Kind, first, stallLength, depth, count));
 				}
 			}
@@ -125,15 +126,16 @@ namespace HillBomb3d.Street
 					continue;
 				}
 
+				int vehicle = random.Index(street.Vehicles.Count);
 				float kerbGap = KerbGap + TurnRoom + (float)random.Range(0.0, KerbGapSpread);
-				float x = side * (street.HalfWidth - kerbGap - (0.5f * CarDepth(street, stalls.Kind)));
+				float x = side * (street.HalfWidth - kerbGap - (0.5f * DepthOf(street.Vehicles[vehicle], stalls.Kind)));
 				float position = stalls.From + ((i + 0.5f) * stalls.StallLength) + (float)random.Range(-style.Shift, style.Shift);
 
 				// With the front to the kerb, or in the direction in which cars drive on this side.
 				float turn = stalls.Kind == ParkingKind.Perpendicular ? side * 90f : 90f + (side * 90f);
 				turn += random.Chance(style.BackwardChance) ? 180f : 0f;
 				turn += (float)random.Range(-style.MaxTurnDeg, style.MaxTurnDeg);
-				cars.Add(new ParkedCar(x, position, turn, random.Index(street.PaintCount)));
+				cars.Add(new ParkedCar(x, position, turn, vehicle, random.Index(street.PaintCount)));
 			}
 		}
 

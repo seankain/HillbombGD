@@ -37,10 +37,11 @@ namespace HillBomb3d.Street
 		[Export(PropertyHint.Range, "0,1,0.05")] public float MaxOccupancy = 1f;
 
 		/// <summary>
-		/// The parked car. The origin of the scene lies on the ground below the middle of the car, the
-		/// front points to +Z. Its collision shapes are boxes, whose size also decides that of the stalls.
+		/// The vehicles that are parked, each equally likely. The origin of a scene lies on the ground below
+		/// the middle of the vehicle, the front points to +Z. Its collision shapes are boxes; those of the
+		/// largest vehicle also decide the size of the stalls.
 		/// </summary>
-		[Export] public PackedScene ParkedCar;
+		[Export] public PackedScene[] ParkedCars = [];
 
 		/// <summary>Colours of the parked cars, which toon_parked_car.tres paints on them.</summary>
 		[Export] public Color[] Paints = [Colors.White];
@@ -125,7 +126,7 @@ namespace HillBomb3d.Street
 
 		private void Initialize()
 		{
-			_cars = new ParkedCarBatch(this, ParkedCar);
+			_cars = new ParkedCarBatch(this, ParkedCars);
 			_lanes =
 			[
 				new StreetLane(this, StreetSide.Oncoming, OncomingLane),
@@ -138,8 +139,7 @@ namespace HillBomb3d.Street
 				HalfWidth = HalfWidth,
 				LaneWidth = OncomingLane[0].LaneWidth,
 				LanesEnd = LanesEnd,
-				CarLength = _cars.Length,
-				CarWidth = _cars.Width,
+				Vehicles = _cars.Sizes,
 				MinOccupancy = MinOccupancy,
 				MaxOccupancy = MaxOccupancy,
 				PaintCount = Paints.Length,

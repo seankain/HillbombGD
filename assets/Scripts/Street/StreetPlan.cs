@@ -20,8 +20,9 @@ namespace HillBomb3d.Street
 	/// Turn about the upward axis, degrees: at 0 the front points down the street, at 90 toward the
 	/// oncoming side.
 	/// </param>
+	/// <param name="Vehicle">Index of its vehicle in <see cref="StreetSpec.Vehicles"/>.</param>
 	/// <param name="Paint">Index of its paint.</param>
-	public readonly record struct ParkedCar(float X, float Position, float TurnDeg, int Paint);
+	public readonly record struct ParkedCar(float X, float Position, float TurnDeg, int Vehicle, int Paint);
 
 	/// <summary>The marked places for parked cars in one bay, taken or not. Engine-free.</summary>
 	/// <param name="Side">Side of the street.</param>
