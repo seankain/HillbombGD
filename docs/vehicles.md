@@ -1,0 +1,45 @@
+# Vehicles
+
+Four vehicles in the style of the game, modelled on those parked on a hill in San Francisco. Meshy generated the shapes; `tools/bake_vehicle.py` turned them into models that use the palette and the materials of the existing car.
+
+![Sedan, van, pickup and crossover parked on the hill](images/vehicles/row.jpg)
+*The four vehicles in `level.tscn`, placed by hand for the picture. Godot 4.6 .NET, Compatibility renderer, Mesa llvmpipe.*
+
+| Model in `assets/models/Environment/Vehicles/` | Parked | Length | Width of the body | Triangles |
+|---|---|---|---|---|
+| `sedan.glb` | `ParkedSedan.tscn` | 4.9 m | 1.96 m | 1330 |
+| `crossover.glb` | `ParkedCrossover.tscn` | 4.3 m | 1.93 m | 1396 |
+| `cargo_van.glb` | `ParkedCargoVan.tscn` | 4.5 m | 2.01 m | 1122 |
+| `pickup.glb`, with a ladder rack | `ParkedPickup.tscn` | 5.5 m | 2.10 m | 1581 |
+| `shitbox.glb`, for comparison | `ParkedCar.tscn` | 5.29 m | 2.08 m | 4128 |
+
+The models have their real size, the front to +Z and the origin on the ground below the middle. The body is the node `Car`; the wheels `Tire`, `Tire1`, `Tire2` and `Tire3` share a mesh. The import settings give them `toon_vehicle.tres`. The scenes give the body `toon_parked_car.tres`, whose paint is the colour of the `MultiMesh` instance, and have a box for the body and one for the cabin.
+
+## Use
+
+Set `ParkedCar` of the `StreetLayout` in `HillChunk.tscn` to one of the scenes. The stalls take their size from its boxes. With each of the four in place of `ParkedCar.tscn`, `tools/street_check.gd` passes all 27 checks.
+
+## Another vehicle
+
+1. Generate an image with Meshy (`nano-banana-2-1`, 4 credits) from this prompt, with the vehicle in place of `<vehicle>`:
+
+   > Low-poly 3D video game model of `<vehicle>`. Simple blocky shape built from large flat planar facets with crisp hard edges, flat shading, very few polygons. Every part has ONE solid flat colour: the entire body, doors, bumpers and pillars are solid orange (#FC7239); all windows are solid sky blue (#0F95E7) and opaque; tyres are black; wheel discs are plain light grey; headlights are white; tail lights are red; grille and lower trim are dark grey. No textures, no gradients, no reflections, no logos, no badges, no text, no licence plate, no driver, no interior, no door handles detail, no panel texture. Three-quarter front view from slightly above, whole vehicle visible, four round wheels, centred on a plain white background, no ground shadow.
+
+2. Turn the image into a model (15 credits): model type `smart-topology`, geometry `meshy-t2.5`, texture `meshy-n1`, 1500 triangles, 2200 for the pickup with its rack.
+3. Bake it:
+
+   ```
+   pip install bpy
+   python tools/bake_vehicle.py meshy.glb assets/models/Environment/Vehicles/sedan.glb 4.9
+   ```
+
+   The pickup also needs `--raise-bed 0.06`, which lifts the floor of its bed over the wheel arches.
+4. In the import settings, give the material `Vehicle` the external material `toon_vehicle.tres`, then create a scene like `ParkedSedan.tscn`.
+
+The script tells the parts apart by the colours of the prompt. Change them only together with `classify` in the script.
+
+## Not covered
+
+- `StreetLayout` takes one scene, so a street does not mix vehicles yet.
+- The traffic still drives `shitbox.glb`.
+- The boxes of the pickup close its bed and leave out the ladder rack.

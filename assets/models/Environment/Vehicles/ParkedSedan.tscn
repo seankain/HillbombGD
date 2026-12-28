@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://b0g4j4fknswoj"]
+
+[ext_resource type="PackedScene" uid="uid://c3vve8dkeq5wu" path="res://assets/models/Environment/Vehicles/sedan.glb" id="1_sedan"]
+[ext_resource type="Material" uid="uid://8fktnjio681r" path="res://assets/materials/toon_parked_car.tres" id="2_paint"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(1.96, 0.98, 4.9)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cabin"]
+size = Vector3(1.55, 0.52, 2.45)
+
+[node name="ParkedSedan" type="StaticBody3D" unique_id=882466512]
+
+[node name="sedan" parent="." unique_id=813536380 instance=ExtResource("1_sedan")]
+
+[node name="Car" parent="sedan" index="0"]
+surface_material_override/0 = ExtResource("2_paint")
+
+[node name="Body" type="CollisionShape3D" parent="." unique_id=1111430928]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.49, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="Cabin" type="CollisionShape3D" parent="." unique_id=1325819871]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, -0.44)
+shape = SubResource("BoxShape3D_cabin")
+
+[editable path="sedan"]

@@ -1,0 +1,27 @@
+[gd_scene format=3 uid="uid://drdwgesi7ned1"]
+
+[ext_resource type="PackedScene" uid="uid://cu7mu6gmewt35" path="res://assets/models/Environment/Vehicles/cargo_van.glb" id="1_cargo_van"]
+[ext_resource type="Material" uid="uid://8fktnjio681r" path="res://assets/materials/toon_parked_car.tres" id="2_paint"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(2.01, 1.24, 4.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cabin"]
+size = Vector3(1.8, 0.9, 3.11)
+
+[node name="ParkedCargoVan" type="StaticBody3D" unique_id=1036799555]
+
+[node name="cargo_van" parent="." unique_id=892803200 instance=ExtResource("1_cargo_van")]
+
+[node name="Car" parent="cargo_van" index="0"]
+surface_material_override/0 = ExtResource("2_paint")
+
+[node name="Body" type="CollisionShape3D" parent="." unique_id=1947742771]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="Cabin" type="CollisionShape3D" parent="." unique_id=298607893]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.69, -0.6)
+shape = SubResource("BoxShape3D_cabin")
+
+[editable path="cargo_van"]

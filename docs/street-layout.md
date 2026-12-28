@@ -132,7 +132,7 @@ The contact with the board is that with any fixed obstacle: a crash from 6.0 m/s
 
 **Another bay:** add a `ParkingBay` below `StreetLayout`, keep clear of driveways, rails and obstacle points on the road, and run `tools/street_check.gd`.
 
-**Another car:** create a scene like `ParkedCar.tscn`. The origin lies on the ground below the middle of the car, the front points to +Z, and the collision shapes are boxes, whose size also decides that of the stalls. A model that uses another cell of the palette for its paint needs `paint_cell` in its material.
+**Another car:** set `ParkedCar` to one of the scenes in [vehicles.md](vehicles.md), or create a scene like `ParkedCar.tscn`. The origin lies on the ground below the middle of the car, the front points to +Z, and the collision shapes are boxes, whose size also decides that of the stalls. A model that uses another cell of the palette for its paint needs `paint_cell` in its material.
 
 ## Verification
 
