@@ -186,7 +186,7 @@ Direction is determined by the `LaneId`: names containing "Oncoming" → Inbound
 
 - A stop line is closed while its light is yellow or red, and on green while the junction behind it is not clear: a crossing car is still on it or cannot stop any more, or a car on the own route crawls (< 3 m/s) within 35 m behind the line
 - A car brakes for a closed line and stops with its origin at the waypoint
-- A car that would have to brake harder than 4 m/s² drives on. From 15 m/s it passes the line at most 1.9 s later, within the 2 s of yellow
+- A car that would have to brake harder than 4 m/s² drives on. From 15 m/s it passes the line at most 1.9 s later, within the 2 s of yellow. Known limit: drivers vary their speed by up to 20 %, and from more than 16 m/s it can take longer than 2 s. The car then passes on red, as 1 of 2,018 did in ten runs of `tools/traffic_check.gd`; the check fails in such a run
 - Cars past the stop line do not wait for crossing cars, so two cars on a junction never block each other
 
 ## Spacing
