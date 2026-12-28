@@ -293,7 +293,7 @@ func box_body(size: Vector3, color: Color) -> StaticBody3D:
 
 
 func move_car() -> void:
-	car.global_transform = Transform3D(Basis.IDENTITY, slope_point(car_s) + Vector3(-5.0, 0.7, 0.0))
+	car.global_transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(SLOPE_DEG)), slope_point(car_s) + Vector3(-5.0, 0.0, 0.0))
 
 
 ## Puts the bin at rest beside the run.

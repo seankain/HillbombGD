@@ -32,7 +32,7 @@ A pedestrian steps onto the road when
 
 On the road the pedestrian walks fast enough to arrive 1 s before the cars get green, and runs if held up by the skateboarder. Cars look at the lights only and do not see pedestrians.
 
-Stop lines have to lie so far back that the car, 1.8 m of which are in front of the waypoint, does not stand on the stripes. For that reason there is no crosswalk on the main street behind the junction: oncoming cars wait there.
+Stop lines have to lie so far back that the car, 1.6 m of which are in front of the waypoint, does not stand on the stripes. For that reason there is no crosswalk on the main street behind the junction: oncoming cars wait there.
 
 ## Panic
 

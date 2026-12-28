@@ -106,17 +106,9 @@ public partial class TrafficSimulator : Node
 	/// </summary>
 	public bool IsCarOnTheWay(Vector3 from, Vector3 to)
 	{
-		// Seen from above: the waypoints do not follow the height of the road exactly.
-		from.Y = 0f;
-		to.Y = 0f;
 		foreach (NpcCar car in _activeCars)
 		{
-			Vector3 position = car.RoadPosition with { Y = 0f };
-			Vector3 heading = (car.Heading with { Y = 0f }).Normalized();
-			Vector3 rear = position - (heading * car.RearLength);
-			Vector3 front = position + (heading * (car.FrontLength + DistanceToRedLight(car)));
-			Vector3[] closest = Geometry3D.GetClosestPointsBetweenSegments(rear, front, from, to);
-			if (closest[0].DistanceTo(closest[1]) < PedestrianClearance)
+			if (DistanceToWay(car, from, to) < PedestrianClearance)
 			{
 				return true;
 			}
@@ -205,16 +197,23 @@ public partial class TrafficSimulator : Node
 	// Whether a car is on the way from one point to another, or will be, at an angle to it.
 	private bool Crosses(NpcCar other, Vector3 from, Vector3 to)
 	{
-		Vector3 heading = other.Heading;
-		if (Mathf.Abs(heading.Dot(from.DirectionTo(to))) > 0.7f)
-		{
-			return false;
-		}
+		bool isAtAnAngle = Mathf.Abs(other.Heading.Dot(from.DirectionTo(to))) <= 0.7f;
+		return isAtAnAngle && DistanceToWay(other, from, to) < CrossingClearance;
+	}
 
-		Vector3 rear = other.RoadPosition - (heading * other.RearLength);
-		Vector3 front = other.RoadPosition + (heading * (other.FrontLength + DistanceToRedLight(other)));
+	// Distance between the line from one point to another and the ground that a car takes up now or will
+	// drive over before it stops for a light, m. Seen from above: that ground is taken as a straight strip,
+	// and on a slope it would lead below the junction at its foot.
+	private float DistanceToWay(NpcCar car, Vector3 from, Vector3 to)
+	{
+		from.Y = 0f;
+		to.Y = 0f;
+		Vector3 position = car.RoadPosition with { Y = 0f };
+		Vector3 heading = (car.Heading with { Y = 0f }).Normalized();
+		Vector3 rear = position - (heading * car.RearLength);
+		Vector3 front = position + (heading * (car.FrontLength + DistanceToRedLight(car)));
 		Vector3[] closest = Geometry3D.GetClosestPointsBetweenSegments(rear, front, from, to);
-		return closest[0].DistanceTo(closest[1]) < CrossingClearance;
+		return closest[0].DistanceTo(closest[1]);
 	}
 
 	// How far a car will drive before it stops for a light, at most JunctionLength.
