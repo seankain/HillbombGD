@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://cct07b1us2pe4"]
+
+[ext_resource type="Shader" uid="uid://b8bj785xjuemb" path="res://assets/materials/toon.gdshader" id="1_toon"]
+
+[resource]
+resource_name = "centre_line"
+render_priority = 0
+shader = ExtResource("1_toon")
+shader_parameter/albedo = Color(0.95, 0.68, 0.12, 1)
+shader_parameter/roughness = 0.6
+shader_parameter/specular = 0.0

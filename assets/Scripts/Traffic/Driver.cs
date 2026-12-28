@@ -11,8 +11,8 @@ namespace HillBomb3d.Traffic
 	public sealed class Driver
 	{
 		/// <summary>
-		/// Limit of <see cref="Offset"/>, m. The lanes are 6 m apart and the cars 3 m wide: with 1.5 m
-		/// two oncoming cars could touch.
+		/// Limit of <see cref="Offset"/> on a wide lane, m. The lanes are 6 m apart and the cars 3 m
+		/// wide: with 1.5 m two oncoming cars could touch.
 		/// </summary>
 		public const float MaxDrift = 1.2f;
 
@@ -51,8 +51,11 @@ namespace HillBomb3d.Traffic
 		/// <summary>Speed the driver wants on a free road at the moment, m/s.</summary>
 		public float CruiseSpeed => _meanSpeed * (1.0f + (MaxSpeedChange * _restlessness * _speed.Value));
 
+		/// <summary>Limit of <see cref="Offset"/> at the moment, m: less than <see cref="MaxDrift"/> on a narrow lane.</summary>
+		public float DriftLimit { get; set; } = MaxDrift;
+
 		/// <summary>Front axle to the right of the middle of the lane, m.</summary>
-		public float Offset => MaxDrift * _restlessness * _drift.Value;
+		public float Offset => DriftLimit * _restlessness * _drift.Value;
 
 		/// <summary>Angle by which the car points to the right of the lane, radians.</summary>
 		public float Yaw => MathF.Asin(Math.Clamp((Offset - _rearOffset) / _wheelbase, -1.0f, 1.0f));
@@ -66,7 +69,7 @@ namespace HillBomb3d.Traffic
 		{
 			_drift.Advance(distance / _meanSpeed);
 
-			// The rear axle rolls towards the front axle, so it cuts the bends and stays within MaxDrift.
+			// The rear axle rolls towards the front axle, so it cuts the bends and stays within the limit.
 			_rearOffset += (Offset - _rearOffset) * MathF.Min(distance / _wheelbase, 1.0f);
 		}
 	}

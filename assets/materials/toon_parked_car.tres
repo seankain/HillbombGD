@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://8fktnjio681r"]
+
+[ext_resource type="Shader" uid="uid://dp1jma81oimnc" path="res://assets/materials/vehicle_paint.gdshader" id="1_paint"]
+[ext_resource type="Texture2D" uid="uid://qdwjhorxgah7" path="res://assets/materials/house_palette.png" id="2_palette"]
+
+[resource]
+resource_name = "toon_parked_car"
+render_priority = 0
+shader = ExtResource("1_paint")
+shader_parameter/palette = ExtResource("2_palette")
+shader_parameter/highlight_strength = 1.0
+shader_parameter/highlight_size = 0.03

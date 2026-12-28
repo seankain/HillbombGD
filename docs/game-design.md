@@ -89,12 +89,12 @@ Details and measured values: [board-controller-design.md](board-controller-desig
 
 ## Speed Feel
 
-The game should convey the out-of-control speed of a steep hill. Measurements of what the player sees and how the board responds are in [speed-feel.md](speed-feel.md). The largest measured factor is the road surface: without texture or markings, the road nearest the camera shows no motion.
+The game should convey the out-of-control speed of a steep hill. Measurements of what the player sees and how the board responds are in [speed-feel.md](speed-feel.md). The largest measured factor is the road surface: without texture, the road nearest the camera shows hardly any motion.
 
 ## Obstacle Types
 
 ### Mobile / NPC (Partially Implemented)
-- **Cars**: moving along cross streets or parked. Largest collision threat
+- **Cars** (implemented): moving along the street and the cross streets. Largest collision threat. See [TrafficSystem.md](TrafficSystem.md)
 - **Pedestrians** (implemented): walk on the sidewalk, cross at the crosswalks while the lights hold back the cars, and dash out of the way of the skateboarder. Smaller hitbox but still crash-worthy at speed. See [pedestrians.md](pedestrians.md)
 - **Other skaters / cyclists**: moving in the same direction, slower. Minor collisions = bump, head-on = crash
 
@@ -108,7 +108,7 @@ The game should convey the out-of-control speed of a steep hill. Measurements of
 - **Trees** (implemented): fixed, with the trunk as the obstacle. Hits as with the streetlights, at whose spawn points they stand too, but not at the corners before an intersection, where they would hide the cross traffic
 - **Street signs**: fixed. Crash on direct hit
 - **Fire hydrants / bollards**: fixed, solid. Crash on direct hit
-- **Parked cars**: fixed, large. Crash or grind (if hitting edge at angle)
+- **Parked cars** (implemented): fixed, large, along the kerb or at a right angle to it, on either side of the street. Crash on a direct hit from 6 m/s. Which side they are parked on, and where the lanes run past them, changes with every chunk, see [street-layout.md](street-layout.md). Open: a grind (if hitting edge at angle)
 
 ### Terrain Features (Partially Implemented)
 - **Crests** (implemented): behind every intersection the street drops off again. The board stays on it at any speed it can reach, and an ollie there goes about as far as one on the flat. Details: [board-controller-design.md](board-controller-design.md#crests)

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Engine-free tests of where cars are parked and how the lanes run past them. Compiles those sources
+    directly; not part of HillBomb3d.sln, so Godot builds skip it.
+    Run: dotnet test tests/Street.Tests
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>HillBomb3d.Street.Tests</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../assets/Scripts/Street/ParkingKind.cs" Link="Street/ParkingKind.cs" />
+    <Compile Include="../../assets/Scripts/Street/StreetSide.cs" Link="Street/StreetSide.cs" />
+    <Compile Include="../../assets/Scripts/Street/StreetSpec.cs" Link="Street/StreetSpec.cs" />
+    <Compile Include="../../assets/Scripts/Street/StreetPlan.cs" Link="Street/StreetPlan.cs" />
+    <Compile Include="../../assets/Scripts/Street/StreetPlanner.cs" Link="Street/StreetPlanner.cs" />
+    <Compile Include="../../assets/Scripts/Buildings/Generation/HouseHash.cs" Link="Generation/HouseHash.cs" />
+    <Compile Include="../../assets/Scripts/Buildings/Generation/HouseRandom.cs" Link="Generation/HouseRandom.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>

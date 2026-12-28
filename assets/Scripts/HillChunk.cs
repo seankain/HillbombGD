@@ -5,6 +5,7 @@ using System.Linq;
 using HillBomb3d.Buildings;
 using HillBomb3d.Buildings.Generation;
 using HillBomb3d.Obstacles;
+using HillBomb3d.Street;
 public class ChunkPassedEventArgs { public HillChunk PassedChunk { get; set; } }
 
 public delegate void ChunkPassedEventHandler(object sender, ChunkPassedEventArgs e);
@@ -13,6 +14,9 @@ public partial class HillChunk : Node3D
 {
 	// Keeps the obstacles' draws apart from those of the houses, which use the same chunk seed.
 	private const uint ObstacleSeedSalt = 0x0b57ac1e;
+
+	// Least distance of an obstacle's origin to a parked car and to a lane, m.
+	private const float ObstacleMargin = 0.5f;
 
     [Export]
     public Node3D ChunkStart;
@@ -35,6 +39,10 @@ public partial class HillChunk : Node3D
 	public HumanNpcSpawner PedestrianSpawner;
 	[Export]
 	public ChunkBuildings Buildings;
+
+	/// <summary>Parked cars and lanes; without it no cars are parked and the lanes stay where the scene has them.</summary>
+	[Export]
+	public StreetLayout StreetLayout;
 
 	/// <summary>How many obstacles of each scene the chunk gets, and where they mostly stand.</summary>
 	[Export]
@@ -71,6 +79,16 @@ public partial class HillChunk : Node3D
 	public void RegenerateBuildings(uint chunkSeed)
 	{
 		Buildings?.Regenerate(chunkSeed);
+	}
+
+	/// <summary>
+	/// Parks other cars along the street and lays the lanes past them, drawn from
+	/// <paramref name="chunkSeed"/>. Call it once the chunk is in place, and before
+	/// <see cref="PlaceObstacles"/>: obstacles keep clear of the parked cars and the lanes.
+	/// </summary>
+	public void RegenerateStreet(uint chunkSeed)
+	{
+		StreetLayout?.Regenerate(chunkSeed);
 	}
 
 	/// <summary>
@@ -116,6 +134,8 @@ public partial class HillChunk : Node3D
 	{
 		var counts = new int[ObstacleBudgets.Length];
 		var weights = new double[ObstacleBudgets.Length, _obstacleSpawnPoints.Length];
+		bool[] isFree = _obstacleSpawnPoints
+			.Select(point => StreetLayout == null || StreetLayout.IsFree(point.GlobalPosition, ObstacleMargin)).ToArray();
 		for (int i = 0; i < ObstacleBudgets.Length; i++)
 		{
 			// An element added in the inspector is empty until a budget is assigned.
@@ -129,7 +149,8 @@ public partial class HillChunk : Node3D
 			for (int j = 0; j < _obstacleSpawnPoints.Length; j++)
 			{
 				ObstacleSpawnPoint point = _obstacleSpawnPoints[j];
-				bool isAllowed = point.ObstacleType == type && (point.Scenes.Length == 0 || point.Scenes.Contains(budget.Scene));
+				bool isAllowed = isFree[j] && point.ObstacleType == type &&
+					(point.Scenes.Length == 0 || point.Scenes.Contains(budget.Scene));
 				weights[i, j] = isAllowed ? budget.WeightAt(point.Location) : 0.0;
 			}
 		}

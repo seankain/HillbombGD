@@ -14,7 +14,7 @@ extends SceneTree
 ## - Reset puts the obstacles of all chunks back on spawn points;
 ## - the pool is large enough for all spawn points at once;
 ## - a chunk seed gives the same obstacles again after others have been placed, and another seed
-##   gives others;
+##   gives others, on a street without parked cars, where all spawn points are free;
 ## - a chunk gets as many obstacles of each scene as its budget says, from the least to the largest
 ##   number;
 ## - they are more common at the locations with a larger weight in their budget.
@@ -306,6 +306,7 @@ func run_reset() -> void:
 			var points := 0
 			for chunk in chunks:
 				points += spawn_points(chunk).size()
+				chunk.get("StreetLayout").set("Patterns", [])
 				for budget: Resource in chunk.get("ObstacleBudgets"):
 					budget.set("MinPerChunk", 100)
 			cycler.call("ResetChunks")
@@ -341,6 +342,8 @@ func layout(chunk_seed: int) -> Dictionary:
 ## What DRAWN_SEEDS chunk seeds put in the first chunk, in two rounds.
 func check_seeds() -> void:
 	var chunk := chunks[0]
+	chunk.get("StreetLayout").set("Patterns", [])
+	chunk.call("RegenerateStreet", 0)
 	var layouts: Array[Dictionary] = []
 	var different := 0
 	var repeated := 0

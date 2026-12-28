@@ -15,6 +15,12 @@ public partial class NpcCar : AnimatableBody3D
 	/// <summary>A car does not appear in the traffic slower than this, m/s.</summary>
 	private const float MinJoinSpeed = 7.0f;
 
+	/// <summary>
+	/// Drivers stay this far away from the edges of the lane, m, so a lane of 6 m leaves them
+	/// <see cref="Driver.MaxDrift"/>. In a bend the front of the car swings out into it.
+	/// </summary>
+	private const float EdgeGap = 0.3f;
+
 	/// <summary>From the car's origin to its front bumper, m. The distance to other cars depends on it.</summary>
 	[Export]
 	public float FrontLength = 1.8f;
@@ -26,6 +32,10 @@ public partial class NpcCar : AnimatableBody3D
 	/// <summary>From the front axle, which is at the car's origin, to the rear axle, m.</summary>
 	[Export]
 	public float Wheelbase = 4.35f;
+
+	/// <summary>Width of the car, m. The driver drifts as far as it leaves room in the lane.</summary>
+	[Export]
+	public float Width = 3.0f;
 
 	public TrafficWaypoint CurrentWaypoint { get; private set; }
 	public TrafficWaypoint TargetWaypoint => _route.Count > 0 ? _route[0] : null;
@@ -62,17 +72,14 @@ public partial class NpcCar : AnimatableBody3D
 	private float _segmentLength;
 	private TrafficSimulator _simulator;
 	private RandomNumberGenerator _rng;
-	private Quaternion _currentRotation;
-	private Quaternion _targetRotation;
 
-	private static readonly Quaternion IdentityQuat = new Quaternion(0, 0, 0, 1);
+	// From the rear to the front axle, without the driver's drift.
+	private Vector3 _direction = Vector3.Forward;
 
 	public override void _Ready()
 	{
 		_rng = new RandomNumberGenerator();
 		_rng.Randomize();
-		_currentRotation = IdentityQuat;
-		_targetRotation = IdentityQuat;
 		Disable();
 	}
 
@@ -133,7 +140,7 @@ public partial class NpcCar : AnimatableBody3D
 
 		_simulator?.Register(this);
 		_active = true;
-		_currentRotation = _targetRotation;
+		_direction = Heading;
 		GlobalTransform = ComputeTransform();
 
 		// Enabled only now: a body that is turned while it is in the physics space sweeps through the
@@ -173,8 +180,6 @@ public partial class NpcCar : AnimatableBody3D
 		_route.Clear();
 		DistanceDriven = 0f;
 		_segmentLength = 0f;
-		_currentRotation = IdentityQuat;
-		_targetRotation = IdentityQuat;
 	}
 
 	public void Disable()
@@ -197,6 +202,7 @@ public partial class NpcCar : AnimatableBody3D
 
 	private void Drive(float distance)
 	{
+		_driver.DriftLimit = ComputeDriftLimit();
 		_driver.Drive(distance);
 		DistanceDriven += distance;
 		while (DistanceDriven >= _segmentLength)
@@ -212,14 +218,23 @@ public partial class NpcCar : AnimatableBody3D
 			StartSegment(DistanceDriven - _segmentLength);
 		}
 
+		// The front axle follows the bends of the lane, and the rear axle rolls after it.
+		_direction = ((_direction * Wheelbase) + (Heading * distance)).Normalized();
 		GlobalTransform = ComputeTransform();
 	}
 
 	/// <summary>Where the driver has steered the car: beside the middle of the lane and turned a little.</summary>
 	private Transform3D ComputeTransform()
 	{
-		Basis lane = ComputeSmoothedBasis(DistanceDriven / _segmentLength);
+		Basis lane = Basis.LookingAt(_direction, Vector3.Up);
 		return new Transform3D(lane * new Basis(Vector3.Up, -_driver.Yaw), RoadPosition + (lane.X * _driver.Offset));
+	}
+
+	/// <summary>How far the driver may leave the middle of the lane, which is narrower beside parked cars, m.</summary>
+	private float ComputeDriftLimit()
+	{
+		float laneWidth = Mathf.Lerp(CurrentWaypoint.LaneWidth, TargetWaypoint.LaneWidth, DistanceDriven / _segmentLength);
+		return Mathf.Clamp((0.5f * (laneWidth - Width)) - EdgeGap, 0.0f, Driver.MaxDrift);
 	}
 
 	/// <summary>
@@ -231,8 +246,6 @@ public partial class NpcCar : AnimatableBody3D
 		DistanceDriven = driven;
 		_segmentLength = Mathf.Max(CurrentWaypoint.GlobalPosition.DistanceTo(TargetWaypoint.GlobalPosition), 0.01f);
 		Heading = CurrentWaypoint.GlobalPosition.DirectionTo(TargetWaypoint.GlobalPosition);
-		_currentRotation = _targetRotation;
-		ComputeTargetRotation();
 	}
 
 	/// <summary>Adds waypoints to the route until it reaches <see cref="LookAhead"/> metres ahead or the road ends.</summary>
@@ -300,24 +313,6 @@ public partial class NpcCar : AnimatableBody3D
 		return cycler.TryGetNeighborChunk(chunk, direction, out HillChunk neighbor)
 			? cycler.FindEntryWaypoint(neighbor, exit.LaneId)
 			: null;
-	}
-
-	private void ComputeTargetRotation()
-	{
-		if (Heading.LengthSquared() < 0.001f)
-		{
-			return;
-		}
-
-		var lookBasis = Basis.LookingAt(Heading, Vector3.Up);
-		_targetRotation = lookBasis.GetRotationQuaternion();
-	}
-
-	private Basis ComputeSmoothedBasis(float t)
-	{
-		var smoothT = Mathf.Min(t * 3.0f, 1.0f);
-		var rotation = _currentRotation.Slerp(_targetRotation, smoothT);
-		return new Basis(rotation);
 	}
 
 	private void SetCollisionEnabled(bool enabled)

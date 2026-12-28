@@ -15,12 +15,14 @@ level.tscn
 │   ├── HillChunk (HillChunk)
 │   │   ├── OncomingEntry       (TrafficWaypoint, spawn, LaneId)
 │   │   ├── OncomingStop        (TrafficWaypoint, stop line)
+│   │   ├── OncomingQuarter     (TrafficWaypoint)
 │   │   ├── OncomingMid         (TrafficWaypoint)
 │   │   ├── OncomingExit        (TrafficWaypoint, LaneId)
 │   │   ├── OutgoingEntry       (TrafficWaypoint, spawn, LaneId)
 │   │   ├── OutgoingMid         (TrafficWaypoint)
 │   │   ├── OutgoingStop        (TrafficWaypoint, stop line)
 │   │   ├── OutgoingExit        (TrafficWaypoint, LaneId)
+│   │   ├── OncomingBend0 …, OutgoingBend0 … (TrafficWaypoint, created by StreetLayout)
 │   │   ├── CrossRightEntry     (TrafficWaypoint, spawn)
 │   │   ├── CrossRightStop      (TrafficWaypoint, stop line)
 │   │   ├── CrossRightCenter    (TrafficWaypoint, branches)
@@ -56,6 +58,7 @@ level.tscn
 - `bool IsStopLine` — cars arriving here check the associated traffic light and stop if red/yellow.
 - `TrafficLight StopLight` — which traffic light this stop line obeys.
 - `string LaneId` — cross-chunk matching key (e.g., "OncomingThru", "OutgoingThru"). Set on boundary waypoints only.
+- `float LaneWidth` — width of the lane here, 6 m by default; between two waypoints it changes evenly. The less room it leaves, the less drivers drift (see [Drivers](#drivers)). `StreetLayout` sets it beside parked cars.
 
 ### NpcCar (`assets/Scripts/NpcCar.cs`)
 
@@ -63,12 +66,13 @@ level.tscn
 
 **Exports:**
 - `float FrontLength`, `float RearLength` — distance from the car's origin to its front and rear bumper. The origin is near the front axle. All gaps are measured between bumpers, so a scene with another car model needs its own values; `tools/traffic_check.gd` prints the measured ones.
-- `float Wheelbase` — distance from the front axle, at the origin, to the rear axle. The car turns by it when it drifts.
+- `float Wheelbase` — distance from the front axle, at the origin, to the rear axle. The car turns by it when it drifts and in the bends of its lane.
+- `float Width` — width of the car. It decides how far the driver can drift in a lane.
 
 **Key mechanics:**
 - Plans its route 80 m ahead (`Route`), across chunk borders, and picks the branches while planning
 - Changes its speed each physics step by `TrafficSimulator.ChooseAcceleration()` and moves along the lane to `TargetWaypoint`, up to 1.2 m to the side of its middle (see [Drivers](#drivers))
-- Rotation smoothed via quaternion Slerp between segment orientations
+- The front axle follows the lane, and the rear axle rolls after it (`Drive`). So the car turns within a few metres after a bend and its rear does not swing out of the lane, into parked cars
 - On arrival at a waypoint it goes on to the next one of the route. At the end of the route → `CarReachedSink` (return to pool)
 - `TryActivate()` places the car in the traffic, or returns false if there is no room
 
@@ -125,20 +129,23 @@ Cars check lights via the `TrafficWaypoint.StopLight` reference — the controll
 
 ## Waypoint Graph Layout Per Chunk
 
+These are the places in the scene. `StreetLayout` moves the waypoints of the two lanes along the street to the side, to where the lanes run past the parked cars, and puts further ones into the bends (see [street-layout.md](street-layout.md#lanes)). At both ends of the chunk the lanes stay where the scene has them.
+
 ### Oncoming lane (X=3, cars travel high Z → low Z)
 ```
-OncomingEntry (3, -28, 122)  [spawn, LaneId="OncomingThru"]
-  → OncomingStop (3, -29, 115)  [stop line, IncomingStraightTrafficSignal]
-    → OncomingMid (3, -14, 50)
-      → OncomingExit (3, 1, 0)  [LaneId="OncomingThru", cross-chunk exit]
+OncomingEntry (3, -29, 122)  [spawn, LaneId="OncomingThru"]
+  → OncomingStop (3, -29, 119)  [stop line, IncomingStraightTrafficSignal]
+    → OncomingQuarter (3, -29, 95)
+      → OncomingMid (3, -15, 50)
+        → OncomingExit (3, 0, 0)  [LaneId="OncomingThru", cross-chunk exit]
 ```
 
 ### Outgoing lane (X=-3, cars travel low Z → high Z)
 ```
-OutgoingEntry (-3, 1, 0)  [spawn, LaneId="OutgoingThru"]
-  → OutgoingMid (-3, -14, 50)
-    → OutgoingStop (-3, -27, 95)  [stop line, OutgoingStraightTrafficSignal]
-      → OutgoingExit (-3, -28, 122)  [LaneId="OutgoingThru", cross-chunk exit]
+OutgoingEntry (-3, 0, 0)  [spawn, LaneId="OutgoingThru"]
+  → OutgoingMid (-3, -15, 50)
+    → OutgoingStop (-3, -27, 90)  [stop line, OutgoingStraightTrafficSignal]
+      → OutgoingExit (-3, -29, 122)  [LaneId="OutgoingThru", cross-chunk exit]
 ```
 
 ### Cross-traffic from right (traveling -X, Z≈107)
@@ -203,6 +210,7 @@ A car must not appear on top of the player. Two rules see to it:
 Cars that hold the middle of the lane at a constant speed leave a corridor of 3 m between the lanes that is always free. `Driver` takes that certainty away:
 
 - **Drift:** the front axle moves smoothly between random positions up to 1.2 m to either side of the middle of the lane. The free corridor varies between about 0.5 m, less than the rider's width of 1 m, and 5.4 m.
+- **Narrow lanes:** a car drifts only as far as the lane leaves 0.3 m to its edges (`EdgeGap`): 1.2 m to either side on a lane of 6 m, 0.4 m on one of 4.4 m beside cars parked at a right angle. In a bend of the lane the corners of a car swing out by up to 0.05 m past the edge.
 - **Speed:** the cruise speed moves between random values up to 20 % above and below the car's own.
 - **Temper:** each driver uses between half and all of these limits.
 
@@ -236,7 +244,7 @@ Car._PhysicsProcess()
   └─ From the second step on: visible
   └─ Extend the route to 80 m
   └─ Simulator.ChooseAcceleration() → new speed
-  └─ Advance along the segment, lerp position, slerp rotation, add the driver's drift
+  └─ Advance along the segment, let the rear axle follow, add the driver's drift
   └─ On arrival: next waypoint of the route
 
 Car reaches the end of the route
@@ -268,6 +276,8 @@ Player respawn → TrafficPool.ReturnAll()
 | `MaxJoinBraking` | 1.5 m/s² | TrafficSimulator | Braking that a spawned car may cause |
 | `MinJoinSpeed` | 7.0 m/s | NpcCar | Lowest speed at which a car is spawned |
 | `MaxDrift` | 1.2 m | Driver | Largest distance to the middle of the lane; must stay below 1.5 m |
+| `LaneWidth` | 6.0 m | TrafficWaypoint | Width of the lane; `StreetLayout` narrows it beside parked cars |
+| `EdgeGap` | 0.3 m | NpcCar | Room that drivers leave to the edges of the lane |
 | `MaxSpeedChange` | 0.2 | Driver | Largest change of the cruise speed, as a share of it |
 | `Calmest` | 0.5 | Driver | Share of both limits that the calmest driver uses |
 | `MinDriftDuration`, `MaxDriftDuration` | 1.6 s, 3.2 s | Driver | Time for a drift by `MaxDrift`; shorter is more abrupt |
@@ -278,9 +288,9 @@ Player respawn → TrafficPool.ReturnAll()
 
 ## Verification
 
-`dotnet test tests/Traffic.Tests` tests `CarFollowing`, `Driver` and `SpawnClearance` without the engine: headway, queues, stops at a line, limits and smoothness of the drift, distances with restless drivers, places near the player.
+`dotnet test tests/Traffic.Tests` tests `CarFollowing`, `Driver` and `SpawnClearance` without the engine: headway, queues, stops at a line, limits and smoothness of the drift, also on a narrow lane, distances with restless drivers, places near the player.
 
-`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: overlaps, gaps, headways, trains, jumps, braking, red lights, standing times, how far cars leave the straight line they were on 2 s before, and how far from the board they appear. With `ride` it moves the board down the street, so that chunks are recycled. One run takes about 25 s:
+`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: overlaps, gaps, headways, trains, jumps, braking, red lights, standing times, how far cars leave the straight line they were on 2 s before, how close they come to the edges of their lanes and to parked cars, and how far from the board they appear. With `ride` it moves the board down the street, so that chunks are recycled. One run takes about 25 s:
 
 ```bash
 godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride seed=1
@@ -305,7 +315,8 @@ godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride
 | `assets/Scenes/traffic_signal.tscn` | Signal scene: Node3D + BoxMesh + TrafficLight script |
 | `assets/Scripts/ChunkCycler.cs` | Chunk recycler: creates simulator, FindEntryWaypoint() |
 | `assets/Scripts/HillChunk.cs` | Chunk container: spawner export, traffic initialization |
-| `assets/Scenes/HillChunk.tscn` | Chunk scene: 14 waypoints, intersection, traffic signals |
+| `assets/Scenes/HillChunk.tscn` | Chunk scene: 17 waypoints, intersection, traffic signals |
+| `assets/Scripts/Street/StreetLayout.cs` | Parked cars, and the lanes past them ([street-layout.md](street-layout.md)) |
 | `assets/Scenes/level.tscn` | Level root: TrafficPool, ChunkCycler wiring |
 | `tests/Traffic.Tests` | Tests of `CarFollowing`, `Driver` and `SpawnClearance` |
 | `tools/traffic_check.gd` | Headless check of the spacing and the appearance of the cars in the level |

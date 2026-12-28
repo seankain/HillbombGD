@@ -31,6 +31,21 @@ namespace HillBomb3d.Traffic.Tests
 		}
 
 		[Fact]
+		public void DriftsLess_WhereTheLaneIsNarrow()
+		{
+			foreach (Driver driver in CreateDrivers(10.0f))
+			{
+				driver.Drive(100.0f);
+				driver.DriftLimit = 0.4f;
+				for (int i = 0; i < 60 * 60; i++)
+				{
+					driver.Drive(10.0f * Step);
+					Assert.InRange(driver.Offset, -0.4f, 0.4f);
+				}
+			}
+		}
+
+		[Fact]
 		public void PointsWhereItDrifts()
 		{
 			float sameWay = 0.0f;
