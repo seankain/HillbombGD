@@ -156,7 +156,7 @@ godot --headless --path . --fixed-fps 60 -s res://tools/street_check.gd
 | Hits at 7.6 and 10.6 m/s on the side, the rear and the front of a car | crash in the step of the hit; the board stays in front of the car, on the road |
 | Hits at 2.4 and 2.5 m/s | no crash; the board stands still, and 3 s after the rider starts to turn away it is 9.6 m off |
 | Ride 0.7 m beside a row of 12 cars at up to 17.6 m/s | no contact |
-| Traffic, 8 runs of 240 s | no car touches another or a parked one, 0.29 m at the least; the corners swing out of the lane by at most 0.05 m, in its bends |
+| Traffic, 10 runs of 240 s | no car touches another or a parked one, 0.31 m at the least; the corners swing out of the lane by at most 0.02 m, in its bends |
 
 ## Not covered
 

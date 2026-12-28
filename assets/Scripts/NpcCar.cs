@@ -4,6 +4,10 @@ using HillBomb3d.Traffic;
 
 public delegate void CarReachedSinkEventHandler(NpcCar car);
 
+/// <summary>
+/// A car of the traffic. It drives along the <see cref="TrafficWaypoint"/>s, which lie on the road. Its
+/// origin is the point of the road below the middle of the front axle.
+/// </summary>
 public partial class NpcCar : AnimatableBody3D
 {
 	/// <summary>
@@ -23,15 +27,15 @@ public partial class NpcCar : AnimatableBody3D
 
 	/// <summary>From the car's origin to its front bumper, m. The distance to other cars depends on it.</summary>
 	[Export]
-	public float FrontLength = 1.8f;
+	public float FrontLength = 1.63f;
 
 	/// <summary>From the car's origin to its rear bumper, m. The distance to other cars depends on it.</summary>
 	[Export]
-	public float RearLength = 5.8f;
+	public float RearLength = 5.93f;
 
-	/// <summary>From the front axle, which is at the car's origin, to the rear axle, m.</summary>
+	/// <summary>From the front axle, which is above the car's origin, to the rear axle, m.</summary>
 	[Export]
-	public float Wheelbase = 4.35f;
+	public float Wheelbase = 4.36f;
 
 	/// <summary>Width of the car, m. The driver drifts as far as it leaves room in the lane.</summary>
 	[Export]
@@ -66,6 +70,10 @@ public partial class NpcCar : AnimatableBody3D
 	public event CarReachedSinkEventHandler CarReachedSink;
 
 	private readonly List<TrafficWaypoint> _route = new();
+
+	// The ways between the waypoints that the car has passed, the last one at the end, as far back as
+	// the rear axle is. Not the waypoints themselves, because they move with their chunk.
+	private readonly List<Vector3> _passed = new();
 	private Driver _driver;
 	private bool _active;
 	private bool _hasStepped;
@@ -140,7 +148,9 @@ public partial class NpcCar : AnimatableBody3D
 
 		_simulator?.Register(this);
 		_active = true;
-		_direction = Heading;
+		_passed.Clear();
+		_passed.Add(startWaypoint.Approach.IsZeroApprox() ? Heading : startWaypoint.Approach);
+		TurnTo(Heading);
 		GlobalTransform = ComputeTransform();
 
 		// Enabled only now: a body that is turned while it is in the physics space sweeps through the
@@ -178,6 +188,7 @@ public partial class NpcCar : AnimatableBody3D
 		_driver = null;
 		CurrentWaypoint = null;
 		_route.Clear();
+		_passed.Clear();
 		DistanceDriven = 0f;
 		_segmentLength = 0f;
 	}
@@ -213,22 +224,57 @@ public partial class NpcCar : AnimatableBody3D
 				return;
 			}
 
+			// At the end of a way that is longer than the wheelbase, the rear axle has left those before it.
+			if (_segmentLength >= Wheelbase)
+			{
+				_passed.Clear();
+			}
+
+			_passed.Add(Heading * _segmentLength);
 			CurrentWaypoint = _route[0];
 			_route.RemoveAt(0);
 			StartSegment(DistanceDriven - _segmentLength);
 		}
 
 		// The front axle follows the bends of the lane, and the rear axle rolls after it.
-		_direction = ((_direction * Wheelbase) + (Heading * distance)).Normalized();
+		TurnTo((_direction * Wheelbase) + (Heading * distance));
 		GlobalTransform = ComputeTransform();
 	}
 
 	/// <summary>Where the driver has steered the car: beside the middle of the lane and turned a little.</summary>
 	private Transform3D ComputeTransform()
 	{
-		Basis lane = Basis.LookingAt(_direction, Vector3.Up);
-		return new Transform3D(lane * new Basis(Vector3.Up, -_driver.Yaw), RoadPosition + (lane.X * _driver.Offset));
+		// A street is level across. So the front axle stays on the road when it moves that way, and a car
+		// that changes to the side on a slope leans with the road.
+		Vector3 across = Mathf.Abs(_direction.X) < Mathf.Abs(_direction.Z) ? Vector3.Right : Vector3.Back;
+		Vector3 up = across.Cross(_direction);
+		Basis lane = Basis.LookingAt(_direction, up.Y > 0.0f ? up : -up);
+		Vector3 drift = across * (_driver.Offset / across.Dot(lane.X));
+		return new Transform3D(lane * new Basis(Vector3.Up, -_driver.Yaw), RoadPosition + drift);
 	}
+
+	/// <summary>
+	/// Turns the car to a direction, with the rear axle at the height of the road that it has passed.
+	/// </summary>
+	private void TurnTo(Vector3 direction)
+	{
+		Vector3 fromRear = direction.Normalized() * Wheelbase;
+		float length = LengthAlongStreet(fromRear);
+		float rise = 0.0f;
+		Vector3 way = Heading * DistanceDriven;
+		for (int i = _passed.Count - 1; i >= 0 && LengthAlongStreet(way) < length; i--)
+		{
+			length -= LengthAlongStreet(way);
+			rise += way.Y;
+			way = _passed[i];
+		}
+
+		rise += way.Y * length / LengthAlongStreet(way);
+		_direction = (fromRear with { Y = rise }).Normalized();
+	}
+
+	// The streets run along the axes of the chunks, and no lane is far off that direction.
+	private static float LengthAlongStreet(Vector3 way) => Mathf.Max(Mathf.Abs(way.X), Mathf.Abs(way.Z));
 
 	/// <summary>How far the driver may leave the middle of the lane, which is narrower beside parked cars, m.</summary>
 	private float ComputeDriftLimit()

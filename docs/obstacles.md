@@ -260,4 +260,4 @@ With an obstacle at every point, the pedestrians' path along the whole right sid
 
 - The navigation mesh is baked when a chunk is placed. Pedestrians do not walk around an obstacle knocked into their way; they push it aside.
 - The contact with the board is an impulse per step. During a hit the rider's capsule overlaps the obstacle by up to 0.36 m for about 0.2 s.
-- A car can press an obstacle through the street where the slope meets the intersection, or push it over the edge of the level: of 30 bins put into the lanes, 2 to 5 and 3 to 5 in 40 s. It falls until its chunk is recycled.
+- A car can push an obstacle over the edge of the level: of 30 bins put into the lanes, 3 to 7 in 40 s. It falls until its chunk is recycled.

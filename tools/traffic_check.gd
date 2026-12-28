@@ -11,6 +11,7 @@ extends SceneTree
 ## - cars do not drive in trains;
 ## - cars do not jump, not even when they appear, and they brake and accelerate no harder than a car can;
 ## - no car passes a red light;
+## - the wheels of the cars stay on the road, also where the slope begins and ends;
 ## - cars do not drive as if on rails: in LOOKAHEAD seconds they leave the straight line they were
 ##   on, but they stay in the lane, which bends and narrows beside parked cars;
 ## - no car touches a parked one;
@@ -30,6 +31,9 @@ const RIDE_SPEED := 18.0 # m/s
 const RIDE_SLOPE := 29.245 / 123.68 # of the chunks, start to end
 const CHUNK_LENGTH := 123.68 # m
 const MAX_SWING := 0.1 # m, by which the front of a car may swing out of its lane in a bend
+const MAX_WHEEL_GAP := 0.15 # m, above or below the road, where the slope begins or ends below a car turned by 20 degrees
+const USUAL_WHEEL_GAP := 0.03 # m, for 95 % of the wheels
+const ROAD_MIN_NORMAL_Y := 0.9
 
 const LANE_OFFSET := 3.0 # m across, at most, between cars in the same lane
 const MIN_GAP := 1.5 # m, bumper to bumper
@@ -60,12 +64,14 @@ var cars: Array[Node3D] = []
 var front := 0.0 # m, from the origin of a car to its front bumper
 var rear := 0.0
 var half_width := 0.0
+var wheels: Array[Vector3] = [] # from the origin of a car to where its tyres touch the road
+var bodies: Array[RID] = [] # of the cars and the board
 
 var last_position := {}
 var last_sample := {}
 var last_speed := {}
 var last_passed := {}
-var passed_before := {} # the waypoint before the last one
+var passed_before := {} # some waypoints before the last one, as far back as a car is long
 var standing := {}
 var appeared: Array[Node3D] = [] # since the last physics step
 
@@ -95,6 +101,7 @@ var edge_gap := INF # m, from a car to the edge of its lane
 var parked := {} # by chunk, what its parked cars take up of the ground, and where the chunk was then
 var parked_gap := INF
 var passes := 0 # of parked cars, in samples
+var wheel_gaps: Array[float] = [] # m, between wheels and road
 var crossing_samples := 0
 var longest_queue := 0
 var speeds := 0.0
@@ -154,6 +161,8 @@ func start() -> void:
 	for car: Node3D in level.get_node("TrafficPool").get_children():
 		cars.append(car)
 		car.visibility_changed.connect(forget.bind(car))
+		bodies.append((car as CollisionObject3D).get_rid())
+	bodies.append(board.get_rid())
 	measure_body(cars[0])
 
 	# The game draws these seeds by the clock.
@@ -170,10 +179,13 @@ func start() -> void:
 func measure_body(car: Node3D) -> void:
 	var to_car := car.global_transform.affine_inverse()
 	for mesh: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
-		extend_body(to_car * mesh.global_transform * mesh.get_aabb())
+		var box := to_car * mesh.global_transform * mesh.get_aabb()
+		extend_body(box)
+		if mesh.name.begins_with("Tire"):
+			wheels.append(Vector3(box.get_center().x, box.position.y, box.get_center().z))
 	for shape: CollisionShape3D in car.find_children("*", "CollisionShape3D", true, false):
 		extend_body(to_car * shape.global_transform * shape.shape.get_debug_mesh().get_aabb())
-	print("car: %.2f m ahead of its origin, %.2f m behind, %.2f m wide" % [front, rear, half_width * 2.0])
+	print("car: %.2f m ahead of its origin, %.2f m behind, %.2f m wide, %d wheels" % [front, rear, half_width * 2.0, wheels.size()])
 
 
 func extend_body(box: AABB) -> void:
@@ -236,6 +248,7 @@ func _after_physics_step() -> void:
 		measure_drift(car, speed[car])
 		measure_edge_gap(car)
 		measure_parked_gap(car)
+		measure_wheels(car)
 		if absf(heading(car).x) > 0.7:
 			crossing_samples += 1
 	samples += 1
@@ -265,9 +278,11 @@ func measure_drift(car: Node3D, speed: float) -> void:
 ## of the lane before the last waypoint, or already in the one behind the next.
 func measure_edge_gap(car: Node3D) -> void:
 	var way: Array[Node3D] = [car.get("CurrentWaypoint"), car.get("TargetWaypoint")]
-	# The chunk behind a car can have been moved to the front.
-	if passed_before.has(car) and passed_before[car].global_position.distance_to(way[0].global_position) < CHUNK_LENGTH:
-		way.push_front(passed_before[car])
+	for before: Node3D in passed_before.get(car, []):
+		# The chunk behind a car can have been moved to the front.
+		if before.global_position.distance_to(way[0].global_position) > CHUNK_LENGTH:
+			break
+		way.push_front(before)
 	if not (way[-1].get("NextWaypoints") as Array).is_empty():
 		way.append(way[-1].get("NextWaypoints")[0])
 	for corner in corners(car):
@@ -302,6 +317,18 @@ func measure_parked_gap(car: Node3D) -> void:
 			parked_gap = minf(parked_gap, apart)
 
 
+## How far the wheels of a car are above or below the road.
+func measure_wheels(car: Node3D) -> void:
+	for wheel in wheels:
+		var at := car.to_global(wheel)
+		var query := PhysicsRayQueryParameters3D.create(at + 2.0 * Vector3.UP, at + 20.0 * Vector3.DOWN)
+		query.exclude = bodies
+		var road := root.world_3d.direct_space_state.intersect_ray(query)
+		# Behind the first chunk and beyond the last one is nothing, or the steep end of a slab.
+		if not road.is_empty() and road["normal"].y > ROAD_MIN_NORMAL_Y:
+			wheel_gaps.append(absf(at.y - road["position"].y))
+
+
 ## The corners of the ground below the parked cars of a street, seen from above. Each car has two
 ## collision hulls, the one of its body first.
 func parked_cars(street: Node3D) -> Array:
@@ -320,7 +347,7 @@ func parked_cars(street: Node3D) -> Array:
 func watch_light(car: Node3D) -> void:
 	var passed: Node = car.get("CurrentWaypoint")
 	if last_passed.get(car, passed) != passed:
-		passed_before[car] = last_passed[car]
+		passed_before[car] = ([last_passed[car]] + passed_before.get(car, [])).slice(0, 4)
 		if passed.get("IsStopLine") and passed.get("StopLight") != null:
 			lines_passed += 1
 			if (passed.get("StopLight") as Node).get("State") == RED:
@@ -461,6 +488,9 @@ func finish() -> void:
 	# Mostly the work of the lights, so it is no measure of the drivers.
 	print("        and %.2f m along it at the median, %.2f m for 25 %%, %.2f m for 5 %%" % [
 		share(speed_errors, 0.5), share(speed_errors, 0.25), share(speed_errors, 0.05)])
+	wheel_gaps.sort()
+	check("%d wheels: %.3f m off the road at the most, %.3f m for 5 %%" % [wheel_gaps.size(), share(wheel_gaps, 0.0), share(wheel_gaps, 0.05)],
+		not wheel_gaps.is_empty() and share(wheel_gaps, 0.0) < MAX_WHEEL_GAP and share(wheel_gaps, 0.05) < USUAL_WHEEL_GAP)
 	check("cars stayed %.2f m away from the edges of their lanes at the least" % edge_gap, edge_gap > -MAX_SWING)
 	check("they passed parked cars at %.2f m at the least" % parked_gap if passes > 0 else "they passed no parked car", parked_gap > 0.0)
 	check("longest stand %.1f s; longest standing queue %d cars" % [longest_stand, longest_queue], longest_stand <= MAX_STANDING)
