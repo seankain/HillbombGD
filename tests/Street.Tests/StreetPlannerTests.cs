@@ -14,6 +14,16 @@ namespace HillBomb3d.Street.Tests
 		private static readonly RowSpec _parallel = new(ParkingKind.Parallel, 0f, 1000f);
 		private static readonly RowSpec _perpendicular = new(ParkingKind.Perpendicular, 30f, 1000f);
 
+		// The vehicles of HillChunk.tscn.
+		private static readonly VehicleSize[] _vehicles =
+		[
+			new(5.29f, 2.08f),
+			new(4.9f, 1.96f),
+			new(4.29f, 1.93f),
+			new(4.5f, 2.01f),
+			new(5.25f, 2f),
+		];
+
 		// The street of HillChunk.tscn.
 		private static readonly StreetSpec _street = CreateStreet(0.5f, 1f);
 
@@ -38,8 +48,7 @@ namespace HillBomb3d.Street.Tests
 				HalfWidth = 7.2f,
 				LaneWidth = 6f,
 				LanesEnd = 124.4f,
-				CarLength = 5.29f,
-				CarWidth = 2.08f,
+				Vehicles = _vehicles,
 				MinOccupancy = minOccupancy,
 				MaxOccupancy = maxOccupancy,
 				PaintCount = 8,
@@ -65,8 +74,9 @@ namespace HillBomb3d.Street.Tests
 		private static (float FromX, float ToX, float From, float To) Extent(ParkedCar car)
 		{
 			(float sin, float cos) = MathF.SinCos(car.TurnDeg * MathF.PI / 180f);
-			float x = 0.5f * ((MathF.Abs(sin) * _street.CarLength) + (MathF.Abs(cos) * _street.CarWidth));
-			float z = 0.5f * ((MathF.Abs(cos) * _street.CarLength) + (MathF.Abs(sin) * _street.CarWidth));
+			(float length, float width) = _vehicles[car.Vehicle];
+			float x = 0.5f * ((MathF.Abs(sin) * length) + (MathF.Abs(cos) * width));
+			float z = 0.5f * ((MathF.Abs(cos) * length) + (MathF.Abs(sin) * width));
 			return (car.X - x, car.X + x, car.Position - z, car.Position + z);
 		}
 
@@ -218,6 +228,60 @@ namespace HillBomb3d.Street.Tests
 				.SelectMany(seed => Plan(_patterns["parallel, both sides"], (uint)seed).Cars).Select(car => car.Paint);
 
 			Assert.Equal(Enumerable.Range(0, _street.PaintCount), paints.Distinct().Order());
+		}
+
+		[Fact]
+		public void VehiclesAreEquallyLikely()
+		{
+			int[] vehicles = Enumerable.Range(0, Seeds)
+				.SelectMany(seed => Plan(_patterns["parallel, both sides"], (uint)seed).Cars).Select(car => car.Vehicle).ToArray();
+
+			for (int i = 0; i < _vehicles.Length; i++)
+			{
+				Assert.InRange((double)vehicles.Count(vehicle => vehicle == i) / vehicles.Length, 0.17, 0.23);
+			}
+		}
+
+		[Theory]
+		[InlineData("parallel, both sides")]
+		[InlineData("perpendicular, oncoming side")]
+		[InlineData("perpendicular, outgoing side")]
+		public void EachVehicleStandsCloseToTheKerb(string name)
+		{
+			ParkedCar[] cars = Enumerable.Range(0, Seeds).SelectMany(seed => Plan(_patterns[name], (uint)seed).Cars).ToArray();
+			for (int i = 0; i < _vehicles.Length; i++)
+			{
+				// Short vehicles do not stand in the middle of a stall that has room for the largest.
+				Assert.All(cars.Where(car => car.Vehicle == i), car =>
+				{
+					(float fromX, float toX, _, _) = Extent(car);
+					Assert.InRange(_street.HalfWidth - MathF.Max(toX, -fromX), StreetPlanner.KerbGap, 0.36f);
+				});
+			}
+		}
+
+		[Fact]
+		public void StallsHaveRoomForTheLargestVehicle()
+		{
+			// The longest vehicle is not the widest one.
+			var street = new StreetSpec
+			{
+				HalfWidth = 7.2f,
+				LaneWidth = 6f,
+				LanesEnd = 124.4f,
+				Vehicles = [new VehicleSize(5f, 1.8f), new VehicleSize(4f, 2f)],
+				MinOccupancy = 1f,
+				MaxOccupancy = 1f,
+				PaintCount = 1,
+				Bays = [new BaySpec(StreetSide.Oncoming, 40f, 60f)],
+			};
+			StallGroup alongTheKerb = Assert.Single(Plan(_patterns["parallel, oncoming side"], 1, street).Stalls);
+			StallGroup atARightAngle = Assert.Single(Plan(_patterns["perpendicular, oncoming side"], 1, street).Stalls);
+
+			Assert.InRange(alongTheKerb.StallLength, 5f, 6f);
+			Assert.InRange(alongTheKerb.Depth, 2f, 3f);
+			Assert.InRange(atARightAngle.StallLength, 2f, 3f);
+			Assert.InRange(atARightAngle.Depth, 5f, 6f);
 		}
 
 		[Fact]

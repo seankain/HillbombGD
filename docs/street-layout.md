@@ -23,7 +23,7 @@ Left and right are those of the rider going down the hill: left is +X, the side 
 | 7 | Perpendicular, left, then right | 1 | 7 % | 9 | 4.36 m | 2.8 m to either side |
 | 8 | Perpendicular, right, then left | 1 | 7 % | 9 | 4.36 m | 2.8 m to either side |
 
-The cars of the traffic are 3 m wide. For each bay the draw takes a share between 50 and 100 %, and each of its stalls is taken with this probability. It also decides the place of each car in its stall, its turn, its paint and, at a right angle, whether it has been parked backward (20 %).
+The cars of the traffic are 3 m wide. For each bay the draw takes a share between 50 and 100 %, and each of its stalls is taken with this probability. It also decides which vehicle each car is, its place in its stall, its turn, its paint and, at a right angle, whether it has been parked backward (20 %).
 
 ## Overview
 
@@ -35,7 +35,7 @@ level.tscn
         ├── OncomingBend0 …, OutgoingBend0 … (TrafficWaypoint, created at runtime)
         └── StreetLayout (StreetLayout, Patterns = [8 StreetPattern])
             ├── OncomingBay0 … 2, OutgoingBay0 … 2 (ParkingBay)
-            ├── Car, Tire … (MultiMeshInstance3D, created at runtime)
+            ├── ParkedCarCar, ParkedSedanCar, ParkedSedanTire … (MultiMeshInstance3D, created at runtime)
             ├── ParkedCars (StaticBody3D, created at runtime)
             └── CentreLine, Stalls (MultiMeshInstance3D, created at runtime)
 ```
@@ -51,8 +51,8 @@ level.tscn
 | `assets/Scripts/Street/ParkedCarBatch.cs` | draws the parked cars and builds their collision |
 | `assets/Scripts/Street/RoadLines.cs` | paints lines on the road |
 | `assets/Scripts/HillChunk.cs`, `ChunkCycler.cs` | `RegenerateStreet`, `PlaceContent`: a new layout for every placement of a chunk |
-| `assets/models/Environment/Vehicles/ParkedCar.tscn` | the parked car |
-| `assets/materials/vehicle_paint.gdshader`, `toon_parked_car.tres` | its paint |
+| `assets/models/Environment/Vehicles/Parked*.tscn` | the parked vehicles ([vehicles.md](vehicles.md)) |
+| `assets/materials/vehicle_paint.gdshader`, `toon_parked_car.tres` | their paint |
 | `assets/materials/centre_line.tres` | the line between the lanes |
 | `tests/Street.Tests` | tests of `StreetPlanner` |
 | `tools/street_check.gd` | headless check |
@@ -106,10 +106,11 @@ The double yellow line between the lanes ends 95 m down the street, before the c
 
 ## Parked cars
 
-`ParkedCar.tscn` is the car of the traffic at 0.7 of its size: 5.29 × 2.08 m, about the size of a real saloon. The car of the traffic is 7.56 m long; at a right angle to the kerb it would take more than half of the road.
+Five vehicles are parked, each equally likely: a sedan, a crossover, a cargo van and a pickup ([vehicles.md](vehicles.md)), and `ParkedCar.tscn`, the car of the traffic at 0.7 of its size: 5.29 × 2.08 m, about the size of a real saloon. The car of the traffic is 7.56 m long; at a right angle to the kerb it would take more than half of the road.
 
-- **Drawing:** one `MultiMesh` per mesh of the scene. The colour of an instance is the paint, one of `Paints`; `vehicle_paint.gdshader` puts it in place of the palette cell of the car's body. The renderer converts instance colours from sRGB, so `Paints` holds the colours as the inspector shows them.
-- **Collision:** a hull for the body and one for the cabin, from the boxes of the scene, in one `StaticBody3D` on layer 1. The upper side of a car on the slope of 17° leans back to 73°. The board takes surfaces up to 70° for floor (`floor_max_angle`); with a limit of 75° it would roll up the car.
+- **Stalls:** all have room for the longest and the widest vehicle, 5.29 m and 2.08 m. Each vehicle keeps its distance to the kerb by its own size, so the short ones reach less far into the street.
+- **Drawing:** one `MultiMesh` per mesh of each scene, 13 for the five vehicles. Wheels that share a mesh share one. The colour of an instance is the paint, one of `Paints`; `vehicle_paint.gdshader` puts it in place of the palette cell of the car's body. The renderer converts instance colours from sRGB, so `Paints` holds the colours as the inspector shows them.
+- **Collision:** a hull for the body and one for the cabin, from the boxes of its scene, in one `StaticBody3D` on layer 1. The upper side of a car on the slope of 17° leans back to 73°. The board takes surfaces up to 70° for floor (`floor_max_angle`); with a limit of 75° it would roll up the car.
 - **Pool:** nodes and shapes are created up to the largest number of cars the chunk has had, then reused. Unused shapes lie 500 m below the street, because `Disabled` must not be changed inside a physics callback.
 
 The contact with the board is that with any fixed obstacle: a crash from 6.0 m/s along the contact normal, below it the car stops the board, and at its edge the board slides past (see [obstacles.md](obstacles.md#static-obstacles)). The ragdoll, the loose board and movable obstacles collide with the cars too.
@@ -122,6 +123,7 @@ The contact with the board is that with any fixed obstacle: a crash from 6.0 m/s
 |---|---|---|
 | `Patterns` | 8 | A pattern with twice the `Weight` is drawn twice as often; without any pattern the street stays free |
 | `MinOccupancy`, `MaxOccupancy` | 0.5, 1 | Share of the stalls that is taken, drawn for each bay |
+| `ParkedCars` | 5 scenes | Each is equally likely; the largest decides the size of the stalls |
 | `Paints` | 8 colours | Each is equally likely |
 | `OncomingLane`, `OutgoingLane` | | The waypoints of the lanes, in driving order |
 | `HalfWidth` | 7.2 m | From the middle of the street to the kerb |
@@ -132,13 +134,13 @@ The contact with the board is that with any fixed obstacle: a crash from 6.0 m/s
 
 **Another bay:** add a `ParkingBay` below `StreetLayout`, keep clear of driveways, rails and obstacle points on the road, and run `tools/street_check.gd`.
 
-**Another car:** set `ParkedCar` to one of the scenes in [vehicles.md](vehicles.md), or create a scene like `ParkedCar.tscn`. The origin lies on the ground below the middle of the car, the front points to +Z, and the collision shapes are boxes, whose size also decides that of the stalls. A model that uses another cell of the palette for its paint needs `paint_cell` in its material.
+**Another vehicle:** create a scene like `ParkedCar.tscn` and add it to `ParkedCars`. The origin lies on the ground below the middle of the car, the front points to +Z, and the collision shapes are boxes, whose size also decides that of the stalls. Keep it below 5.35 m: with a longer one, the bays of 12.5 m hold one car along the kerb instead of two. A model that uses another cell of the palette for its paint needs `paint_cell` in its material.
 
 ## Verification
 
-`dotnet test tests/Street.Tests` tests `StreetPlanner` without the engine: stalls, gaps, occupancy, turns, lanes, repeatability and the rejected patterns (52 cases).
+`dotnet test tests/Street.Tests` tests `StreetPlanner` without the engine: stalls, gaps, occupancy, turns, lanes, vehicles, repeatability and the rejected patterns (57 cases).
 
-`tools/street_check.gd` lays out a chunk of `level.tscn` from many seeds, with its obstacles, and checks patterns, cars, lanes and repeatability. Then it lets boards roll into parked cars, fast and slowly, and past a row of them. It exits with code 1 if one of its 27 checks fails and takes about 10 s:
+`tools/street_check.gd` lays out a chunk of `level.tscn` from many seeds, with its obstacles, and checks patterns, vehicles, cars, lanes and repeatability. Then it lets boards roll into parked cars, fast and slowly, and past a row of them. It exits with code 1 if one of its 28 checks fails and takes about 10 s:
 
 ```
 godot --headless --path . --fixed-fps 60 -s res://tools/street_check.gd
@@ -150,16 +152,16 @@ godot --headless --path . --fixed-fps 60 -s res://tools/street_check.gd
 |---|---|
 | Patterns, 1000 chunk seeds | each at most 1.4 percentage points off its weight |
 | Layouts, 150 chunk seeds | 141 different; all the same in a second round, which creates no nodes |
-| Parked cars in them | 962, at most 12 on a street and 0.002 m off the road; none touches another car, the kerb, the rail or an obstacle |
+| Parked cars in them | 973, at most 13 on a street and 0.002 m off the road; 180 to 204 of each vehicle; none touches another car, the kerb, the rail or an obstacle |
 | Lanes in them | at least 4.35 m wide and clear; the ends at most 0.006 m from where the scene has them |
-| Time for a layout | 0.5–0.7 ms at the median, 25 ms for the first one, which creates the nodes |
+| Time for a layout | 0.4 ms at the median; the first one of a chunk, which creates the nodes, takes about 4 ms, and about 65 ms at the start of the game |
 | Hits at 7.6 and 10.6 m/s on the side, the rear and the front of a car | crash in the step of the hit; the board stays in front of the car, on the road |
 | Hits at 2.4 and 2.5 m/s | no crash; the board stands still, and 3 s after the rider starts to turn away it is 9.6 m off |
-| Ride 0.7 m beside a row of 12 cars at up to 17.6 m/s | no contact |
+| Ride 0.7 m beside a row of 8 cars at up to 16.8 m/s | no contact |
 | Traffic, 10 runs of 240 s | no car touches another or a parked one, 0.31 m at the least; the corners swing out of the lane by at most 0.02 m, in its bends |
 
 ## Not covered
 
-- All parked cars are of one model, and none of them moves off or opens a door.
+- No parked car moves off or opens a door.
 - The board cannot grind on a car.
 - The traffic follows its lanes and does not look for parked cars. If a lane led through one, so would the traffic.

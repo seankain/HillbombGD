@@ -31,6 +31,10 @@
 [ext_resource type="Script" uid="uid://d4aqiuldlyngn" path="res://assets/Scripts/Street/StreetPattern.cs" id="38_pattern"]
 [ext_resource type="Script" uid="uid://bbcyn6eubv253" path="res://assets/Scripts/Street/ParkingBay.cs" id="39_bay"]
 [ext_resource type="PackedScene" uid="uid://upk570h0i74e" path="res://assets/models/Environment/Vehicles/ParkedCar.tscn" id="40_car"]
+[ext_resource type="PackedScene" uid="uid://b0g4j4fknswoj" path="res://assets/models/Environment/Vehicles/ParkedSedan.tscn" id="45_sedan"]
+[ext_resource type="PackedScene" uid="uid://c0diconghec2k" path="res://assets/models/Environment/Vehicles/ParkedCrossover.tscn" id="46_crossover"]
+[ext_resource type="PackedScene" uid="uid://drdwgesi7ned1" path="res://assets/models/Environment/Vehicles/ParkedCargoVan.tscn" id="47_van"]
+[ext_resource type="PackedScene" uid="uid://b6hwai4f4mg0j" path="res://assets/models/Environment/Vehicles/ParkedPickup.tscn" id="48_pickup"]
 [ext_resource type="Material" uid="uid://cct07b1us2pe4" path="res://assets/materials/centre_line.tres" id="41_centre"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ag2bn"]
@@ -494,7 +498,7 @@ LaneId = "OutgoingThru"
 transform = Transform3D(1, 0, 0, 0, 0.956305, -0.292372, 0, 0.292372, 0.956305, 0, 0.16, 0)
 script = ExtResource("37_street")
 Patterns = Array[ExtResource("38_pattern")]([SubResource("StreetPattern_open"), SubResource("StreetPattern_parallel_left"), SubResource("StreetPattern_parallel_right"), SubResource("StreetPattern_parallel_both"), SubResource("StreetPattern_perpendicular_left"), SubResource("StreetPattern_perpendicular_right"), SubResource("StreetPattern_left_right"), SubResource("StreetPattern_right_left")])
-ParkedCar = ExtResource("40_car")
+ParkedCars = Array[PackedScene]([ExtResource("40_car"), ExtResource("45_sedan"), ExtResource("46_crossover"), ExtResource("47_van"), ExtResource("48_pickup")])
 Paints = PackedColorArray(0.95, 0.95, 0.92, 1, 0.72, 0.75, 0.78, 1, 0.38, 0.4, 0.45, 1, 0.17, 0.18, 0.21, 1, 0.2, 0.4, 0.72, 1, 0.8, 0.13, 0.17, 1, 0.18, 0.48, 0.36, 1, 0.85, 0.82, 0.74, 1)
 OncomingLane = [NodePath("../OncomingEntry"), NodePath("../OncomingStop"), NodePath("../OncomingFoot"), NodePath("../OncomingMid"), NodePath("../OncomingExit")]
 OutgoingLane = [NodePath("../OutgoingEntry"), NodePath("../OutgoingMid"), NodePath("../OutgoingStop"), NodePath("../OutgoingFoot"), NodePath("../OutgoingExit")]
