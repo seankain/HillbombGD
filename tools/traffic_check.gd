@@ -12,7 +12,8 @@ extends SceneTree
 ## - cars do not jump, not even when they appear, and they brake and accelerate no harder than a car can;
 ## - no car passes a red light;
 ## - cars do not drive as if on rails: in LOOKAHEAD seconds they leave the straight line they were
-##   on, but no part of them leaves the lane;
+##   on, but they stay in the lane, which bends and narrows beside parked cars;
+## - no car touches a parked one;
 ## - no car stands still for longer than the lights can hold it;
 ## - no car appears near the board, or so that it comes up to the board before there is time to react.
 ##
@@ -27,6 +28,8 @@ const TICKS_PER_SECOND := 60
 const SAMPLE_TICKS := 6 # between two measurements of speeds and gaps
 const RIDE_SPEED := 18.0 # m/s
 const RIDE_SLOPE := 29.245 / 123.68 # of the chunks, start to end
+const CHUNK_LENGTH := 123.68 # m
+const MAX_SWING := 0.1 # m, by which the front of a car may swing out of its lane in a bend
 
 const LANE_OFFSET := 3.0 # m across, at most, between cars in the same lane
 const MIN_GAP := 1.5 # m, bumper to bumper
@@ -40,7 +43,6 @@ const MAX_STEP := 0.5 # m, in a physics step
 const MAX_BRAKING := 10.0 # m/s2, with what the bends at the waypoints add
 const RED := 2 # TrafficLightState.Red
 const LOOKAHEAD := 2.0 # s, about what a player has to react to an oncoming car
-const LANE_HALF_WIDTH := 3.0 # m, to the middle of the street and to the obstacles at the kerb
 const MIN_DRIFT := 0.3 # m across, after LOOKAHEAD, in one of four cases
 const MAX_STANDING := 22.0 # s, one cycle of the lights
 const MIN_BOARD_DISTANCE := 40.0 # m, TrafficSpawner.MinPlayerDistance
@@ -63,6 +65,7 @@ var last_position := {}
 var last_sample := {}
 var last_speed := {}
 var last_passed := {}
+var passed_before := {} # the waypoint before the last one
 var standing := {}
 var appeared: Array[Node3D] = [] # since the last physics step
 
@@ -88,7 +91,10 @@ var car_samples := 0
 var tracks := {}
 var drifts: Array[float] = []
 var speed_errors: Array[float] = []
-var widest := 0.0
+var edge_gap := INF # m, from a car to the edge of its lane
+var parked := {} # by chunk, what its parked cars take up of the ground, and where the chunk was then
+var parked_gap := INF
+var passes := 0 # of parked cars, in samples
 var crossing_samples := 0
 var longest_queue := 0
 var speeds := 0.0
@@ -182,6 +188,7 @@ func forget(car: Node3D) -> void:
 	last_sample.erase(car)
 	last_speed.erase(car)
 	last_passed.erase(car)
+	passed_before.erase(car)
 	tracks.erase(car)
 	standing.erase(car)
 	appeared.erase(car)
@@ -227,6 +234,8 @@ func _after_physics_step() -> void:
 		speed[car] = measure_speed(car)
 		speeds += speed[car]
 		measure_drift(car, speed[car])
+		measure_edge_gap(car)
+		measure_parked_gap(car)
 		if absf(heading(car).x) > 0.7:
 			crossing_samples += 1
 	samples += 1
@@ -235,14 +244,10 @@ func _after_physics_step() -> void:
 	measure_spacing(active, speed)
 
 
-## How far a car is from where it would be, had it gone on as it did LOOKAHEAD seconds ago, and how
-## far its body reaches to the side of the middle of its lane.
+## How far a car is from where it would be, had it gone on as it did LOOKAHEAD seconds ago.
 func measure_drift(car: Node3D, speed: float) -> void:
 	var from := flat((car.get("CurrentWaypoint") as Node3D).global_position)
 	var along := from.direction_to(flat((car.get("TargetWaypoint") as Node3D).global_position))
-	for corner in corners(car):
-		widest = maxf(widest, absf((corner - from).cross(along)))
-
 	var track: Array = tracks.get_or_add(car, [])
 	track.append([flat(car.global_position), speed])
 	if track.size() <= int(LOOKAHEAD * TICKS_PER_SECOND / SAMPLE_TICKS):
@@ -256,13 +261,70 @@ func measure_drift(car: Node3D, speed: float) -> void:
 		speed_errors.append(absf(error.dot(along)))
 
 
+## How far the corners of a car are from the edges of its lane. In a bend some are still in the part
+## of the lane before the last waypoint, or already in the one behind the next.
+func measure_edge_gap(car: Node3D) -> void:
+	var way: Array[Node3D] = [car.get("CurrentWaypoint"), car.get("TargetWaypoint")]
+	# The chunk behind a car can have been moved to the front.
+	if passed_before.has(car) and passed_before[car].global_position.distance_to(way[0].global_position) < CHUNK_LENGTH:
+		way.push_front(passed_before[car])
+	if not (way[-1].get("NextWaypoints") as Array).is_empty():
+		way.append(way[-1].get("NextWaypoints")[0])
+	for corner in corners(car):
+		var gap := -INF
+		for i in way.size() - 1:
+			var from := flat(way[i].global_position)
+			var to := flat(way[i + 1].global_position)
+			# The first and the last part go on in a straight line.
+			var part := clampf((corner - from).dot(to - from) / from.distance_squared_to(to),
+				0.0 if i > 0 else -INF, 1.0 if i < way.size() - 2 else INF)
+			var half_lane := 0.5 * lerpf(way[i].get("LaneWidth"), way[i + 1].get("LaneWidth"), clampf(part, 0.0, 1.0))
+			gap = maxf(gap, half_lane - corner.distance_to(from.lerp(to, part)))
+		edge_gap = minf(edge_gap, gap)
+
+
+func measure_parked_gap(car: Node3D) -> void:
+	for chunk in level.get_node("HillChunks").get_children():
+		if chunk.get("StreetLayout") == null:
+			continue
+		if not parked.has(chunk) or parked[chunk]["at"] != (chunk as Node3D).global_position:
+			parked[chunk] = {"at": (chunk as Node3D).global_position, "cars": parked_cars(chunk.get("StreetLayout"))}
+		for ground: Array[Vector2] in parked[chunk]["cars"]:
+			if ground[0].distance_to(flat(car.global_position)) > 15.0:
+				continue
+			var apart := -INF
+			var along := ground[0].direction_to(ground[1])
+			for axis: Vector2 in [heading(car), heading(car).orthogonal(), along, along.orthogonal()]:
+				var body := extent(corners(car), axis)
+				var other := extent(ground, axis)
+				apart = maxf(apart, maxf(other.x - body.y, body.x - other.y))
+			passes += 1
+			parked_gap = minf(parked_gap, apart)
+
+
+## The corners of the parked cars of a street, seen from above. Each car has two collision hulls, the
+## one of its body first. They lean up the hill, so half way up they are where the car is.
+func parked_cars(street: Node3D) -> Array:
+	var cars := []
+	var shapes := street.get_node("ParkedCars").get_children()
+	for i in int(street.get("ParkedCarCount")):
+		var points: PackedVector3Array = ((shapes[2 * i] as CollisionShape3D).shape as ConvexPolygonShape3D).points
+		var ground: Array[Vector2] = []
+		for corner: int in [0, 1, 4, 5]:
+			ground.append(flat(street.to_global(points[corner].lerp(points[corner + 2], 0.5))))
+		cars.append(ground)
+	return cars
+
+
 ## Cars may pass a line on yellow, if they cannot stop, but not on red.
 func watch_light(car: Node3D) -> void:
 	var passed: Node = car.get("CurrentWaypoint")
-	if last_passed.get(car, passed) != passed and passed.get("IsStopLine") and passed.get("StopLight") != null:
-		lines_passed += 1
-		if (passed.get("StopLight") as Node).get("State") == RED:
-			red_lights_run += 1
+	if last_passed.get(car, passed) != passed:
+		passed_before[car] = last_passed[car]
+		if passed.get("IsStopLine") and passed.get("StopLight") != null:
+			lines_passed += 1
+			if (passed.get("StopLight") as Node).get("State") == RED:
+				red_lights_run += 1
 	last_passed[car] = passed
 
 
@@ -399,7 +461,8 @@ func finish() -> void:
 	# Mostly the work of the lights, so it is no measure of the drivers.
 	print("        and %.2f m along it at the median, %.2f m for 25 %%, %.2f m for 5 %%" % [
 		share(speed_errors, 0.5), share(speed_errors, 0.25), share(speed_errors, 0.05)])
-	check("cars reached %.2f m to the side of the middle of their lane" % widest, widest < LANE_HALF_WIDTH)
+	check("cars stayed %.2f m away from the edges of their lanes at the least" % edge_gap, edge_gap > -MAX_SWING)
+	check("they passed parked cars at %.2f m at the least" % parked_gap if passes > 0 else "they passed no parked car", parked_gap > 0.0)
 	check("longest stand %.1f s; longest standing queue %d cars" % [longest_stand, longest_queue], longest_stand <= MAX_STANDING)
 	check("%d cars appeared, the closest %.1f m from the board; %d closer than %.0f m" % [
 		appearances, closest_appearance, near_appearances, MIN_BOARD_DISTANCE], appearances > 0 and near_appearances == 0)

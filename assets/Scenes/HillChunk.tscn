@@ -27,6 +27,11 @@
 [ext_resource type="Resource" uid="uid://cbuuiebu1s24p" path="res://assets/models/Environment/Obstacles/recycling_bin_budget.tres" id="34_bins"]
 [ext_resource type="Resource" uid="uid://dkymnusnlnpe1" path="res://assets/models/Environment/Obstacles/streetlight_budget.tres" id="35_lights"]
 [ext_resource type="Resource" uid="uid://74dn6jaxp6u1" path="res://assets/models/Environment/Obstacles/tree_budget.tres" id="36_trees"]
+[ext_resource type="Script" uid="uid://pcl34ulak8mp" path="res://assets/Scripts/Street/StreetLayout.cs" id="37_street"]
+[ext_resource type="Script" uid="uid://d4aqiuldlyngn" path="res://assets/Scripts/Street/StreetPattern.cs" id="38_pattern"]
+[ext_resource type="Script" uid="uid://bbcyn6eubv253" path="res://assets/Scripts/Street/ParkingBay.cs" id="39_bay"]
+[ext_resource type="PackedScene" uid="uid://upk570h0i74e" path="res://assets/models/Environment/Vehicles/ParkedCar.tscn" id="40_car"]
+[ext_resource type="Material" uid="uid://cct07b1us2pe4" path="res://assets/materials/centre_line.tres" id="41_centre"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ag2bn"]
 
@@ -46,7 +51,62 @@ agent_height = 2.0
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_qfue7"]
 
-[node name="HillChunk" type="Node3D" unique_id=1417364097 node_paths=PackedStringArray("ChunkStart", "ChunkEnd", "EntryTriggerArea", "ExitTriggerArea", "Spawner", "PedestrianSpawner", "Buildings") groups=["Chunks"]]
+[sub_resource type="Resource" id="StreetPattern_open"]
+resource_name = "Open"
+script = ExtResource("38_pattern")
+
+[sub_resource type="Resource" id="StreetPattern_parallel_left"]
+resource_name = "Parallel, left"
+script = ExtResource("38_pattern")
+Weight = 2.0
+OncomingKind = 1
+
+[sub_resource type="Resource" id="StreetPattern_parallel_right"]
+resource_name = "Parallel, right"
+script = ExtResource("38_pattern")
+Weight = 2.0
+OutgoingKind = 1
+
+[sub_resource type="Resource" id="StreetPattern_parallel_both"]
+resource_name = "Parallel, both sides"
+script = ExtResource("38_pattern")
+Weight = 2.0
+OncomingKind = 1
+OutgoingKind = 1
+
+[sub_resource type="Resource" id="StreetPattern_perpendicular_left"]
+resource_name = "Perpendicular, left"
+script = ExtResource("38_pattern")
+Weight = 2.5
+OncomingKind = 2
+OncomingFrom = 30.0
+
+[sub_resource type="Resource" id="StreetPattern_perpendicular_right"]
+resource_name = "Perpendicular, right"
+script = ExtResource("38_pattern")
+Weight = 2.5
+OutgoingKind = 2
+OutgoingFrom = 30.0
+
+[sub_resource type="Resource" id="StreetPattern_left_right"]
+resource_name = "Perpendicular, left, then right"
+script = ExtResource("38_pattern")
+OncomingKind = 2
+OncomingFrom = 30.0
+OncomingTo = 50.0
+OutgoingKind = 2
+OutgoingFrom = 70.0
+
+[sub_resource type="Resource" id="StreetPattern_right_left"]
+resource_name = "Perpendicular, right, then left"
+script = ExtResource("38_pattern")
+OncomingKind = 2
+OncomingFrom = 70.0
+OutgoingKind = 2
+OutgoingFrom = 30.0
+OutgoingTo = 50.0
+
+[node name="HillChunk" type="Node3D" unique_id=1417364097 node_paths=PackedStringArray("ChunkStart", "ChunkEnd", "EntryTriggerArea", "ExitTriggerArea", "Spawner", "PedestrianSpawner", "Buildings", "StreetLayout") groups=["Chunks"]]
 script = ExtResource("1_j880e")
 ChunkStart = NodePath("ChunkTop")
 ChunkEnd = NodePath("ChunkBottom")
@@ -55,6 +115,7 @@ ExitTriggerArea = NodePath("ChunkBottom/Area3D")
 Spawner = NodePath("TrafficSpawner")
 PedestrianSpawner = NodePath("HumanNpcSpawner")
 Buildings = NodePath("Buildings")
+StreetLayout = NodePath("StreetLayout")
 ObstacleBudgets = Array[ExtResource("31_budget")]([ExtResource("34_bins"), ExtResource("35_lights"), ExtResource("36_trees")])
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1332214995]
@@ -420,6 +481,47 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, -29.1, 122)
 script = ExtResource("21_twp")
 NextWaypoints = []
 LaneId = "OutgoingThru"
+
+[node name="StreetLayout" type="Node3D" parent="." unique_id=1904247326 node_paths=PackedStringArray("OncomingLane", "OutgoingLane")]
+transform = Transform3D(1, 0, 0, 0, 0.956305, -0.292372, 0, 0.292372, 0.956305, 0, 0.16, 0)
+script = ExtResource("37_street")
+Patterns = Array[ExtResource("38_pattern")]([SubResource("StreetPattern_open"), SubResource("StreetPattern_parallel_left"), SubResource("StreetPattern_parallel_right"), SubResource("StreetPattern_parallel_both"), SubResource("StreetPattern_perpendicular_left"), SubResource("StreetPattern_perpendicular_right"), SubResource("StreetPattern_left_right"), SubResource("StreetPattern_right_left")])
+ParkedCar = ExtResource("40_car")
+Paints = PackedColorArray(0.95, 0.95, 0.92, 1, 0.72, 0.75, 0.78, 1, 0.38, 0.4, 0.45, 1, 0.17, 0.18, 0.21, 1, 0.2, 0.4, 0.72, 1, 0.8, 0.13, 0.17, 1, 0.18, 0.48, 0.36, 1, 0.85, 0.82, 0.74, 1)
+OncomingLane = [NodePath("../OncomingEntry"), NodePath("../OncomingStop"), NodePath("../OncomingQuarter"), NodePath("../OncomingMid"), NodePath("../OncomingExit")]
+OutgoingLane = [NodePath("../OutgoingEntry"), NodePath("../OutgoingMid"), NodePath("../OutgoingStop"), NodePath("../OutgoingExit")]
+CentreLineMaterial = ExtResource("41_centre")
+StallMaterial = ExtResource("33_stripes")
+
+[node name="OncomingBay0" type="Marker3D" parent="StreetLayout" unique_id=1068893180]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 0, 40.8)
+script = ExtResource("39_bay")
+Length = 12.6
+
+[node name="OncomingBay1" type="Marker3D" parent="StreetLayout" unique_id=39677008]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 0, 60.65)
+script = ExtResource("39_bay")
+Length = 12.5
+
+[node name="OncomingBay2" type="Marker3D" parent="StreetLayout" unique_id=1051522228]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 0, 81)
+script = ExtResource("39_bay")
+Length = 13.6
+
+[node name="OutgoingBay0" type="Marker3D" parent="StreetLayout" unique_id=1451364958]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 0, 20.4)
+script = ExtResource("39_bay")
+Length = 13.6
+
+[node name="OutgoingBay1" type="Marker3D" parent="StreetLayout" unique_id=1097821261]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 0, 40.8)
+script = ExtResource("39_bay")
+Length = 12.6
+
+[node name="OutgoingBay2" type="Marker3D" parent="StreetLayout" unique_id=2014170821]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 0, 81)
+script = ExtResource("39_bay")
+Length = 13.6
 
 [node name="CrossRightEntry" type="Node3D" parent="." unique_id=425193468 node_paths=PackedStringArray("NextWaypoints")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, -29, 107)

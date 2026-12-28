@@ -67,8 +67,8 @@ public partial class ChunkCycler : Node3D
 	public ObstaclePool ObstaclePool;
 
 	/// <summary>
-	/// Seed of the run's houses and obstacles: every chunk placement draws the chunk's houses and
-	/// obstacles from it and the placement's index. 0 draws a seed at startup.
+	/// Seed of the run's houses, parked cars, lanes and obstacles: every chunk placement draws those
+	/// of the chunk from it and the placement's index. 0 draws a seed at startup.
 	/// </summary>
 	[Export]
 	public uint RunSeed;
@@ -98,7 +98,7 @@ public partial class ChunkCycler : Node3D
 		PassedPool = new Queue<HillChunk>();
 		FrontPool.AddRange(ChunkPool);
 
-		// Printed so that a run's houses and obstacles can be reproduced by setting RunSeed.
+		// Printed so that a run's streets can be reproduced by setting RunSeed.
 		ActiveRunSeed = (RunSeed != 0) ? RunSeed : GD.Randi();
 		GD.Print($"Run seed {ActiveRunSeed}");
 		foreach (HillChunk chunk in ChunkPool.OrderBy(c => c.GlobalPosition.Z))
@@ -278,13 +278,15 @@ public partial class ChunkCycler : Node3D
 		chunk.CycleObstacles();
 	}
 
-	// Gives a placed chunk new houses and obstacles. Called before the chunk's CycleObstacles, so
-	// that the navigation rebake requested there includes their collision shapes.
+	// Gives a placed chunk new houses, parked cars, lanes and obstacles. Called before the chunk's
+	// CycleObstacles, so that the navigation rebake requested there includes the collision shapes of
+	// the houses and the obstacles.
 	private void PlaceContent(HillChunk chunk)
 	{
 		_placementIndex++;
 		uint chunkSeed = HouseHash.Combine(ActiveRunSeed, _placementIndex);
 		chunk.RegenerateBuildings(chunkSeed);
+		chunk.RegenerateStreet(chunkSeed);
 		if (ObstaclePool != null)
 		{
 			chunk.PlaceObstacles(ObstaclePool, chunkSeed);

@@ -87,7 +87,7 @@ Effects on the level, measured in rides of 60 s down `level.tscn` without steeri
 
 Spawn cars, pedestrians, and props within hill chunks as the player progresses.
 
-**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians ([pedestrians.md](pedestrians.md)), and movable and static props (recycling bins, streetlights, trees), which are placed at spawn points when a chunk is recycled, within budgets per scene ([obstacles.md](obstacles.md)). Remaining: more static props, such as street signs, and the difficulty curve.
+**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians ([pedestrians.md](pedestrians.md)), movable and static props (recycling bins, streetlights, trees), which are placed at spawn points when a chunk is recycled, within budgets per scene ([obstacles.md](obstacles.md)), and parked cars, whose side and kind of parking change with every chunk ([street-layout.md](street-layout.md)). Remaining: more static props, such as street signs, and the difficulty curve.
 
 Implementation approach:
 - Each `HillChunk` defines spawn points / lanes for different obstacle types
@@ -118,10 +118,10 @@ Implementation approach:
 
 ## Road Surface Detail
 
-**Priority: High** — The largest measured factor in the speed feel. The street meshes have no texture or markings, so the road nearest the camera shows no motion: 7.6 % of the bottom third of the frame has visible edges. A test noise texture raised the image motion there 3.2-fold. See [speed-feel.md](speed-feel.md).
+**Priority: High** — The largest measured factor in the speed feel. The street meshes have no texture, so the road nearest the camera shows hardly any motion: before the lane markings, 7.6 % of the bottom third of the frame had visible edges. A test noise texture raised the image motion there 3.2-fold. See [speed-feel.md](speed-feel.md).
 
 - Asphalt texture with world-space or tiled UVs that keep their scale across chunks
-- Lane markings (two crosswalks per junction have stripes, see [pedestrians.md](pedestrians.md#crosswalks))
+- Lane markings: implemented are a double line between the lanes, the stalls of the parked cars ([street-layout.md](street-layout.md#markings)) and the stripes of two crosswalks per junction ([pedestrians.md](pedestrians.md#crosswalks)). Remaining: stop lines, arrows
 - Cracks, patches, manhole covers, drain grates
 - Once textured, set `CameraController.SlopeLookFollow` to 1 (measured +19 % visible motion over the old camera)
 

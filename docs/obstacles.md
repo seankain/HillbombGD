@@ -1,6 +1,6 @@
 # Obstacles
 
-Obstacles stand at marked places in the street chunks. Each time a chunk is placed or recycled, it draws how many obstacles of each scene it gets and at which of its spawn points they stand, within [budgets](#budgets) that are set per scene. A pool supplies the obstacles. There are two kinds: movable obstacles, such as the recycling bin, are knocked away by what hits them; static ones, such as the streetlight and the tree, do not move. Cars and pedestrians have spawners of their own (see [TrafficSystem.md](TrafficSystem.md)).
+Obstacles stand at marked places in the street chunks. Each time a chunk is placed or recycled, it draws how many obstacles of each scene it gets and at which of its spawn points they stand, within [budgets](#budgets) that are set per scene. A pool supplies the obstacles. There are two kinds: movable obstacles, such as the recycling bin, are knocked away by what hits them; static ones, such as the streetlight and the tree, do not move. Cars and pedestrians have spawners of their own (see [TrafficSystem.md](TrafficSystem.md)). Parked cars are part of the street's layout, which decides which spawn points are free (see [street-layout.md](street-layout.md)).
 
 ## Overview
 
@@ -57,7 +57,7 @@ An `ObstacleBudget` is a resource for one scene. `ObstacleBudgets` of the root o
 | `MinPerChunk`, `MaxPerChunk` | 1, 3 | Least and largest number in a chunk; each number between them is equally likely |
 | `RoadEdgeWeight`, `SidewalkWeight`, `KerbWeight`, `CornerWeight` | 1 | How common the obstacle is at the spawn points of each `ObstacleLocation`: a point with twice the weight is taken twice as often; 0 keeps the obstacle away from there |
 
-The present budgets, and how often a point has the obstacle (200 chunk seeds):
+The present budgets, and how often a point has the obstacle on a street without parked cars (200 chunk seeds):
 
 | Budget | Per chunk | Weights | A point has one in |
 |---|---|---|---|
@@ -67,6 +67,8 @@ The present budgets, and how often a point has the obstacle (200 chunk seeds):
 
 The budgets take turns and put one obstacle each on a free point, so that none takes all points before the others get one. Where the points do not suffice for all, the chunk gets fewer.
 
+Parked cars and lanes take movable points on the road: 3 to 10 of the 10 are free, 5 at the median (1000 chunk seeds). A chunk then has 3–7 recycling bins as before, but 4.3 instead of 5.0 on average, on fewer points: a road edge point has one in 24 % of the chunks, a sidewalk point in 85 %. The static points on the kerb are always free.
+
 ## Spawn points
 
 `ObstacleSpawnPoint` is a `Marker3D`. Obstacles are placed at these nodes only. To add one, add an `ObstacleSpawnPoint` anywhere below the root of `HillChunk.tscn`, or duplicate one below `ObstacleSpawnPoints`, and set its transform:
@@ -74,6 +76,8 @@ The budgets take turns and put one obstacle each on a free point, so that none t
 - The origin lies on the ground.
 - +Y points up from the ground. For a movable obstacle it is at a right angle to the slope, for a static one that stands upright, such as the streetlight, it is vertical.
 - +Z points to where the front of the obstacle faces. The present points face the street.
+
+A point stays empty while a parked car or a lane is less than 0.5 m from its origin (`ObstacleMargin` in `HillChunk`).
 
 | Export | Default | Effect |
 |---|---|---|
@@ -118,10 +122,10 @@ The two points before the intersection (z 93.5) have the location `Corner`. Stre
 
 ## Placement and pool
 
-`ChunkCycler.PlaceContent` runs for each chunk at startup, when it is recycled and at every respawn. It calls `HillChunk.PlaceObstacles(pool, chunkSeed)`, which
+`ChunkCycler.PlaceContent` runs for each chunk at startup, when it is recycled and at every respawn. Once the houses and the street are laid out, it calls `HillChunk.PlaceObstacles(pool, chunkSeed)`, which
 
 1. returns the chunk's obstacles to the pool, wherever they have been knocked;
-2. draws the number of obstacles of each budget and their spawn points (`ObstacleAllocation`);
+2. draws the number of obstacles of each budget and their spawn points (`ObstacleAllocation`), without the points that are not free;
 3. has the pool put them there, at rest, each turned by a drawn angle.
 
 The draws come from `HouseRandom`, seeded by the chunk seed, so the same `RunSeed` and the same sequence of placements give the same obstacles (see [Determinism and Seeding](procedural-houses-design.md#determinism-and-seeding)). They choose a scene, not one of the stored obstacles, because the order of these depends on the placements before.
@@ -136,7 +140,7 @@ The placement precedes `CycleObstacles`. The navigation rebake requested there c
 
 | Layer | Bodies | Movable obstacles collide with them |
 |---|---|---|
-| 1 | ground, houses, static obstacles, cars, pedestrians, board | yes, except with the board |
+| 1 | ground, houses, static obstacles, cars, parked cars, pedestrians, board | yes, except with the board |
 | 2 | movable obstacles | yes |
 | 3 | cars, besides layer 1 | through layer 1 |
 | 5 | the rider's ragdoll | yes |
@@ -172,7 +176,7 @@ A hit is a crash when v · M·m / (M + m) reaches `CrashImpactThreshold` (450 kg
 
 ## Static obstacles
 
-A static obstacle is on collision layer 1, like the houses. The board collides with it through the physics engine, and `BoardController.CheckForCrash` compares closing speed × `Mass` with `CrashImpactThreshold`: a crash from 6.0 m/s along the contact normal. A slower contact, or one at the edge, lets the board slide past. The ragdoll, the loose board and movable obstacles collide with it as well. Cars move kinematically and would not be stopped by it; they keep more than 2 m away from the static points. `CrashReplay` does not record static obstacles, since they stay in place.
+A static obstacle is on collision layer 1, like the houses. The board collides with it through the physics engine, and `BoardController.CheckForCrash` compares closing speed × `Mass` with `CrashImpactThreshold`: a crash from 6.0 m/s along the contact normal. A slower contact, or one at the edge, lets the board slide past. The ragdoll, the loose board and movable obstacles collide with it as well. Cars move kinematically and would not be stopped by it; the lanes end at the kerb, 0.6 m before the static points. `CrashReplay` does not record static obstacles, since they stay in place.
 
 `StreetLight.tscn`:
 
@@ -217,7 +221,7 @@ After a hit at less than 6 m/s in the middle of a post or trunk, the board stand
 
 `dotnet test tests/Obstacles.Tests` tests `ObstacleAllocation` without the engine: numbers, weights and the turns of the kinds.
 
-`tools/obstacle_check.gd` lets the board ride through `level.tscn` until three chunks are recycled and resets it, with the obstacles knocked about, and checks placement, rest, pool, seeds, budgets and locations. Then it lets the board roll into a bin on a slope: in the middle and off it, fast enough to crash, and with the bin against a wall. Last it lets the board roll into a streetlight and into a tree, in the middle and at their edge. It makes 83 checks and exits with code 1 if one fails:
+`tools/obstacle_check.gd` lets the board ride through `level.tscn` until three chunks are recycled and resets it, with the obstacles knocked about, and checks placement, rest, pool, seeds, budgets and locations, the last three on a street without parked cars. Then it lets the board roll into a bin on a slope: in the middle and off it, fast enough to crash, and with the bin against a wall. Last it lets the board roll into a streetlight and into a tree, in the middle and at their edge. It makes 83 checks and exits with code 1 if one fails:
 
 ```
 godot --headless --path . --fixed-fps 60 -s res://tools/obstacle_check.gd

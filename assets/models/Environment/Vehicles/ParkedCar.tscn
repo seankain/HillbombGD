@@ -1,0 +1,28 @@
+[gd_scene format=3 uid="uid://upk570h0i74e"]
+
+[ext_resource type="PackedScene" uid="uid://jacagpmxr6gb" path="res://assets/models/Environment/Vehicles/shitbox.glb" id="1_shitbox"]
+[ext_resource type="Material" uid="uid://8fktnjio681r" path="res://assets/materials/toon_parked_car.tres" id="2_paint"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(2.08, 0.94, 5.29)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cabin"]
+size = Vector3(1.6, 0.62, 2.4)
+
+[node name="ParkedCar" type="StaticBody3D" unique_id=1134177076]
+
+[node name="shitbox" parent="." unique_id=1014878568 instance=ExtResource("1_shitbox")]
+transform = Transform3D(0, 0, -0.35, 0, 0.35, 0, 0.35, 0, 0, -1.147, 0.333, -0.362)
+
+[node name="Car" parent="shitbox" index="0"]
+surface_material_override/0 = ExtResource("2_paint")
+
+[node name="Body" type="CollisionShape3D" parent="." unique_id=1345881742]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.47, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="Cabin" type="CollisionShape3D" parent="." unique_id=745676319]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -0.3)
+shape = SubResource("BoxShape3D_cabin")
+
+[editable path="shitbox"]
