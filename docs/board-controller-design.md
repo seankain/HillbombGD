@@ -334,6 +334,13 @@ On a crash or a grind bail, `EnterCrash` turns the rider into a ragdoll and rais
 
 During the bail the board collides with its deck and truck shapes only (`UseBoardColliders`), and chunk triggers ignore it (`ChunkTrigger.IsRidingPlayer`), so no chunk is recycled during the bail or its replay.
 
+A car whose front runs into the board knocks it away at 1.1 times the closing speed (`Strike.Bounce`, as with a pedestrian), and then drives over it: `GiveWayToCars` excludes each car that has got into the board from its collisions until the reset. Without this a car pushed the board through the road, because it moves kinematically and nothing slows it down. All that moved the board was that `MoveAndSlide` pushed it out of the car, and the road is solid from above only:
+
+- The shortest way out led downward once the bumper was 0.16 m over the trucks: the shape of a car ends 0.1 m below the road, so its underside was nearer than its front. At 15 m/s a car moves by 0.25 m per step.
+- Where the car drives toward rising ground, up from the level or down onto it, the push ahead led into the road.
+
+Of the boards that the traffic of `level.tscn` ran into, 147 of 679 fell through the road, and in head-on crashes with each vehicle at 5 to 15 m/s 13 to 18 of 36. Now none do. With a board more than 1 m above the road (`MaxHeightBelowCar`) the car collides as before, so one that hits the windshield after a jump still comes to lie on the car. The shape of `NpcCar` is hollow: from 15 m/s on its bumper can pass a board that lies across its way, and is only 0.25 m wide, within a step. The car then drives over the board without moving it.
+
 ### Replay
 
 `CrashReplay` (`assets/Scripts/Replay/CrashReplay.cs`) appends one frame of floats to a ring buffer (`ReplayBuffer`) every physics step, after the board and the ragdoll have moved (physics priority 100). Each channel writes its part of the frame:
@@ -523,5 +530,15 @@ Equipment is tuned in the setup resource (see Board Setup). `BoardController` ex
 The check fails when the joints give more than 0.10 m or 45° through the impact, or more than 0.01 m or 5° at rest; in the crash in mid-ollie, whose arm in front hits the wall first, they may be more than 45° past a limit for 0.2 s. Raising Jolt's position and velocity iterations did not reduce the impact figures consistently, so the project keeps Jolt's defaults. In the 38 crashes in mid-ollie, 10 position iterations instead of 2 lowered the mean of the largest gap from 0.09 to 0.04 m and that of the largest excess from 43° to 28°, for 0.02 ms more per physics step, but the worst case only from 114° to 109°.
 
 In `level.tscn`, with a wall placed in the board's path at 11.8 m/s, the camera moved the full 2.5 m aside; the rider came within 2.56 m of it (0.20 m of the view position at the crash), the zoom ranged from 12.2° to 69.6°, and the hips stayed within 0.194 view heights of the centre after the pan.
+- `tools/loose_board_check.gd`: cars run into the board without its rider (see [Ragdoll](#ragdoll)), on a street that is as thin as in `level.tscn` and level before and behind a slope of 17°. Each vehicle of the traffic drives up and down it at 5, 10 and 18 m/s, into boards that lie along, askew and across its way, on the slope and at both of its ends. Then a rider crashes head-on into each vehicle, is reset and crashes again, and a windshield hits a board in the air. Exits with code 1 if a check fails (41 checks). Run with `godot --headless --path . --fixed-fps 60 -s res://tools/loose_board_check.gd` after building the C# project. Results:
+
+| Check | Result |
+|---|---|
+| 270 boards that lie on the road | their origins stay 0.10 m or more above the road, the height at which a board lies, and all of them end up on the road behind the car; 267 are knocked 1.8 to 8.9 m away, and up to 21.1 m over the crest, where they take off; the other 3 lie across the way of `NpcCar` at 18 m/s, which drives over them without moving them |
+| 5 head-on crashes at 10 m/s | the same; after the reset all 5 riders crash into the same car again |
+| 5 boards in the air, 2 m above the road, hit by a windshield at 12 m/s | they lie on the car a second later |
+
+Without `GiveWayToCars` 35 of the 41 checks fail, with boards up to 74 m below the road.
+
 - `tools/obstacle_check.gd`: obstacles in `level.tscn` and hits on a recycling bin, a streetlight and a tree. See [obstacles.md](obstacles.md#verification).
 - `tools/speed_feel/board_sim.gd`: the full controller on a synthetic 17° slope with scripted input (straight, step, step_slow, tap, slalom, slide, tuck); writes a CSV per physics step, which `step_metrics.py` summarises. `render_frames.gd` and `optical_flow.py` measure the visible motion of camera setups. See [speed-feel.md](speed-feel.md).
