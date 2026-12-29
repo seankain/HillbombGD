@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using HillBomb3d.Board;
@@ -156,6 +157,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private RiderRagdoll _ragdoll;
 	private CollisionShape3D _riderShape;                           // the rider's capsule, used while riding
 	private CollisionShape3D[] _boardShapes = Array.Empty<CollisionShape3D>(); // deck and trucks, used while bailing
+	private readonly List<NpcCar> _carsOver = new();                // cars that have run into the bailing board and now drive over it
 	private Node3D _deckNode;
 	private Transform3D _deckRest = Transform3D.Identity;
 	private Node3D[] _deckParts = Array.Empty<Node3D>();
@@ -255,6 +257,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private const float EdgeSearch = 0.1f;       // m above and below the edge
 	private const float AirSearchDepth = 30f;    // m, from the board down to the ground under a flight
 	private const float StreetMinNormalY = 0.82f; // steeper surfaces, from 35° on, are the sides of ramps and cars, not a street
+	private const float MaxHeightBelowCar = 1f;  // m above the road, up to which a car drives over the board; one on a hood is 1.4 m high or higher
 
 	// Parts of skateboard_deck.glb. Its +X axis points to the nose, +Y up and +Z to the board's
 	// right; the "2" truck sits at the nose.
@@ -1262,15 +1265,14 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		Vector3 velocity = Velocity;
 		if (IsOnFloor())
 		{
-			velocity.X = Mathf.Lerp(velocity.X, 0f, CrashGroundFriction * dt);
-			velocity.Z = Mathf.Lerp(velocity.Z, 0f, CrashGroundFriction * dt);
+			velocity = velocity.Lerp(Vector3.Zero, CrashGroundFriction * dt);
 		}
 		else
 		{
 			velocity.Y -= gravity * dt;
 		}
 
-		Velocity = velocity;
+		Velocity = GiveWayToCars(velocity);
 		MoveAndSlide();
 
 		// Without the rider the board drops level.
@@ -1287,6 +1289,52 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		{
 			Respawn();
 		}
+	}
+
+	/// <summary>
+	/// Lets the cars that have run into the bailing board since its last step knock it away and then
+	/// drive over it. Nothing slows a car down, and <see cref="CharacterBody3D.MoveAndSlide"/> would
+	/// move the board out of the car by the shortest way, which can lead through the road.
+	/// </summary>
+	/// <param name="velocity">Velocity of the board before the hits, m/s.</param>
+	/// <returns>Its velocity after them, m/s.</returns>
+	private Vector3 GiveWayToCars(Vector3 velocity)
+	{
+		foreach (CollisionShape3D shape in _boardShapes)
+		{
+			using var query = new PhysicsShapeQueryParameters3D
+			{
+				Shape = shape.Shape,
+				Transform = shape.GlobalTransform,
+				CollisionMask = CollisionMask,
+			};
+			foreach (Godot.Collections.Dictionary hit in GetWorld3D().DirectSpaceState.IntersectShape(query))
+			{
+				if (hit["collider"].AsGodotObject() is not NpcCar car || _carsOver.Contains(car))
+				{
+					continue;
+				}
+
+				// After a crash in a jump the board can lie on the car: there the two collide as usual.
+				Vector3 place = car.ToLocal(GlobalPosition);
+				if (place.Y > MaxHeightBelowCar)
+				{
+					continue;
+				}
+
+				_carsOver.Add(car);
+				AddCollisionExceptionWith(car);
+
+				// The origin of a car is below its front axle. Only the bumper ahead of it knocks the board away.
+				float closingSpeed = car.Speed - velocity.Dot(car.Heading);
+				if (place.Z < 0f && closingSpeed > 0f)
+				{
+					velocity += (1f + Strike.Bounce) * closingSpeed * car.Heading;
+				}
+			}
+		}
+
+		return velocity;
 	}
 
 	// ── Grind ───────────────────────────────────────────────────────────────────
@@ -1549,6 +1597,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	{
 		_ragdoll?.Deactivate();
 		UseBoardColliders(false);
+		foreach (NpcCar car in _carsOver)
+		{
+			RemoveCollisionExceptionWith(car);
+		}
+
+		_carsOver.Clear();
 
 		var respawn = GetTree().GetNodesInGroup("Respawn")[0] as Node3D;
 		GlobalTransform = new Transform3D(respawn.GlobalTransform.Basis, respawn.GlobalPosition);
