@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://cnof2cxxxco5v"]
+
+[ext_resource type="Script" uid="uid://2km1ub60wyjf" path="res://assets/Scripts/NpcCar.cs" id="1_npccar"]
+[ext_resource type="PackedScene" uid="uid://cu7mu6gmewt35" path="res://assets/models/Environment/Vehicles/cargo_van.glb" id="2_cargo_van"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(2.87, 1.87, 6.43)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cabin"]
+size = Vector3(2.57, 1.29, 4.44)
+
+[node name="NpcCargoVan" type="AnimatableBody3D" unique_id=1419111447]
+collision_layer = 5
+script = ExtResource("1_npccar")
+FrontLength = 1.18
+RearLength = 5.25
+Wheelbase = 4.11
+Width = 2.87
+
+[node name="cargo_van" parent="." unique_id=1016632338 instance=ExtResource("2_cargo_van")]
+transform = Transform3D(-1.42857, 0, 0, 0, 1.42857, 0, 0, 0, -1.42857, 0, 0, 2.032)
+
+[node name="Body" type="CollisionShape3D" parent="." unique_id=407013490]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.836, 2.032)
+shape = SubResource("BoxShape3D_body")
+
+[node name="Cabin" type="CollisionShape3D" parent="." unique_id=1461231867]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.414, 2.89)
+shape = SubResource("BoxShape3D_cabin")

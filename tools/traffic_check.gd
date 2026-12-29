@@ -6,6 +6,7 @@ extends SceneTree
 ## speeds of the cars and the gaps between them ten times per second. The board does not roll; it is either left at the start,
 ## so that the traffic builds up, or moved down the street at RIDE_SPEED, so that chunks are recycled.
 ## Checks that:
+## - every vehicle of the pool appears, about as often as another, and its scene has its measures;
 ## - no two cars overlap, in a lane or across lanes;
 ## - cars in a lane keep their distance bumper to bumper, standing and moving;
 ## - cars do not drive in trains;
@@ -35,6 +36,10 @@ const MAX_WHEEL_GAP := 0.15 # m, above or below the road, where the slope begins
 const USUAL_WHEEL_GAP := 0.03 # m, for 95 % of the wheels
 const ROAD_MIN_NORMAL_Y := 0.9
 
+const MEASURE_ERROR := 0.05 # m, between a vehicle and what its scene says of it
+const MIN_SHAPE_DEPTH := 0.05 # m below the road, see NpcCar in docs/TrafficSystem.md
+const MIN_VEHICLE_SHARE := 1.0 / 3.0 # of the appearances that a vehicle would have if all had as many
+
 const LANE_OFFSET := 3.0 # m across, at most, between cars in the same lane
 const MIN_GAP := 1.5 # m, bumper to bumper
 const MOVING := 4.0 # m/s
@@ -61,11 +66,9 @@ var seconds := SECONDS
 var level: Node
 var board: CharacterBody3D
 var cars: Array[Node3D] = []
-var front := 0.0 # m, from the origin of a car to its front bumper
-var rear := 0.0
-var half_width := 0.0
-var wheels: Array[Vector3] = [] # from the origin of a car to where its tyres touch the road
-var bodies: Array[RID] = [] # of the cars and the board
+var body_of := {} # by car, its Body
+var vehicles := {} # by the name of its scene, how many cars of a vehicle appeared
+var rids: Array[RID] = [] # of the cars and the board
 
 var last_position := {}
 var last_sample := {}
@@ -110,6 +113,24 @@ var closest_appearance := INF # m, to the board
 var near_appearances := 0
 var soonest_arrival := INF # s, at the board, had both kept their velocities
 var early_arrivals := 0
+
+
+## The space that a vehicle takes up, model and collision shapes together, along and across its heading.
+class Body:
+	var front := 0.0 # m, from the origin to the front bumper
+	var rear := 0.0
+	var half_width := 0.0
+	var bottom := INF # m, of the collision shapes, above the origin
+	var wheels: Array[Vector3] = [] # from the origin to where the tyres touch the road
+
+	func extend(box: AABB) -> void:
+		front = maxf(front, -box.position.z)
+		rear = maxf(rear, box.end.z)
+		half_width = maxf(half_width, maxf(-box.position.x, box.end.x))
+
+	func wheelbase() -> float:
+		var places := wheels.map(func(wheel: Vector3) -> float: return wheel.z)
+		return places.max() - places.min()
 
 
 func _initialize() -> void:
@@ -158,16 +179,22 @@ func _physics_process(delta: float) -> bool:
 
 
 func start() -> void:
-	for car: Node3D in level.get_node("TrafficPool").get_children():
+	var pool := level.get_node("TrafficPool")
+	var measured := {}
+	for car: Node3D in pool.get_children():
 		cars.append(car)
 		car.visibility_changed.connect(forget.bind(car))
-		bodies.append((car as CollisionObject3D).get_rid())
-	bodies.append(board.get_rid())
-	measure_body(cars[0])
+		rids.append((car as CollisionObject3D).get_rid())
+		if not measured.has(vehicle(car)):
+			measured[vehicle(car)] = measure_body(car)
+			vehicles[vehicle(car)] = 0
+		body_of[car] = measured[vehicle(car)]
+	rids.append(board.get_rid())
 
 	# The game draws these seeds by the clock.
 	var generator := RandomNumberGenerator.new()
 	generator.seed = run_seed
+	(pool.get("_rng") as RandomNumberGenerator).seed = generator.randi()
 	for car in cars:
 		(car.get("_rng") as RandomNumberGenerator).seed = generator.randi()
 	for chunk in level.get_node("HillChunks").get_children():
@@ -175,23 +202,29 @@ func start() -> void:
 			((chunk.get("Spawner") as Node).get("_rng") as RandomNumberGenerator).seed = generator.randi()
 
 
-## The space a car takes up, model and collision shape together, along and across its heading.
-func measure_body(car: Node3D) -> void:
+## The name of the scene of a car.
+func vehicle(car: Node3D) -> String:
+	return car.scene_file_path.get_file().get_basename()
+
+
+func measure_body(car: Node3D) -> Body:
+	var body := Body.new()
 	var to_car := car.global_transform.affine_inverse()
 	for mesh: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
 		var box := to_car * mesh.global_transform * mesh.get_aabb()
-		extend_body(box)
+		body.extend(box)
 		if mesh.name.begins_with("Tire"):
-			wheels.append(Vector3(box.get_center().x, box.position.y, box.get_center().z))
+			body.wheels.append(Vector3(box.get_center().x, box.position.y, box.get_center().z))
 	for shape: CollisionShape3D in car.find_children("*", "CollisionShape3D", true, false):
-		extend_body(to_car * shape.global_transform * shape.shape.get_debug_mesh().get_aabb())
-	print("car: %.2f m ahead of its origin, %.2f m behind, %.2f m wide, %d wheels" % [front, rear, half_width * 2.0, wheels.size()])
-
-
-func extend_body(box: AABB) -> void:
-	front = maxf(front, -box.position.z)
-	rear = maxf(rear, box.end.z)
-	half_width = maxf(half_width, maxf(-box.position.x, box.end.x))
+		var box := to_car * shape.global_transform * shape.shape.get_debug_mesh().get_aabb()
+		body.extend(box)
+		body.bottom = minf(body.bottom, box.position.y)
+	var measures := {"FrontLength": body.front, "RearLength": body.rear, "Wheelbase": body.wheelbase(), "Width": 2.0 * body.half_width}
+	check("%s: %.2f m ahead of its origin, %.2f m behind, %.2f m between the axles, %.2f m wide, as its scene says" % (
+		[vehicle(car)] + measures.values()),
+		measures.keys().all(func(measure: String) -> bool: return absf(car.get(measure) - measures[measure]) < MEASURE_ERROR))
+	check("%s: its collision shapes reach %.2f m below the road" % [vehicle(car), -body.bottom], body.bottom < -MIN_SHAPE_DEPTH)
+	return body
 
 
 ## A car can return to the pool and leave it again between two physics steps.
@@ -214,6 +247,7 @@ func measure_appearances() -> void:
 		var to_board := board.global_position - car.global_position
 		var distance := to_board.length()
 		appearances += 1
+		vehicles[vehicle(car)] += 1
 		closest_appearance = minf(closest_appearance, distance)
 		near_appearances += 1 if distance < MIN_BOARD_DISTANCE - MAX_STEP else 0
 
@@ -319,10 +353,10 @@ func measure_parked_gap(car: Node3D) -> void:
 
 ## How far the wheels of a car are above or below the road.
 func measure_wheels(car: Node3D) -> void:
-	for wheel in wheels:
+	for wheel: Vector3 in body_of[car].wheels:
 		var at := car.to_global(wheel)
 		var query := PhysicsRayQueryParameters3D.create(at + 2.0 * Vector3.UP, at + 20.0 * Vector3.DOWN)
-		query.exclude = bodies
+		query.exclude = rids
 		var road := root.world_3d.direct_space_state.intersect_ray(query)
 		# Behind the first chunk and beyond the last one is nothing, or the steep end of a slab.
 		if not road.is_empty() and road["normal"].y > ROAD_MIN_NORMAL_Y:
@@ -387,7 +421,7 @@ func measure_spacing(active: Array[Node3D], speed: Dictionary) -> void:
 			var along := offset.dot(forward)
 			if along <= 0.0 or absf(offset.cross(forward)) > LANE_OFFSET or heading(other).dot(forward) < 0.9:
 				continue
-			var gap := along - front - rear
+			var gap: float = along - body_of[car].front - body_of[other].rear
 			if gap < gap_to_leader.get(car, INF):
 				gap_to_leader[car] = gap
 				leader[car] = other
@@ -451,8 +485,11 @@ func overlap(a: Node3D, b: Node3D) -> bool:
 func corners(car: Node3D) -> Array[Vector2]:
 	var at := flat(car.global_position)
 	var forward := heading(car)
-	var side := forward.orthogonal() * half_width
-	return [at + forward * front + side, at + forward * front - side, at - forward * rear + side, at - forward * rear - side]
+	var body: Body = body_of[car]
+	var side := forward.orthogonal() * body.half_width
+	var front := at + forward * body.front
+	var rear := at - forward * body.rear
+	return [front + side, front - side, rear + side, rear - side]
 
 
 func extent(points: Array[Vector2], axis: Vector2) -> Vector2:
@@ -496,6 +533,7 @@ func finish() -> void:
 	check("longest stand %.1f s; longest standing queue %d cars" % [longest_stand, longest_queue], longest_stand <= MAX_STANDING)
 	check("%d cars appeared, the closest %.1f m from the board; %d closer than %.0f m" % [
 		appearances, closest_appearance, near_appearances, MIN_BOARD_DISTANCE], appearances > 0 and near_appearances == 0)
+	check("they were %s" % vehicles, vehicles.values().min() >= MIN_VEHICLE_SHARE * appearances / vehicles.size())
 	check("the soonest would have come up to the board in %.1f s; %d in less than %.1f s" % [
 		soonest_arrival, early_arrivals, MIN_BOARD_TIME], early_arrivals == 0)
 

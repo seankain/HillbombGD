@@ -1,35 +1,47 @@
-using Godot;
-using System;
 using System.Collections.Generic;
+using Godot;
 
 public partial class TrafficPool : Node3D
 {
+	/// <summary>
+	/// The vehicles of the traffic: scenes with an <see cref="NpcCar"/> at the root. The pool holds as
+	/// many of one as of another, so each is equally frequent; one that is listed twice is twice as
+	/// frequent.
+	/// </summary>
 	[Export]
-	public PackedScene NpcCarScene;
+	public PackedScene[] NpcCarScenes = [];
 
 	[Export]
 	public int PoolSize = 20;
 
-	private Stack<NpcCar> _available;
+	private List<NpcCar> _available;
 	private HashSet<NpcCar> _active;
 	private TrafficSimulator _simulator;
+	private RandomNumberGenerator _rng;
 
 	/// <summary>Knows the cars on the street; null until <see cref="SetSimulator"/>.</summary>
 	public TrafficSimulator Simulator => _simulator;
 
 	public override void _Ready()
 	{
-		_available = new Stack<NpcCar>(PoolSize);
+		_available = new List<NpcCar>(PoolSize);
 		_active = new HashSet<NpcCar>();
+		_rng = new RandomNumberGenerator();
+		_rng.Randomize();
+		if (NpcCarScenes.Length == 0)
+		{
+			GD.PushError($"{GetPath()}: {nameof(NpcCarScenes)} is empty, so there is no traffic.");
+			return;
+		}
 
 		for (int i = 0; i < PoolSize; i++)
 		{
-			var carNode = NpcCarScene.Instantiate<NpcCar>();
+			var carNode = NpcCarScenes[i % NpcCarScenes.Length].Instantiate<NpcCar>();
 			AddChild(carNode);
 			carNode.AddToGroup("MovableObstacles");
 			carNode.CarReachedSink += HandleCarReachedSink;
 			carNode.Disable();
-			_available.Push(carNode);
+			_available.Add(carNode);
 		}
 	}
 
@@ -38,7 +50,10 @@ public partial class TrafficPool : Node3D
 		_simulator = simulator;
 	}
 
-	/// <summary>Takes a car out of the pool, still disabled; <see cref="NpcCar.TryActivate"/> places and enables it.</summary>
+	/// <summary>
+	/// Takes a car out of the pool, any of those that are left, still disabled;
+	/// <see cref="NpcCar.TryActivate"/> places and enables it.
+	/// </summary>
 	public NpcCar Checkout()
 	{
 		if (_available.Count == 0)
@@ -46,10 +61,15 @@ public partial class TrafficPool : Node3D
 			return null;
 		}
 
-		var car = _available.Pop();
+		int index = _rng.RandiRange(0, _available.Count - 1);
+		NpcCar car = _available[index];
+		_available.RemoveAt(index);
 		_active.Add(car);
 		if (_simulator != null)
+		{
 			car.SetSimulator(_simulator);
+		}
+
 		return car;
 	}
 
@@ -63,7 +83,7 @@ public partial class TrafficPool : Node3D
 		car.Reset();
 		car.Disable();
 		_active.Remove(car);
-		_available.Push(car);
+		_available.Add(car);
 	}
 
 	public void ReturnAll()

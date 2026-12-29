@@ -23,7 +23,7 @@ Left and right are those of the rider going down the hill: left is +X, the side 
 | 7 | Perpendicular, left, then right | 1 | 7 % | 9 | 4.36 m | 2.8 m to either side |
 | 8 | Perpendicular, right, then left | 1 | 7 % | 9 | 4.36 m | 2.8 m to either side |
 
-The cars of the traffic are 3 m wide. For each bay the draw takes a share between 50 and 100 %, and each of its stalls is taken with this probability. It also decides which vehicle each car is, its place in its stall, its turn, its paint and, at a right angle, whether it has been parked backward (20 %).
+The cars of the traffic are 2.9 to 3.2 m wide. For each bay the draw takes a share between 50 and 100 %, and each of its stalls is taken with this probability. It also decides which vehicle each car is, its place in its stall, its turn, its paint and, at a right angle, whether it has been parked backward (20 %).
 
 ## Overview
 
@@ -106,7 +106,7 @@ The double yellow line between the lanes ends 95 m down the street, before the c
 
 ## Parked cars
 
-Five vehicles are parked, each equally likely: a sedan, a crossover, a cargo van and a pickup ([vehicles.md](vehicles.md)), and `ParkedCar.tscn`, the car of the traffic at 0.7 of its size: 5.29 × 2.08 m, about the size of a real saloon. The car of the traffic is 7.56 m long; at a right angle to the kerb it would take more than half of the road.
+Five vehicles are parked, each equally likely: a sedan, a crossover, a cargo van and a pickup ([vehicles.md](vehicles.md)), and `ParkedCar.tscn`, 5.29 × 2.08 m, about the size of a real saloon. The same five drive in the traffic, where they are 1/0.7 as large ([TrafficSystem.md](TrafficSystem.md#vehicles)). There `NpcCar.tscn` is 7.56 m long; at a right angle to the kerb it would take more than half of the road.
 
 - **Stalls:** all have room for the longest and the widest vehicle, 5.29 m and 2.08 m. Each vehicle keeps its distance to the kerb by its own size, so the short ones reach less far into the street.
 - **Drawing:** one `MultiMesh` per mesh of each scene, 13 for the five vehicles. Wheels that share a mesh share one. The colour of an instance is the paint, one of `Paints`; `vehicle_paint.gdshader` puts it in place of the palette cell of the car's body. The renderer converts instance colours from sRGB, so `Paints` holds the colours as the inspector shows them.
