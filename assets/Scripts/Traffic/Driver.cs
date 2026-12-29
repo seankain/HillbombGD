@@ -11,8 +11,8 @@ namespace HillBomb3d.Traffic
 	public sealed class Driver
 	{
 		/// <summary>
-		/// Limit of <see cref="Offset"/> on a wide lane, m. The lanes are 6 m apart and the cars 3 m
-		/// wide: with 1.5 m two oncoming cars could touch.
+		/// Limit of <see cref="Offset"/> on a wide lane, m. The lanes are 6 m apart and the cars up to
+		/// 3.2 m wide: with 1.4 m two oncoming cars could touch.
 		/// </summary>
 		public const float MaxDrift = 1.2f;
 

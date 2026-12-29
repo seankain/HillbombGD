@@ -11,7 +11,7 @@ namespace HillBomb3d.Street
 	/// </summary>
 	public static class StreetPlanner
 	{
-		/// <summary>Least width of a lane. The cars that drive in it are 3 m wide.</summary>
+		/// <summary>Least width of a lane. The cars that drive in it are up to 3.2 m wide.</summary>
 		public const float MinLaneWidth = 3.8f;
 
 		/// <summary>How far a lane may shift to the side per metre down the street.</summary>

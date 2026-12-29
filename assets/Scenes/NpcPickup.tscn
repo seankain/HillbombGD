@@ -1,0 +1,29 @@
+[gd_scene format=3 uid="uid://6gmnglv28813"]
+
+[ext_resource type="Script" uid="uid://2km1ub60wyjf" path="res://assets/Scripts/NpcCar.cs" id="1_npccar"]
+[ext_resource type="PackedScene" uid="uid://co2q6dv6ihx47" path="res://assets/models/Environment/Vehicles/pickup.glb" id="2_pickup"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(2.86, 2.03, 7.5)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cabin"]
+size = Vector3(2.37, 0.8, 2.3)
+
+[node name="NpcPickup" type="AnimatableBody3D" unique_id=1926380833]
+collision_layer = 5
+script = ExtResource("1_npccar")
+FrontLength = 1.19
+RearLength = 6.31
+Wheelbase = 4.69
+Width = 2.88
+
+[node name="pickup" parent="." unique_id=1365417205 instance=ExtResource("2_pickup")]
+transform = Transform3D(-1.42857, 0, 0, 0, 1.42857, 0, 0, 0, -1.42857, 0, 0, 2.562)
+
+[node name="Body" type="CollisionShape3D" parent="." unique_id=1212868432]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.914, 2.562)
+shape = SubResource("BoxShape3D_body")
+
+[node name="Cabin" type="CollisionShape3D" parent="." unique_id=2114055585]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.329, 2.134)
+shape = SubResource("BoxShape3D_cabin")

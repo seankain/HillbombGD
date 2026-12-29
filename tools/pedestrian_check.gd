@@ -38,11 +38,7 @@ const KNOCKED_DOWN := 4
 const STATES := ["walking", "waiting", "crossing", "panicking", "knocked down"]
 const RED := 2 # TrafficLightState.Red
 
-# Of a car, see traffic_check.gd.
-const CAR_FRONT := 1.8
-const CAR_REAR := 5.76
-const CAR_HALF_WIDTH := 1.49
-const BODY_RADIUS := 0.5
+const BODY_RADIUS := 0.5 # m, of a pedestrian
 
 # Places on either side of the crosswalks, from the origin of a chunk.
 const PLACES: Array[Vector3] = [Vector3(-14.0, -28.7, 99.4), Vector3(11.5, -28.7, 98.5), Vector3(11.5, -28.7, 121.0)]
@@ -215,7 +211,8 @@ func watch_lights(delta: float) -> void:
 
 		for car: Node3D in cars:
 			var local := car.global_transform.affine_inverse() * pedestrian.global_position
-			var beside := Vector2(maxf(absf(local.x) - CAR_HALF_WIDTH, 0.0), maxf(maxf(-local.z - CAR_FRONT, local.z - CAR_REAR), 0.0))
+			var beside := Vector2(maxf(absf(local.x) - 0.5 * car.get("Width"), 0.0),
+				maxf(maxf(-local.z - car.get("FrontLength"), local.z - car.get("RearLength")), 0.0))
 			if beside.length() < BODY_RADIUS and absf(local.y) < 2.0:
 				touched[[car, pedestrian]] = STATES[state]
 

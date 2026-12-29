@@ -3,7 +3,8 @@ extends SceneTree
 ## Headless check of hits on pedestrians: MobileNpc.KnockDown, its triggers and Strike.
 ##
 ## Puts a pedestrian on a street without houses and lets the skateboarder, a car, a recycling bin and
-## a ball run into them, one after another. The pedestrians do not see the board coming. Checks that:
+## a ball run into them, one after another. The cars are the vehicles of the traffic, as level.tscn
+## lists them, each of them in turn. The pedestrians do not see the board coming. Checks that:
 ## - each of them knocks the pedestrian down, also when the hit is a crash for the rider;
 ## - the ragdoll is thrown the way the striker went, not faster than the hit allows, slower by a
 ##   lighter striker, and comes to rest in one piece on the ground, also where a car drives on;
@@ -16,7 +17,7 @@ extends SceneTree
 const PEDESTRIAN_SCENE := "res://assets/models/Npcs/HumanNpc.tscn"
 const BOARD_SCENE := "res://assets/Scenes/BoardController.tscn"
 const BIN_SCENE := "res://assets/models/Environment/Obstacles/RecyclingBin.tscn"
-const CAR_SCENE := "res://assets/Scenes/NpcCar.tscn"
+const LEVEL_SCENE := "res://assets/Scenes/level.tscn"
 const WAYPOINT_SCRIPT := "res://assets/Scripts/TrafficWaypoint.cs"
 
 const KNOCKED_DOWN := 4 # MobileNpc.State
@@ -26,8 +27,11 @@ const SETTLE_TICKS := 30 # the pedestrian stands on the ground, and the navigati
 const TIMEOUT := 420 # ticks, for the striker to arrive
 const FALL_TICKS := 240 # watched after the hit
 const MIN_SHARE := 0.2 # of the speed that a hit in the middle would give
-const MAX_SPREAD := 1.6 # m, of a body from the middle of the ragdoll
+const HIT_TICKS := 45 # after the hit, in which the joints give way to it and close again
+const MAX_STRETCH := 1.8 # m, of a body from the middle of the ragdoll in that time
+const MAX_SPREAD := 1.6 # m, the same from then on
 const MAX_SINK := 0.15 # m, of the middle of a body below the ground
+const NARROW_LANE := 3.0 # m; drivers do not drift in it, so a car drives as far beside the middle as its case says
 
 # The street slopes down toward +Z. The striker starts "from" metres before the pedestrian, "aside"
 # metres from the middle, and moves toward them at "speed"; the board starts at rest and rolls down.
@@ -46,6 +50,7 @@ const CASES := [
 ]
 
 var failures := 0
+var cases: Array[Dictionary] = [] # CASES, those with a car once for each vehicle
 var tick := 0
 var index := -1
 var stage: Node3D
@@ -58,22 +63,35 @@ var speeds: Array[float] = [] # of the striker, in the last steps
 var hit_tick := 0
 var hit_speed := 0.0
 var thrown := Vector3.ZERO
+var stretch := 0.0
 var spread := 0.0
 var sink := 0.0
 var nearest := INF
+
+
+func _initialize() -> void:
+	var level := (load(LEVEL_SCENE) as PackedScene).instantiate()
+	var vehicles: Array = level.get_node("TrafficPool").get("NpcCarScenes")
+	level.free()
+	for case: Dictionary in CASES:
+		if case["striker"] != "car":
+			cases.append(case)
+			continue
+		for vehicle: PackedScene in vehicles:
+			cases.append(case.merged({"scene": vehicle}))
 
 
 func _physics_process(_delta: float) -> bool:
 	tick += 1
 	if stage == null:
 		index += 1
-		if index == CASES.size():
+		if index == cases.size():
 			print("%s: %d failed checks" % ["FAIL" if failures > 0 else "PASS", failures])
 			quit(1 if failures > 0 else 0)
 			return true
-		build(CASES[index])
+		build(cases[index])
 		return false
-	var case: Dictionary = CASES[index]
+	var case := cases[index]
 	if tick == 2:
 		pedestrian.set("AlarmTimeRange", Vector2.ZERO)
 		pedestrian.call("Activate", pedestrian.global_position, 1.5)
@@ -94,6 +112,7 @@ func build(case: Dictionary) -> void:
 	hit_tick = 0
 	hit_speed = 0.0
 	speeds.clear()
+	stretch = 0.0
 	spread = 0.0
 	sink = 0.0
 	nearest = INF
@@ -156,7 +175,7 @@ func add_striker(case: Dictionary) -> void:
 			# The front bumper is ahead of the origin, which moves from one waypoint to the other.
 			var from := waypoint(at)
 			from.set("NextWaypoints", [waypoint(at + Vector3(0.0, 0.0, 60.0))])
-			striker = (load(CAR_SCENE) as PackedScene).instantiate()
+			striker = (case["scene"] as PackedScene).instantiate()
 			striker.add_to_group("MovableObstacles") # as TrafficPool does
 			stage.add_child(striker)
 			if not striker.call("TryActivate", from, maxf(speed, 7.0)):
@@ -168,6 +187,7 @@ func add_striker(case: Dictionary) -> void:
 func waypoint(at: Vector3) -> Node3D:
 	var node := Node3D.new()
 	node.set_script(load(WAYPOINT_SCRIPT))
+	node.set("LaneWidth", NARROW_LANE)
 	node.position = at
 	stage.add_child(node)
 	return node
@@ -192,7 +212,11 @@ func watch() -> bool:
 		return false
 	var middle := middle_of_bones()
 	for bone: PhysicalBone3D in bones:
-		spread = maxf(spread, bone.global_position.distance_to(middle))
+		var distance := bone.global_position.distance_to(middle)
+		if tick > hit_tick + HIT_TICKS:
+			spread = maxf(spread, distance)
+		else:
+			stretch = maxf(stretch, distance)
 		sink = maxf(sink, -(tilt.inverse() * bone.global_position).y)
 	return tick > hit_tick + FALL_TICKS
 
@@ -218,7 +242,7 @@ func middle_of_bones() -> Vector3:
 
 
 func report(case: Dictionary) -> void:
-	print("== %s" % case["name"])
+	print("== %s%s" % [case["name"], ", %s" % striker.scene_file_path.get_file().get_basename() if case.has("scene") else ""])
 	if case.has("up"):
 		check("the pedestrian stays up; the striker came within %.2f m" % nearest, hit_tick == 0 and nearest < 6.0)
 		return
@@ -236,7 +260,8 @@ func report(case: Dictionary) -> void:
 	var moved := middle_of_bones() - start
 	check("the ragdoll moves %.1f m and is at %.2f m/s after %d s" % [Vector2(moved.x, moved.z).length(), middle_velocity().length(), FALL_TICKS / 60],
 		moved.z > 0.2 and middle_velocity().length() < 0.5)
-	check("in one piece on the ground: %.2f m from the middle at most, %.2f m below the ground" % [spread, sink], spread < MAX_SPREAD and sink < MAX_SINK)
+	check("in one piece on the ground: at most %.2f m from the middle in the hit and %.2f m after it, %.2f m below the ground" % [stretch, spread, sink],
+		stretch < MAX_STRETCH and spread < MAX_SPREAD and sink < MAX_SINK)
 
 
 func check(text: String, ok: bool) -> void:

@@ -5,19 +5,21 @@ Four vehicles in the style of the game, modelled on those parked on a hill in Sa
 ![Parked vehicles on the hill](images/vehicles/row.jpg)
 *A street of `level.tscn` as `StreetLayout` draws it. Godot 4.6 .NET, Compatibility renderer, Mesa llvmpipe.*
 
-| Model in `assets/models/Environment/Vehicles/` | Parked | Length | Width of the body | Triangles |
-|---|---|---|---|---|
-| `sedan.glb` | `ParkedSedan.tscn` | 4.9 m | 1.96 m | 1330 |
-| `crossover.glb` | `ParkedCrossover.tscn` | 4.3 m | 1.93 m | 1396 |
-| `cargo_van.glb` | `ParkedCargoVan.tscn` | 4.5 m | 2.01 m | 1122 |
-| `pickup.glb`, with a ladder rack | `ParkedPickup.tscn` | 5.25 m | 2.00 m | 1589 |
-| `shitbox.glb`, for comparison | `ParkedCar.tscn` | 5.29 m | 2.08 m | 4128 |
+| Model in `assets/models/Environment/Vehicles/` | Parked | In the traffic | Length | Width of the body | Triangles |
+|---|---|---|---|---|---|
+| `sedan.glb` | `ParkedSedan.tscn` | `NpcSedan.tscn` | 4.9 m | 1.96 m | 1330 |
+| `crossover.glb` | `ParkedCrossover.tscn` | `NpcCrossover.tscn` | 4.3 m | 1.93 m | 1396 |
+| `cargo_van.glb` | `ParkedCargoVan.tscn` | `NpcCargoVan.tscn` | 4.5 m | 2.01 m | 1122 |
+| `pickup.glb`, with a ladder rack | `ParkedPickup.tscn` | `NpcPickup.tscn` | 5.25 m | 2.00 m | 1589 |
+| `shitbox.glb`, for comparison | `ParkedCar.tscn` | `NpcCar.tscn` | 5.29 m | 2.08 m | 4128 |
 
-The models have their real size, the front to +Z and the origin on the ground below the middle. The body is the node `Car`; the wheels `Tire`, `Tire1`, `Tire2` and `Tire3` share a mesh. The import settings give them `toon_vehicle.tres`. The scenes give the body `toon_parked_car.tres`, whose paint is the colour of the `MultiMesh` instance, and have a box for the body and one for the cabin.
+The models have their real size, the front to +Z and the origin on the ground below the middle. The body is the node `Car`; the wheels `Tire`, `Tire1`, `Tire2` and `Tire3` share a mesh. The import settings give them `toon_vehicle.tres`. The scenes of the parked ones give the body `toon_parked_car.tres`, whose paint is the colour of the `MultiMesh` instance, and have a box for the body and one for the cabin.
 
 ## Use
 
 The `StreetLayout` in `HillChunk.tscn` parks them: its `ParkedCars` lists the four scenes and `ParkedCar.tscn`, each equally likely. See [street-layout.md](street-layout.md#parked-cars). The pickup is 5.25 m long, short for a full-size one, because two vehicles longer than 5.35 m do not fit in a bay of 12.5 m along the kerb.
+
+The `TrafficPool` in `level.tscn` drives them: its `NpcCarScenes` lists their traffic scenes and `NpcCar.tscn`, each equally frequent. In the traffic they are 1/0.7 as large as in the table and all orange. See [TrafficSystem.md](TrafficSystem.md#vehicles).
 
 ## Another vehicle
 
@@ -34,11 +36,11 @@ The `StreetLayout` in `HillChunk.tscn` parks them: its `ParkedCars` lists the fo
    ```
 
    The pickup also needs `--raise-bed 0.06`, which lifts the floor of its bed over the wheel arches.
-4. In the import settings, give the material `Vehicle` the external material `toon_vehicle.tres`, then create a scene like `ParkedSedan.tscn` and add it to `ParkedCars`.
+4. In the import settings, give the material `Vehicle` the external material `toon_vehicle.tres`, then create a scene like `ParkedSedan.tscn` and add it to `ParkedCars`. For the traffic see [TrafficSystem.md](TrafficSystem.md#vehicles).
 
 The script tells the parts apart by the colours of the prompt. Change them only together with `classify` in the script.
 
 ## Not covered
 
-- The traffic still drives `shitbox.glb`.
+- The vehicles of the traffic have no paints: only `toon_parked_car.tres` takes the colour of an instance.
 - The boxes of the pickup close its bed and leave out the ladder rack.

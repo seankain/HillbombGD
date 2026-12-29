@@ -20,7 +20,7 @@ public partial class NpcCar : AnimatableBody3D
 	private const float MinJoinSpeed = 7.0f;
 
 	/// <summary>
-	/// Drivers stay this far away from the edges of the lane, m, so a lane of 6 m leaves them
+	/// Drivers stay this far away from the edges of the lane, m, so a lane of 6 m leaves a car of 3 m
 	/// <see cref="Driver.MaxDrift"/>. In a bend the front of the car swings out into it.
 	/// </summary>
 	private const float EdgeGap = 0.3f;
@@ -37,7 +37,7 @@ public partial class NpcCar : AnimatableBody3D
 	[Export]
 	public float Wheelbase = 4.36f;
 
-	/// <summary>Width of the car, m. The driver drifts as far as it leaves room in the lane.</summary>
+	/// <summary>Width of the car with its mirrors, m. The driver drifts as far as it leaves room in the lane.</summary>
 	[Export]
 	public float Width = 3.0f;
 

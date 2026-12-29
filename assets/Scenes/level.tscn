@@ -7,6 +7,10 @@
 [ext_resource type="PackedScene" uid="uid://ppi68pxhxesa" path="res://assets/Scenes/Debug/DebugHud.tscn" id="5_i5gl0"]
 [ext_resource type="Script" uid="uid://pg56adpv6qbo" path="res://assets/Scripts/TrafficPool.cs" id="6_do663"]
 [ext_resource type="PackedScene" uid="uid://bnkgpyjloynji" path="res://assets/Scenes/NpcCar.tscn" id="7_htp6r"]
+[ext_resource type="PackedScene" uid="uid://h0a3jmhyhc48" path="res://assets/Scenes/NpcSedan.tscn" id="14_sedan"]
+[ext_resource type="PackedScene" uid="uid://dcpnbktgs4dmx" path="res://assets/Scenes/NpcCrossover.tscn" id="15_crossover"]
+[ext_resource type="PackedScene" uid="uid://cnof2cxxxco5v" path="res://assets/Scenes/NpcCargoVan.tscn" id="16_van"]
+[ext_resource type="PackedScene" uid="uid://6gmnglv28813" path="res://assets/Scenes/NpcPickup.tscn" id="17_pickup"]
 [ext_resource type="Shader" uid="uid://p35a72iaw54u" path="res://assets/materials/hdri_sky.gdshader" id="8_hdsky"]
 [ext_resource type="Texture2D" uid="uid://b5pdfqh7wt0q1" path="res://assets/thirdparty/sky_23_relit.exr" id="9_skyex"]
 [ext_resource type="Script" uid="uid://d1dd1cmams0aw" path="res://assets/Scripts/Obstacles/ObstaclePool.cs" id="10_obpool"]
@@ -164,7 +168,7 @@ mesh = SubResource("QuadMesh_do663")
 
 [node name="TrafficPool" type="Node3D" parent="." unique_id=1676300259]
 script = ExtResource("6_do663")
-NpcCarScene = ExtResource("7_htp6r")
+NpcCarScenes = Array[PackedScene]([ExtResource("7_htp6r"), ExtResource("14_sedan"), ExtResource("15_crossover"), ExtResource("16_van"), ExtResource("17_pickup")])
 
 [node name="ObstaclePool" type="Node3D" parent="." unique_id=1869532336]
 script = ExtResource("10_obpool")
