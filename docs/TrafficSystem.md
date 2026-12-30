@@ -229,7 +229,7 @@ Direction is determined by the `LaneId`: names containing "Oncoming" → Inbound
 ![A junction with its four signals](images/traffic-signal/junction.jpg)
 *A junction of `level.tscn`, seen up the hill. Godot 4.6 .NET, Compatibility renderer, Mesa llvmpipe.*
 
-`assets/Scenes/traffic_signal.tscn` is modelled on a signal in San Francisco: a pole, dark green below and grey above with a red, a white and a green band between, a head with three lenses in front of a black back plate, a pedestrian signal and a button box. It is 4.6 m high and has 660 triangles. Its colours come from `house_palette.png`.
+`assets/Scenes/traffic_signal.tscn` is modelled on a signal in San Francisco: a pole, dark green below and grey above, a head with three lenses in front of a black back plate, a pedestrian signal and a button box. It is 4.6 m high and has 624 triangles. Its colours come from `house_palette.png`.
 
 Each approach to the junction has one. It stands on the nearest corner, to the right of the lane, and faces the cars that come:
 
@@ -264,12 +264,16 @@ Meshy generated the shape. `tools/bake_traffic_signal.py` turned it into the mod
    python tools/bake_traffic_signal.py meshy.glb assets/models/Environment/Obstacles/traffic_signal.glb
    ```
 
-   It prints the triangles, the size and the heights of the bands.
+   It prints the triangles, the size and the height from which the pole is grey.
 4. In the import settings, give the material `Signal` the external material `toon_scenery.tres` and the material `Lens` the external material `toon_signal_lens.tres`.
 
-The script keeps the visors, the brackets and the base plate from Meshy, with fewer triangles. In place of the pole, the housing with its back plate, the lenses, the pedestrian signal and the button box it puts plain shapes of the same size. The input had the bands only in its texture, no back on the housing, about 240 triangles in each lens and cracks in the pedestrian signal.
+The script keeps the visors, the brackets and the base plate from Meshy, with fewer triangles. In place of the pole, the housing with its back plate, the lenses, the pedestrian signal and the button box it puts plain shapes of the same size. The input had the colours of the pole only in its texture, no back on the housing, about 240 triangles in each lens and cracks in the pedestrian signal.
 
-Two things differ from the input: the head is 16 % taller, so that the lenses are round, and the pedestrian signal and the button box are to the left of the pole, as in the photo, instead of in front of it.
+Three things differ from the input:
+
+- The pole has no bands. The red, white and green ones of the photo and the prompt are left out, and the dark green goes up to where the pole gets thinner, 2.05 m above the ground.
+- The head is 16 % taller, so that the lenses are round.
+- The pedestrian signal and the button box are to the left of the pole, as in the photo, instead of in front of it.
 
 The script tells the parts apart by the colours of the prompt. Change them only together with `classify` in the script.
 
