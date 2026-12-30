@@ -150,18 +150,22 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 70)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 90)
 
 [node name="street_flat3" parent="Street" unique_id=122066067 instance=ExtResource("1_hcaeu")]
+process_mode = 4
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 50)
 visible = false
 
 [node name="street_flat4" parent="Street" unique_id=1054957993 instance=ExtResource("1_hcaeu")]
+process_mode = 4
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 70)
 visible = false
 
 [node name="street_flat5" parent="Street" unique_id=184210332 instance=ExtResource("1_hcaeu")]
+process_mode = 4
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 90)
 visible = false
 
 [node name="Sidewalk" type="Node3D" parent="." unique_id=1573974011]
+process_mode = 4
 transform = Transform3D(1, 0, 0, 0, 0.956305, -0.292372, 0, 0.292372, 0.956305, -11, 0, 0)
 visible = false
 
@@ -182,6 +186,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.370876, 89.8502)
 visible = false
 
 [node name="Sidewalk2" type="Node3D" parent="." unique_id=394553479]
+process_mode = 4
 transform = Transform3D(1, 0, 0, 0, 0.956305, -0.292372, 0, 0.292372, 0.956305, 9.8, -0.1, 0)
 visible = false
 
@@ -676,7 +681,7 @@ transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0,
 script = ExtResource("30_spawn")
 
 [node name="SpawnR01" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=2146519320]
-transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 8.6, -16.4059, 56)
+transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 8.6, -16.4111, 56)
 script = ExtResource("30_spawn")
 Location = 1
 
@@ -689,7 +694,7 @@ transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0,
 script = ExtResource("30_spawn")
 
 [node name="SpawnR04" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1103943339]
-transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 8.6, -23.132, 78)
+transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 8.6, -23.1371, 78)
 script = ExtResource("30_spawn")
 Location = 1
 

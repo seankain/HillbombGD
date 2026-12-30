@@ -58,7 +58,7 @@ Cars drive over the ragdoll. They move kinematically and would push it along to 
 
 ## Where they walk
 
-The hidden planes below `HumanNpcSpawner/NavigationRegion3D` outline the area: the right sidewalk, the two right corners, both crosswalks, the upper left corner and 20 m of the side street's sidewalk behind it. The left sidewalk of the slope is left out, because its collision surface lies up to 0.5 m above the visible one ([obstacles.md](obstacles.md#movable-points)). Nobody is spawned on the road or sent to a place on it.
+The hidden planes below `HumanNpcSpawner/NavigationRegion3D` outline the area: the right sidewalk, the two right corners, both crosswalks, the upper left corner and 20 m of the side street's sidewalk behind it. The left sidewalk of the slope is left out. It had a collision surface up to 0.5 m above the visible one when the planes were drawn; this is no longer so ([obstacles.md](obstacles.md#movable-points)). Nobody is spawned on the road or sent to a place on it.
 
 ## Clips
 
