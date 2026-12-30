@@ -12,6 +12,8 @@
 [ext_resource type="Script" uid="uid://bji4qdw0r5pcc" path="res://assets/Scripts/Replay/FreeFlyCamera.cs" id="10_freecam"]
 [ext_resource type="Script" uid="uid://cindm0s6hkeod" path="res://assets/Scripts/Replay/ReplayHud.cs" id="11_hud"]
 [ext_resource type="Script" uid="uid://bi71hbgvan3y8" path="res://assets/Scripts/Rider/RiderMirror.cs" id="12_mirror"]
+[ext_resource type="Script" uid="uid://dijvvdq5658o5" path="res://assets/Scripts/SpeedBlur.cs" id="13_blur"]
+[ext_resource type="Shader" uid="uid://nkeg3ywus3sl" path="res://assets/materials/speed_blur.gdshader" id="14_blur"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_eswmq"]
 radius = 0.25
@@ -23,6 +25,9 @@ size = Vector3(0.246, 0.041, 0.779)
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_gvn2s"]
 height = 0.246
 radius = 0.0287
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_blur"]
+shader = ExtResource("14_blur")
 
 [node name="BoardController" type="CharacterBody3D" unique_id=756686935 node_paths=PackedStringArray("FrontTruckRay", "RearTruckRay", "ObstacleCast", "LandingRay") groups=["Player"]]
 floor_block_on_wall = false
@@ -81,15 +86,31 @@ autoplay = &"Ride"
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.775, 0)
 shape = SubResource("CapsuleShape3D_eswmq")
 
-[node name="CameraController" type="Node3D" parent="." unique_id=974130601 node_paths=PackedStringArray("TrackedNode", "Camera")]
+[node name="CameraController" type="Node3D" parent="." unique_id=974130601 node_paths=PackedStringArray("TrackedNode", "Camera", "Blur")]
 top_level = true
 script = ExtResource("3_q0hk0")
 TrackedNode = NodePath("..")
 Camera = NodePath("Camera3D")
+Blur = NodePath("SpeedBlur")
 
 [node name="Camera3D" type="Camera3D" parent="CameraController" unique_id=810502420]
 transform = Transform3D(-1, 0, -8.74228e-08, 0, 1, 0, 8.74228e-08, 0, -1, 0, 1.7, -3.4)
 fov = 68.0
+
+[node name="SpeedBlur" type="CanvasLayer" parent="CameraController" unique_id=1418203755 node_paths=PackedStringArray("Overlay")]
+layer = -1
+visible = false
+script = ExtResource("13_blur")
+Overlay = NodePath("Overlay")
+
+[node name="Overlay" type="ColorRect" parent="CameraController/SpeedBlur" unique_id=907714236]
+material = SubResource("ShaderMaterial_blur")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="DeckCollisionShape" type="CollisionShape3D" parent="." unique_id=1621313694]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.018, 0)

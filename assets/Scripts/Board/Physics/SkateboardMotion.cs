@@ -90,6 +90,12 @@ namespace HillBomb3d.Board.Physics
 
 		/// <summary>Speed at which wobble starts for this setup, m/s.</summary>
 		public float WobbleOnsetSpeed;
+
+		/// <summary>
+		/// The part of <see cref="TireLateralAccel"/> that comes from the wobble, m/s². Zero in a skid, in
+		/// which the wheels push as hard as they can, whatever the steering.
+		/// </summary>
+		public float WobbleLateralAccel;
 	}
 
 	/// <summary>
@@ -271,10 +277,11 @@ namespace HillBomb3d.Board.Physics
 			float wobbleOnset = tuning.WobbleOnsetSpeed * (0.7f + (0.6f * setup.Stiffness));
 			float wobble = WobbleIntensity(Speed, wobbleOnset, tuning.WobbleRampSpeed);
 			float wobbleTilt = 0f;
+			float wobbleAccel = 0f;
 			if (wobble > 0f)
 			{
 				WobblePhase = (WobblePhase + (MathF.Tau * tuning.WobbleFrequency * dt)) % MathF.Tau;
-				float wobbleAccel = wobble * tuning.WobbleMaxLateralAccel * MathF.Sin(WobblePhase);
+				wobbleAccel = wobble * tuning.WobbleMaxLateralAccel * MathF.Sin(WobblePhase);
 				wobbleTilt = MathF.Sign(wobbleAccel) * setup.TiltForCurvature(wobbleAccel / (steerSpeed * steerSpeed));
 			}
 
@@ -355,6 +362,7 @@ namespace HillBomb3d.Board.Physics
 			nextX += sideAccel * dt * boardLeftX;
 			nextZ += sideAccel * dt * boardLeftZ;
 			report.TireLateralAccel = -sideAccel;
+			report.WobbleLateralAccel = Skidding ? 0f : wobbleAccel;
 			report.GripLimit = staticLimit;
 
 			// ── Cornering drag ────────────────────────────────────────────────

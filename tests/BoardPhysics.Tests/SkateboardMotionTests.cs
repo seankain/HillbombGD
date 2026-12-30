@@ -194,6 +194,42 @@ namespace HillBomb3d.Board.Physics.Tests
 		}
 
 		[Fact]
+		public void WobbleLateralAccel_IsTheWobblesPartOfTheSideAcceleration()
+		{
+			SkateboardTuning tuning = SkateboardTuning.Default;
+			tuning.DragPerMass = 0f;
+			tuning.RollingResistance = 0f;
+			SkateboardSetup setup = Simulation.Setup(wheel: 80f);
+			const float speed = 30f;
+
+			// Straight on, and in a turn that the wheels hold, what remains is as steady as without a wobble.
+			foreach (float steer in new[] { 0f, 0.4f })
+			{
+				List<Sample> samples = Settled(steer);
+				Assert.DoesNotContain(samples, s => s.Skidding);
+				Assert.True(Range(samples, s => s.Report.TireLateralAccel) > 1.5f * tuning.WobbleMaxLateralAccel);
+				Assert.True(Range(samples, s => s.Report.TireLateralAccel - s.Report.WobbleLateralAccel) < 0.1f * tuning.WobbleMaxLateralAccel);
+			}
+
+			// In a skid the side acceleration is at its limit, with or without the wobble.
+			List<Sample> skid = Settled(1f, slide: true);
+			Assert.All(skid, s => Assert.True(s.Skidding));
+			Assert.All(skid, s => Assert.Equal(0f, s.Report.WobbleLateralAccel));
+
+			List<Sample> Settled(float steer, bool slide = false)
+			{
+				var motion = new SkateboardMotion();
+				motion.SetRolling(speed, 0f);
+				return Simulation.Run(motion, setup, tuning, 0f, 1f, _ => Simulation.Steer(steer, slide)).Skip(30).ToList();
+			}
+
+			static float Range(List<Sample> samples, Func<Sample, float> value)
+			{
+				return samples.Max(value) - samples.Min(value);
+			}
+		}
+
+		[Fact]
 		public void Results_DoNotDependOnTheStepRate()
 		{
 			(float Speed, float Yaw) Run(float dt)

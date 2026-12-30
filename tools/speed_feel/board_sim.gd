@@ -21,18 +21,21 @@ extends SceneTree
 ## Columns: lat_acc is the measured acceleration across the direction of travel,
 ## positive to the right; lean_deg is the rider's balance lean, deck_deg the deck
 ## tilt and hip_m the rider's hip shift, positive to the right; yaw_deg is the
-## direction of travel.
+## direction of travel; view_turn_deg is the angle by which the chase camera
+## turned since the row before.
 
 const SLOPE_DEG := 17.0
 const DURATION := 20.0
 
 var board: Node3D
+var camera: Camera3D
 var t := 0.0
 var scenario := "straight"
 var out_path := ""
 var rows: Array[String] = []
 var prev_velocity := Vector3.ZERO
 var prev_yaw := 0.0
+var prev_view := Basis.IDENTITY
 
 
 func _initialize() -> void:
@@ -72,8 +75,9 @@ func _initialize() -> void:
 	board.set("RollingResistance", 0.0)
 	board.position = Vector3(0, -z0 * tan(deg_to_rad(SLOPE_DEG)) + 0.2, z0)
 	world.add_child(board)
+	camera = board.get_node("CameraController/Camera3D")
 
-	rows.append("t,x,y,z,speed,yaw_deg,yaw_rate_dps,lat_acc,lean_deg,deck_deg,grounded,skidding,sliding,input,hip_m")
+	rows.append("t,x,y,z,speed,yaw_deg,yaw_rate_dps,lat_acc,lean_deg,deck_deg,grounded,skidding,sliding,input,hip_m,view_turn_deg")
 
 
 func steer_input(time: float) -> float:
@@ -113,14 +117,18 @@ func _physics_process(delta: float) -> bool:
 	var forward := Vector3(sin(yaw), 0.0, cos(yaw))
 	var right := forward.cross(Vector3.UP)
 	var yaw_rate := wrapf(yaw - prev_yaw, -PI, PI) / delta if t > 0.0 else 0.0
+	# The sine of the turn; an angle between quaternions is too coarse for turns this small.
+	var view := camera.global_basis.orthonormalized()
+	var turn := 0.5 * (prev_view.x.cross(view.x) + prev_view.y.cross(view.y) + prev_view.z.cross(view.z)).length()
 	var p: Vector3 = board.global_position
-	rows.append("%.4f,%.3f,%.3f,%.3f,%.4f,%.3f,%.3f,%.4f,%.3f,%.3f,%d,%d,%d,%.2f,%.4f" % [
+	rows.append("%.4f,%.3f,%.3f,%.3f,%.4f,%.3f,%.3f,%.4f,%.3f,%.3f,%d,%d,%d,%.2f,%.4f,%.4f" % [
 		t, p.x, p.y, p.z, board.get("Speed"), rad_to_deg(yaw), rad_to_deg(yaw_rate),
 		acceleration.dot(right), rad_to_deg(board.get("LeanAngle")), rad_to_deg(board.get("DeckTilt")),
 		int(board.get("Grounded")), int(board.get("IsSkidding")), int(board.get("IsSliding")), u,
-		board.get("HipShift")])
+		board.get("HipShift"), rad_to_deg(asin(minf(turn, 1.0)))])
 	prev_velocity = velocity
 	prev_yaw = yaw
+	prev_view = view
 
 	t += delta
 	if t >= DURATION:
