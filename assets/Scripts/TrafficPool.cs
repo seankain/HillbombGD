@@ -11,6 +11,13 @@ public partial class TrafficPool : Node3D
 	[Export]
 	public PackedScene[] NpcCarScenes = [];
 
+	/// <summary>
+	/// Colours of the vehicles, each equally likely. A vehicle keeps its colour while the pool exists:
+	/// a crash replay records where it was, but not what colour it had.
+	/// </summary>
+	[Export]
+	public ColorPalette Paints = new() { Colors = [Colors.White] };
+
 	[Export]
 	public int PoolSize = 20;
 
@@ -34,11 +41,13 @@ public partial class TrafficPool : Node3D
 			return;
 		}
 
+		Color[] paints = Paints.Colors;
 		for (int i = 0; i < PoolSize; i++)
 		{
 			var carNode = NpcCarScenes[i % NpcCarScenes.Length].Instantiate<NpcCar>();
 			AddChild(carNode);
 			carNode.AddToGroup("MovableObstacles");
+			carNode.Paint(paints[_rng.RandiRange(0, paints.Length - 1)]);
 			carNode.CarReachedSink += HandleCarReachedSink;
 			carNode.Disable();
 			_available.Add(carNode);

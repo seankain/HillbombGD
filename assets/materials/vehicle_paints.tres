@@ -1,0 +1,5 @@
+[gd_resource type="ColorPalette" format=3 uid="uid://4kop5tseomq2"]
+
+[resource]
+resource_name = "vehicle_paints"
+colors = PackedColorArray(0.95, 0.95, 0.92, 1, 0.72, 0.75, 0.78, 1, 0.38, 0.4, 0.45, 1, 0.17, 0.18, 0.21, 1, 0.2, 0.4, 0.72, 1, 0.8, 0.13, 0.17, 1, 0.18, 0.48, 0.36, 1, 0.85, 0.82, 0.74, 1)

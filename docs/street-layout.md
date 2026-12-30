@@ -52,7 +52,7 @@ level.tscn
 | `assets/Scripts/Street/RoadLines.cs` | paints lines on the road |
 | `assets/Scripts/HillChunk.cs`, `ChunkCycler.cs` | `RegenerateStreet`, `PlaceContent`: a new layout for every placement of a chunk |
 | `assets/models/Environment/Vehicles/Parked*.tscn` | the parked vehicles ([vehicles.md](vehicles.md)) |
-| `assets/materials/vehicle_paint.gdshader`, `toon_parked_car.tres` | their paint |
+| `assets/materials/vehicle_paint.gdshader`, `toon_parked_car.tres`, `vehicle_paints.tres` | their paint ([vehicles.md](vehicles.md#paint)) |
 | `assets/materials/centre_line.tres` | the line between the lanes |
 | `tests/Street.Tests` | tests of `StreetPlanner` |
 | `tools/street_check.gd` | headless check |
@@ -124,7 +124,7 @@ The contact with the board is that with any fixed obstacle: a crash from 6.0 m/s
 | `Patterns` | 8 | A pattern with twice the `Weight` is drawn twice as often; without any pattern the street stays free |
 | `MinOccupancy`, `MaxOccupancy` | 0.5, 1 | Share of the stalls that is taken, drawn for each bay |
 | `ParkedCars` | 5 scenes | Each is equally likely; the largest decides the size of the stalls |
-| `Paints` | 8 colours | Each is equally likely |
+| `Paints` | `vehicle_paints.tres`, 8 colours | Each is equally likely; the traffic has the same |
 | `OncomingLane`, `OutgoingLane` | | The waypoints of the lanes, in driving order |
 | `HalfWidth` | 7.2 m | From the middle of the street to the kerb |
 | `LanesEnd` | 122 m | From here on the lanes are where the scene has them |
