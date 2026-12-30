@@ -101,7 +101,7 @@ The game should convey the out-of-control speed of a steep hill. Measurements of
 ### Movable Props (Implemented)
 - **Recycling bins** and **trash bins** (implemented): 30 kg, knocked over and pushed down the hill. A hit costs speed and is a crash only from 21 m/s. Placed at spawn points from a pool, see [obstacles.md](obstacles.md)
 - **Traffic cones** (implemented): 5 kg, mostly visual. Knocked aside on contact, which costs 2–6 % of the speed and is never a crash
-- **Construction pylons** (implemented): 10 kg, a tall post on a base plate. A hit costs 4–12 % of the speed and is never a crash
+- **Construction drums** (implemented): 15 kg, an orange-and-white barrel on a rubber ring that rolls when it has fallen over. A hit costs 13–19 % of the speed and is a crash only from 36 m/s, in a long tuck
 
 ### Static Props (Partially Implemented)
 - **Streetlights** (implemented): fixed. Crash on a direct hit from 6 m/s; the board slides past after a glancing one. Placed at spawn points on the kerb from a pool, see [obstacles.md](obstacles.md#static-obstacles)

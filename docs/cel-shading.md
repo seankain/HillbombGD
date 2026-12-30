@@ -12,7 +12,7 @@ The level is drawn with flat, hard-edged tones of light and no outlines, in the 
 | `toon_lighting.gdshaderinc` | the `light()` function and its uniforms |
 | `toon.gdshader` | surface with a colour and an optional texture |
 | `house_paint.gdshader` | paint of the generated houses, with the same lighting (see [procedural-houses-design.md](procedural-houses-design.md#shader)) |
-| `toon_scenery.tres` | tree, traffic cone, construction pylon, hand-placed houses |
+| `toon_scenery.tres` | tree, traffic cone, construction drum, hand-placed houses |
 | `toon_street.tres` | streets, sidewalks, intersections; keeps a dull reflection of the sky, without which the asphalt is nearly black |
 | `toon_vehicle.tres`, `toon_glass.tres` | cars and windows, with a highlight |
 | `vehicle_paint.gdshader`, `toon_parked_car.tres` | parked cars: the paint is the colour of the `MultiMesh` instance (see [street-layout.md](street-layout.md#parked-cars)) |

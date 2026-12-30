@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cljbvguepflkj"
-path="res://.godot/imported/construction_pylon.glb-6adef8a39f3ed31dfeeb4953b9d12d10.scn"
+uid="uid://23bp4aa5vw0g"
+path="res://.godot/imported/construction_drum.glb-aceddb5f2220c8afaa75c2d50914e8f8.scn"
 
 [deps]
 
-source_file="res://assets/models/Environment/Obstacles/construction_pylon.glb"
-dest_files=["res://.godot/imported/construction_pylon.glb-6adef8a39f3ed31dfeeb4953b9d12d10.scn"]
+source_file="res://assets/models/Environment/Obstacles/construction_drum.glb"
+dest_files=["res://.godot/imported/construction_drum.glb-aceddb5f2220c8afaa75c2d50914e8f8.scn"]
 
 [params]
 

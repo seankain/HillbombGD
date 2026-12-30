@@ -50,7 +50,7 @@ Stop lines have to lie so far back that the car, 1.6 m of which are in front of 
 | Car | the pedestrian's `MoveAndSlide` | infinite: a car is not slowed down | from `MinKnockdownSpeed` |
 | Movable obstacle, ragdoll of the rider and other bodies that the physics engine moves | the contacts that the engine reports for the pedestrian | their own | from `MinKnockdownSpeed` |
 
-`MinKnockdownSpeed` is compared with the speed that the hit gives to a standing pedestrian, v / (1 + m/M), where v is the speed of the striker along the contact normal, M its mass and m that of the pedestrian. With 0.6 m/s that is 2.0 m/s for a bin of 30 kg, 4.8 m/s for the construction pylon of 10 kg and 9.0 m/s for the traffic cone of 5 kg. The pedestrian's own speed does not count, so one who walks into a standing car stays up.
+`MinKnockdownSpeed` is compared with the speed that the hit gives to a standing pedestrian, v / (1 + m/M), where v is the speed of the striker along the contact normal, M its mass and m that of the pedestrian. With 0.6 m/s that is 2.0 m/s for a bin of 30 kg, 3.4 m/s for the construction drum of 15 kg and 9.0 m/s for the traffic cone of 5 kg. The pedestrian's own speed does not count, so one who walks into a standing car stays up.
 
 `Strike.Launch` takes the pedestrian for one rigid body in the moment of the hit. The impulse is the one of [`PushObstacles`](obstacles.md#contact-with-the-board), with a bounce of 0.1. A hit off the centre of mass turns the pedestrian and throws less far.
 

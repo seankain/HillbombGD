@@ -540,5 +540,5 @@ In `level.tscn`, with a wall placed in the board's path at 11.8 m/s, the camera 
 
 Without `GiveWayToCars` 35 of the 41 checks fail, with boards up to 74 m below the road.
 
-- `tools/obstacle_check.gd`: obstacles in `level.tscn` and hits on the bins, a traffic cone, a construction pylon, a streetlight and a tree. See [obstacles.md](obstacles.md#verification).
+- `tools/obstacle_check.gd`: obstacles in `level.tscn` and hits on the bins, a traffic cone, a construction drum, a streetlight and a tree. See [obstacles.md](obstacles.md#verification).
 - `tools/speed_feel/board_sim.gd`: the full controller on a synthetic 17° slope with scripted input (straight, step, step_slow, tap, slalom, slide, tuck); writes a CSV per physics step, which `step_metrics.py` summarises. `render_frames.gd` and `optical_flow.py` measure the visible motion of camera setups. See [speed-feel.md](speed-feel.md).
