@@ -113,15 +113,9 @@ The obstacles of a given `RunSeed` change with the points, their locations and t
 
 ### Movable points
 
-Obstacles stand on the collision surface of the ground, which is not everywhere the visible one. Measured on the slope of the chunk (z 0–95 m, 760 samples per strip):
+Seven of the ten movable points lie at the edges of the road and three on the sidewalks. Obstacles stand on the collision surface of the ground, which is the visible one: on the slope of the chunk (z 0–95 m) the two agree within 1 mm at all of 5320 places on the road, the kerbs and the sidewalks.
 
-| Strip | Surfaces within 1 cm of each other | Collision surface above the visible one, median and maximum |
-|---|---|---|
-| Edges of the road, \|x\| 6.0–7.4 m | 97 % | 0 and 0.38 m |
-| Right sidewalk, x 8.3–12.0 m | 76 % | 0.005 and 0.50 m |
-| Left sidewalk, x −12.0 to −8.3 m | 18 % | 0.115 and 0.52 m |
-
-The ten movable points, seven at the edges of the road and three on the sidewalks, stand where the surfaces agree within 6 mm. At other places an obstacle can appear to float.
+`HillChunk.tscn` still holds the flat pieces of road and sidewalk that `street_apron.tscn` has replaced: `street_flat3` to `street_flat5` below `Street`, and all of `Sidewalk` and `Sidewalk2`. They are hidden, and their `process_mode` is *Disabled*, which takes their bodies out of the physics space. A hidden body collides otherwise: these stood up to 0.5 m above the visible ground, across the lowered kerb of the driveways and on most of the left sidewalk.
 
 ### Static points
 
