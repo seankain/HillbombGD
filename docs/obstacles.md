@@ -210,6 +210,8 @@ A hit is a crash when v · M·m / (M + m) reaches `CrashImpactThreshold` (450 kg
 
 A static obstacle is on collision layer 1, like the houses. The board collides with it through the physics engine, and `BoardController.CheckForCrash` compares closing speed × `Mass` with `CrashImpactThreshold`: a crash from 6.0 m/s along the contact normal. A slower contact, or one at the edge, lets the board slide past. The ragdoll, the loose board and movable obstacles collide with it as well. Cars move kinematically and would not be stopped by it; the lanes end at the kerb, 0.6 m before the static points. `CrashReplay` does not record static obstacles, since they stay in place.
 
+The board hits the poles of the traffic signals in the same way. They are part of `HillChunk.tscn`, the same in every chunk, and do not come from the pool (see [TrafficSystem.md](TrafficSystem.md#signals)).
+
 `StreetLight.tscn`:
 
 - The origin of the model lies between the post and the lamp. The scene shifts it by 1.17 m, so that the post stands on the spawn point, and turns it, so that the arm points to +Z, over the street.

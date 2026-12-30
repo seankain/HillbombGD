@@ -332,16 +332,16 @@ surface_material_override/0 = ExtResource("29_toon")
 shape = SubResource("ConcavePolygonShape3D_5n8dn")
 
 [node name="OutgoingStraightTrafficSignal" parent="Intersection" unique_id=1703804742 instance=ExtResource("11_sed2y")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -13)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -7.9, 0.194, -9.1)
 
 [node name="IncomingStraightTrafficSignal" parent="Intersection" unique_id=846448138 instance=ExtResource("11_sed2y")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.2, 0.194, 9)
 
 [node name="IntersectionRightTrafficSignal" parent="Intersection" unique_id=1378798658 instance=ExtResource("11_sed2y")]
-transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -8, 4, 0)
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -8, 0.194, 9)
 
 [node name="IntersectionLeftTrafficSignal" parent="Intersection" unique_id=1973241544 instance=ExtResource("11_sed2y")]
-transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 8, 4, 0)
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 9.1, 0.194, -9.1)
 
 [node name="TrafficLightController" type="Node3D" parent="Intersection" unique_id=746088544 node_paths=PackedStringArray("StraightOutgoing", "StraightIncoming", "CrossRight", "CrossLeft")]
 script = ExtResource("20_tlc")

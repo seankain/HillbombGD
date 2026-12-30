@@ -150,7 +150,13 @@ Engine-free. Each spawned car gets a driver with a seed of its own, who drifts i
 
 ### TrafficLight (`assets/Scripts/TrafficLight.cs`)
 
-**Type:** `Node3D` — individual signal with state and emissive color display.
+**Type:** `Node3D` — individual signal: its state, and the lens that shows it (see [Signals](#signals)).
+
+**Exports:**
+- `MeshInstance3D RedLens`, `YellowLens`, `GreenLens` — the lenses of the model
+- `Material LitMaterial` — material of the lens that is lit; the other two keep the dark one of the model
+
+`SetState(state)` changes the state and the lenses. The traffic reads only `State`, so it does not matter to the cars where a signal stands.
 
 ### TrafficLightController (`assets/Scripts/TrafficLightController.cs`)
 
@@ -217,6 +223,55 @@ Direction is determined by the `LaneId`: names containing "Oncoming" → Inbound
 - A car brakes for a closed line and stops with its origin at the waypoint
 - A car that would have to brake harder than 4 m/s² drives on. From 15 m/s it passes the line at most 1.9 s later, within the 2 s of yellow. Known limit: drivers vary their speed by up to 20 %, and from more than 16 m/s it can take longer than 2 s. The car then passes on red, as 1 of 2,018 did in ten runs of `tools/traffic_check.gd`; the check fails in such a run
 - Cars past the stop line do not wait for crossing cars, so two cars on a junction never block each other
+
+## Signals
+
+![A junction with its four signals](images/traffic-signal/junction.jpg)
+*A junction of `level.tscn`, seen up the hill. Godot 4.6 .NET, Compatibility renderer, Mesa llvmpipe.*
+
+`assets/Scenes/traffic_signal.tscn` is modelled on a signal in San Francisco: a pole, dark green below and grey above with a red, a white and a green band between, a head with three lenses in front of a black back plate, a pedestrian signal and a button box. It is 4.6 m high and has 660 triangles. Its colours come from `house_palette.png`.
+
+Each approach to the junction has one. It stands on the nearest corner, to the right of the lane, and faces the cars that come:
+
+| Node in `Intersection` | Place in the chunk (x, z) | Faces |
+|---|---|---|
+| `OutgoingStraightTrafficSignal` | −8.5, 100.6 | the outgoing lane |
+| `IncomingStraightTrafficSignal` | 8.6, 118.7 | the oncoming lane |
+| `IntersectionLeftTrafficSignal` | 8.5, 100.6 | the cross-traffic from the right |
+| `IntersectionRightTrafficSignal` | −8.6, 118.7 | the cross-traffic from the left |
+
+![The signal on red, on yellow and on green](images/traffic-signal/states.jpg)
+*The three states.*
+
+- **Lenses:** each is a node of its own. The lit one gets `signal_lens_lit.tres`, which takes no shade, so it is as bright in the shade of a house as in the sun. The other two have `toon_signal_lens.tres`, with the same colours at 35 %. The lenses cast no shadow of their own, which saves 24 to 48 draw calls in a view of the level.
+- **Collision:** a cylinder around the pole, 0.24 m wide and 4.4 m high, on collision layer 1. A direct hit from 6 m/s is a crash, as with a streetlight (see [obstacles.md](obstacles.md#static-obstacles)). It is in the group `PedestrianObstacles`, so pedestrians walk around it. The base plate, the pedestrian signal and the edges of the back plate have no collision shape.
+- **Visibility:** the camera of a rider sees all three lenses of `OutgoingStraightTrafficSignal` past the trees and streetlights from 71 % of the places 56 to 96 m up the hill, from 96 % of those at 26 to 51 m and from all at 6 to 21 m, measured over 300 chunk seeds.
+- **Pedestrian signal:** it stays dark. The pedestrians ask the `TrafficLightController`.
+
+### Model
+
+Meshy generated the shape. `tools/bake_traffic_signal.py` turned it into the model:
+
+1. Generate an image with Meshy (`nano-banana-2-1`, 4 credits) from a photo of a signal and this prompt:
+
+   > Redraw the traffic signal of the reference photo as a low-poly 3D video game model with a cel-shaded look reminiscent of anime and The Legend of Zelda: Breath of the Wild. Simple chunky shapes built from large flat planar facets with crisp hard edges, flat shading, very few polygons. A straight octagonal pole stands on a square base plate with chamfered corners. On top of the pole sits an upright signal head: a box with three large round lenses one above the other, each under a short half-round visor, in front of a large flat rectangular backplate with chamfered corners. Below the head, on the left side of the pole, two short brackets hold a small pedestrian signal, a plain box. Every part has ONE solid flat colour: backplate, housing and visors are solid black; the top lens is solid red, the middle lens solid amber, the bottom lens solid green; the upper part of the pole and the brackets are solid light grey; the lower part of the pole, the base plate and the box of the pedestrian signal are solid dark green, its front is black; where the two parts of the pole meet, three level bands run around it, solid green, white and red. No textures, no gradients, no reflections, no glow, no logos, no text, no dirt, no scratches, no outlines. Three-quarter front view from slightly above, whole object visible from the base to the top, centred on a plain solid light blue background, no ground shadow, nothing else in the picture.
+
+2. Turn the image into a model (15 credits): model type `smart-topology`, geometry `meshy-t2.5`, texture `meshy-n1`, 2000 triangles.
+3. Bake it:
+
+   ```
+   pip install bpy
+   python tools/bake_traffic_signal.py meshy.glb assets/models/Environment/Obstacles/traffic_signal.glb
+   ```
+
+   It prints the triangles, the size and the heights of the bands.
+4. In the import settings, give the material `Signal` the external material `toon_scenery.tres` and the material `Lens` the external material `toon_signal_lens.tres`.
+
+The script keeps the visors, the brackets and the base plate from Meshy, with fewer triangles. In place of the pole, the housing with its back plate, the lenses, the pedestrian signal and the button box it puts plain shapes of the same size. The input had the bands only in its texture, no back on the housing, about 240 triangles in each lens and cracks in the pedestrian signal.
+
+Two things differ from the input: the head is 16 % taller, so that the lenses are round, and the pedestrian signal and the button box are to the left of the pole, as in the photo, instead of in front of it.
+
+The script tells the parts apart by the colours of the prompt. Change them only together with `classify` in the script.
 
 ## Spacing
 
@@ -325,7 +380,7 @@ Player respawn → TrafficPool.ReturnAll()
 
 `dotnet test tests/Traffic.Tests` tests `CarFollowing`, `Driver` and `SpawnClearance` without the engine: headway, queues, stops at a line, limits and smoothness of the drift, also on a narrow lane, distances with restless drivers, places near the player.
 
-`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: whether each vehicle appears and has the measures that its scene gives, overlaps, gaps, headways, trains, jumps, braking, red lights, standing times, how far their wheels are off the road, how far cars leave the straight line they were on 2 s before, how close they come to the edges of their lanes and to parked cars, and how far from the board they appear. With `ride` it moves the board down the street, so that chunks are recycled. In 14 runs, half of them with `ride`, 3,065 cars appeared, 606 to 619 of each vehicle. One run takes about 40 s:
+`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: whether each vehicle appears and has the measures that its scene gives, overlaps, gaps, headways, trains, jumps, braking, red lights, whether each signal lights the lens of its state, standing times, how far their wheels are off the road, how far cars leave the straight line they were on 2 s before, how close they come to the edges of their lanes and to parked cars, and how far from the board they appear. With `ride` it moves the board down the street, so that chunks are recycled. In 14 runs, half of them with `ride`, 3,065 cars appeared, 606 to 619 of each vehicle. One run takes about 40 s:
 
 ```bash
 godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride seed=1
@@ -344,10 +399,13 @@ godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride
 | `assets/Scripts/Traffic/SmoothNoise.cs` | Engine-free smooth random value used by `Driver` |
 | `assets/Scripts/TrafficPool.cs` | Object pool: vehicles, checkout, return, simulator wiring |
 | `assets/Scripts/TrafficSpawner.cs` | Per-chunk spawner: timer-based spawning at waypoints |
-| `assets/Scripts/TrafficLight.cs` | Individual signal: state + emissive color |
+| `assets/Scripts/TrafficLight.cs` | Individual signal: state + lit lens |
 | `assets/Scripts/TrafficLightController.cs` | Per-intersection light cycle: phase timing |
 | `assets/Scenes/NpcCar.tscn`, `NpcSedan.tscn`, `NpcCrossover.tscn`, `NpcCargoVan.tscn`, `NpcPickup.tscn` | Vehicles: AnimatableBody3D + model + colliders |
-| `assets/Scenes/traffic_signal.tscn` | Signal scene: Node3D + BoxMesh + TrafficLight script |
+| `assets/Scenes/traffic_signal.tscn` | Signal scene: TrafficLight + model + collider of the pole |
+| `assets/models/Environment/Obstacles/traffic_signal.glb` | Model of the signal, with a node for each lens |
+| `assets/materials/toon_signal_lens.tres`, `signal_lens_lit.tres` | Material of the dark lenses and of the lit one |
+| `tools/bake_traffic_signal.py` | Turns a signal from Meshy into the model |
 | `assets/Scripts/ChunkCycler.cs` | Chunk recycler: creates simulator, FindEntryWaypoint() |
 | `assets/Scripts/HillChunk.cs` | Chunk container: spawner export, traffic initialization |
 | `assets/Scenes/HillChunk.tscn` | Chunk scene: 18 waypoints, intersection, traffic signals |

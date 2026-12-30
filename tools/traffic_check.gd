@@ -11,7 +11,7 @@ extends SceneTree
 ## - cars in a lane keep their distance bumper to bumper, standing and moving;
 ## - cars do not drive in trains;
 ## - cars do not jump, not even when they appear, and they brake and accelerate no harder than a car can;
-## - no car passes a red light;
+## - no car passes a red light, and each signal lights the lens of its state and no other;
 ## - the wheels of the cars stay on the road, also where the slope begins and ends;
 ## - cars do not drive as if on rails: in LOOKAHEAD seconds they leave the straight line they were
 ##   on, but they stay in the lane, which bends and narrows beside parked cars;
@@ -51,6 +51,7 @@ const QUEUE_GAP := 6.0 # m, bumper to bumper, at most, in a standing queue
 const MAX_STEP := 0.5 # m, in a physics step
 const MAX_BRAKING := 10.0 # m/s2, with what the bends at the waypoints add
 const RED := 2 # TrafficLightState.Red
+const LENSES := ["GreenLens", "YellowLens", "RedLens"] # of a TrafficLight, by TrafficLightState
 const LOOKAHEAD := 2.0 # s, about what a player has to react to an oncoming car
 const MIN_DRIFT := 0.3 # m across, after LOOKAHEAD, in one of four cases
 const MAX_STANDING := 22.0 # s, one cycle of the lights
@@ -69,6 +70,7 @@ var cars: Array[Node3D] = []
 var body_of := {} # by car, its Body
 var vehicles := {} # by the name of its scene, how many cars of a vehicle appeared
 var rids: Array[RID] = [] # of the cars and the board
+var signals: Array[Node] = []
 
 var last_position := {}
 var last_sample := {}
@@ -93,6 +95,8 @@ var hardest_braking := 0.0
 var hardest_acceleration := 0.0
 var lines_passed := 0
 var red_lights_run := 0
+var states_shown := {} # of the signals
+var wrong_lenses := 0 # signals, in samples
 var longest_stand := 0.0
 var most_cars := 0
 var samples := 0
@@ -190,6 +194,7 @@ func start() -> void:
 			vehicles[vehicle(car)] = 0
 		body_of[car] = measured[vehicle(car)]
 	rids.append(board.get_rid())
+	signals = level.find_children("*", "res://assets/Scripts/TrafficLight.cs", true, false)
 
 	# The game draws these seeds by the clock.
 	var generator := RandomNumberGenerator.new()
@@ -289,6 +294,7 @@ func _after_physics_step() -> void:
 	car_samples += active.size()
 	most_cars = maxi(most_cars, active.size())
 	measure_spacing(active, speed)
+	watch_signals()
 
 
 ## How far a car is from where it would be, had it gone on as it did LOOKAHEAD seconds ago.
@@ -387,6 +393,17 @@ func watch_light(car: Node3D) -> void:
 			if (passed.get("StopLight") as Node).get("State") == RED:
 				red_lights_run += 1
 	last_passed[car] = passed
+
+
+## Whether each signal lights the lens of its state and no other.
+func watch_signals() -> void:
+	for light in signals:
+		var state: int = light.get("State")
+		var lit := LENSES.filter(func(lens: String) -> bool:
+			return (light.get(lens) as MeshInstance3D).get_active_material(0) == light.get("LitMaterial"))
+		states_shown[state] = true
+		if lit != [LENSES[state]]:
+			wrong_lenses += 1
 
 
 func measure_speed(car: Node3D) -> float:
@@ -518,6 +535,8 @@ func finish() -> void:
 	check("%d jumps; braked at up to %.1f m/s2, accelerated at up to %.1f m/s2" % [jumps, hardest_braking, hardest_acceleration],
 		jumps == 0 and hardest_braking <= MAX_BRAKING and hardest_acceleration <= MAX_BRAKING)
 	check("%d stop lines passed, %d of them on red" % [lines_passed, red_lights_run], lines_passed > 0 and red_lights_run == 0)
+	check("%d signals showed %d states, %d times with another lens than that of the state" % [
+		signals.size(), states_shown.size(), wrong_lenses], states_shown.size() == 3 and wrong_lenses == 0)
 	drifts.sort()
 	speed_errors.sort()
 	check("%.0f s later cars were %.2f m beside their straight line at the median, %.2f m for 25 %%, %.2f m for 5 %%" % [

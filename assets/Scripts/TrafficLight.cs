@@ -1,5 +1,4 @@
 using Godot;
-using System;
 
 public enum TrafficLightState
 {
@@ -8,60 +7,48 @@ public enum TrafficLightState
 	Red
 }
 
+/// <summary>
+/// A traffic signal on a pole. The cars read its <see cref="State"/>, the player sees it from the lens
+/// that is lit. The origin is on the ground below the pole, the lenses face +Z. See docs/TrafficSystem.md.
+/// </summary>
 public partial class TrafficLight : Node3D
 {
-	public TrafficLightState State { get; private set; } = TrafficLightState.Red;
+	[Export]
+	public MeshInstance3D RedLens;
+	[Export]
+	public MeshInstance3D YellowLens;
+	[Export]
+	public MeshInstance3D GreenLens;
 
-	private MeshInstance3D _mesh;
-	private StandardMaterial3D _material;
+	/// <summary>Material of the lens that is lit. The others keep the dark one of the model.</summary>
+	[Export]
+	public Material LitMaterial;
+
+	public TrafficLightState State { get; private set; } = TrafficLightState.Red;
 
 	public override void _Ready()
 	{
-		_mesh = GetChildByType<MeshInstance3D>();
-		if (_mesh != null)
-		{
-			_material = new StandardMaterial3D();
-			_mesh.MaterialOverride = _material;
-		}
-		ApplyColor();
+		ShowState();
 	}
 
 	public void SetState(TrafficLightState state)
 	{
 		State = state;
-		ApplyColor();
+		ShowState();
 	}
 
-	private void ApplyColor()
+	private void ShowState()
 	{
-		if (_material == null)
-			return;
-
-		_material.EmissionEnabled = true;
-		switch (State)
-		{
-			case TrafficLightState.Green:
-				_material.AlbedoColor = new Color(0.1f, 0.8f, 0.1f);
-				_material.Emission = new Color(0.1f, 0.8f, 0.1f);
-				break;
-			case TrafficLightState.Yellow:
-				_material.AlbedoColor = new Color(0.9f, 0.8f, 0.1f);
-				_material.Emission = new Color(0.9f, 0.8f, 0.1f);
-				break;
-			case TrafficLightState.Red:
-				_material.AlbedoColor = new Color(0.9f, 0.1f, 0.1f);
-				_material.Emission = new Color(0.9f, 0.1f, 0.1f);
-				break;
-		}
+		SetLit(RedLens, State == TrafficLightState.Red);
+		SetLit(YellowLens, State == TrafficLightState.Yellow);
+		SetLit(GreenLens, State == TrafficLightState.Green);
 	}
 
-	private T GetChildByType<T>() where T : Node
+	private void SetLit(MeshInstance3D lens, bool isLit)
 	{
-		for (int i = 0; i < GetChildCount(); i++)
+		if (lens != null)
 		{
-			if (GetChild(i) is T t)
-				return t;
+			lens.MaterialOverride = isLit ? LitMaterial : null;
 		}
-		return null;
 	}
 }

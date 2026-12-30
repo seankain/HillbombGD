@@ -12,7 +12,8 @@ The level is drawn with flat, hard-edged tones of light and no outlines, in the 
 | `toon_lighting.gdshaderinc` | the `light()` function and its uniforms |
 | `toon.gdshader` | surface with a colour and an optional texture |
 | `house_paint.gdshader` | paint of the generated houses, with the same lighting (see [procedural-houses-design.md](procedural-houses-design.md#shader)) |
-| `toon_scenery.tres` | tree, traffic cone, construction drum, hand-placed houses |
+| `toon_scenery.tres` | tree, traffic cone, construction drum, traffic signal, hand-placed houses |
+| `toon_signal_lens.tres`, `signal_lens_lit.tres` | lenses of the traffic signals: dark ones, and the lit one without tones (see [TrafficSystem.md](TrafficSystem.md#signals)) |
 | `toon_street.tres` | streets, sidewalks, intersections; keeps a dull reflection of the sky, without which the asphalt is nearly black |
 | `toon_vehicle.tres`, `toon_glass.tres` | cars and windows, with a highlight |
 | `vehicle_paint.gdshader`, `toon_parked_car.tres` | parked cars: the paint is the colour of the `MultiMesh` instance (see [street-layout.md](street-layout.md#parked-cars)) |
@@ -45,5 +46,5 @@ The Compatibility renderer adds a light with shadows after sRGB encoding, so sha
 
 ## Not covered
 
-- The traffic signals keep the emissive material that `TrafficLight.cs` creates; the water and the sky have shaders of their own.
+- The lit lens of a traffic signal is unshaded; the water and the sky have shaders of their own.
 - Models that `level.tscn` does not use keep their materials: the ball, watermelons and gibs, `sf_house*`, and `building_default.tres` on parts of `House1` and `House4`.

@@ -106,6 +106,7 @@ The game should convey the out-of-control speed of a steep hill. Measurements of
 ### Static Props (Partially Implemented)
 - **Streetlights** (implemented): fixed. Crash on a direct hit from 6 m/s; the board slides past after a glancing one. Placed at spawn points on the kerb from a pool, see [obstacles.md](obstacles.md#static-obstacles)
 - **Trees** (implemented): fixed, with the trunk as the obstacle. Hits as with the streetlights, at whose spawn points they stand too, but not at the corners before an intersection, where they would hide the cross traffic
+- **Traffic signals** (implemented): fixed, one on each corner of an intersection. Hits as with the streetlights, see [TrafficSystem.md](TrafficSystem.md#signals)
 - **Street signs**: fixed. Crash on direct hit
 - **Fire hydrants / bollards**: fixed, solid. Crash on direct hit
 - **Parked cars** (implemented): fixed, large, along the kerb or at a right angle to it, on either side of the street. Crash on a direct hit from 6 m/s. Which side they are parked on, and where the lanes run past them, changes with every chunk, see [street-layout.md](street-layout.md). Open: a grind (if hitting edge at angle)
