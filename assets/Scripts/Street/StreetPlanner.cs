@@ -7,7 +7,8 @@ namespace HillBomb3d.Street
 {
 	/// <summary>
 	/// Parks cars along the street of a chunk and lays its lanes past them: they share the width that
-	/// the parked cars leave. Lengths are metres. See docs/street-layout.md. Engine-free.
+	/// the parked cars leave. Finds places on the kerb for the grindables. Lengths are metres. See
+	/// docs/street-layout.md. Engine-free.
 	/// </summary>
 	public static class StreetPlanner
 	{
@@ -36,19 +37,24 @@ namespace HillBomb3d.Street
 		private static readonly ParkingStyle _parallel = new(StallGap: 0.9f, Shift: 0.25f, MaxTurnDeg: 1f, BackwardChance: 0.0);
 		private static readonly ParkingStyle _perpendicular = new(StallGap: 0.5f, Shift: 0.08f, MaxTurnDeg: 2.5f, BackwardChance: 0.2);
 
-		/// <summary>Draws the parked cars of a pattern and lays the lanes past its rows.</summary>
+		/// <summary>Draws the places of the grindables and the parked cars of a pattern, and lays the lanes past its rows.</summary>
 		public static StreetPlan Plan(StreetSpec street, PatternSpec pattern, ref HouseRandom random)
 		{
 			ArgumentNullException.ThrowIfNull(street);
 
 			List<StallGroup> stalls = MarkStalls(street, pattern);
+
+			// A grindable in a row of parked cars does not change the lanes: FindProblem has seen them past the whole row.
+			List<LanePoint> lanes = LayLanes(street, stalls);
+			List<PlacedGrindable> grindables = PlaceGrindables(street, stalls, ref random);
+			stalls.RemoveAll(group => grindables.Exists(grindable => IsBeside(group, street.GrindSpots[grindable.Spot])));
 			var cars = new List<ParkedCar>();
 			foreach (StallGroup group in stalls)
 			{
 				ParkCars(street, group, cars, ref random);
 			}
 
-			return new StreetPlan(LayLanes(street, stalls), stalls, cars);
+			return new StreetPlan(lanes, grindables, stalls, cars);
 		}
 
 		/// <summary>Why a pattern does not suit the street, or null if it does.</summary>
@@ -112,6 +118,34 @@ namespace HillBomb3d.Street
 			}
 
 			return stalls;
+		}
+
+		private static bool IsBeside(StallGroup stalls, GrindSpotSpec spot) =>
+			stalls.Side == spot.Side && stalls.From < spot.To && stalls.To > spot.From;
+
+		/// <summary>
+		/// Draws a place for each grindable, first among those that the pattern leaves free of parked cars. A
+		/// grindable that is shorter than its place stands anywhere in it, a longer one in the middle.
+		/// </summary>
+		private static List<PlacedGrindable> PlaceGrindables(StreetSpec street, List<StallGroup> stalls, ref HouseRandom random)
+		{
+			ILookup<bool, int> spots = Enumerable.Range(0, street.GrindSpots.Count)
+				.ToLookup(spot => stalls.Exists(group => IsBeside(group, street.GrindSpots[spot])));
+			List<int> free = spots[false].ToList();
+			List<int> besideCars = spots[true].ToList();
+			var grindables = new List<PlacedGrindable>();
+			foreach (float length in street.GrindableLengths.Take(street.GrindSpots.Count))
+			{
+				List<int> choices = free.Count > 0 ? free : besideCars;
+				int choice = random.Index(choices.Count);
+				GrindSpotSpec spot = street.GrindSpots[choices[choice]];
+				float play = 0.5f * MathF.Max(0f, spot.To - spot.From - length);
+				float position = (0.5f * (spot.From + spot.To)) + (float)random.Range(-play, play);
+				grindables.Add(new PlacedGrindable(choices[choice], position));
+				choices.RemoveAt(choice);
+			}
+
+			return grindables;
 		}
 
 		private static void ParkCars(StreetSpec street, StallGroup stalls, List<ParkedCar> cars, ref HouseRandom random)

@@ -12,7 +12,7 @@ Open design questions:
 
 ## Grind System
 
-**Status: Implemented.** Remaining: authoring grindable rails into hill chunks, grind sound, and score integration.
+**Status: Implemented.** Every chunk has a rail and a red kerb, each time in other places ([street-layout.md](street-layout.md#grindables)). Remaining: more kinds of grindables, grind sound, and score integration.
 
 The player can grind on rails, ledges, and certain edges by riding onto them along their length. Grinding locks the player to the grind path and accelerates slightly downhill while a balance mini-game runs.
 
@@ -26,6 +26,7 @@ Implemented in `BoardController` (`TryEnterGrind` / `EnterGrind` / `UpdateGrind`
 To author a grindable surface:
 1. Add a body with collision (e.g. `StaticBody3D`) for the rail geometry and put it in the `Grindable` group.
 2. Add a `Path3D` describing the rail line (as a child of the grindable, or referenced via a `grind_path` metadata NodePath).
+3. To have a grindable of a chunk change its place, add it to `Grindables` of the `StreetLayout` ([street-layout.md](street-layout.md#changing-the-layouts)).
 
 Surfaces to grind:
 - Stair rails (straight, downhill)

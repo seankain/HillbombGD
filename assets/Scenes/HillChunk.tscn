@@ -33,6 +33,7 @@
 [ext_resource type="Script" uid="uid://pcl34ulak8mp" path="res://assets/Scripts/Street/StreetLayout.cs" id="37_street"]
 [ext_resource type="Script" uid="uid://d4aqiuldlyngn" path="res://assets/Scripts/Street/StreetPattern.cs" id="38_pattern"]
 [ext_resource type="Script" uid="uid://bbcyn6eubv253" path="res://assets/Scripts/Street/ParkingBay.cs" id="39_bay"]
+[ext_resource type="Script" uid="uid://bibbq5y2iyqbk" path="res://assets/Scripts/Street/GrindSpot.cs" id="52_spot"]
 [ext_resource type="PackedScene" uid="uid://upk570h0i74e" path="res://assets/models/Environment/Vehicles/ParkedCar.tscn" id="40_car"]
 [ext_resource type="PackedScene" uid="uid://b0g4j4fknswoj" path="res://assets/models/Environment/Vehicles/ParkedSedan.tscn" id="45_sedan"]
 [ext_resource type="PackedScene" uid="uid://c0diconghec2k" path="res://assets/models/Environment/Vehicles/ParkedCrossover.tscn" id="46_crossover"]
@@ -503,28 +504,34 @@ script = ExtResource("21_twp")
 NextWaypoints = []
 LaneId = "OutgoingThru"
 
-[node name="StreetLayout" type="Node3D" parent="." unique_id=1904247326 node_paths=PackedStringArray("OncomingLane", "OutgoingLane")]
+[node name="StreetLayout" type="Node3D" parent="." unique_id=1904247326 node_paths=PackedStringArray("Grindables", "OncomingLane", "OutgoingLane")]
 transform = Transform3D(1, 0, 0, 0, 0.956305, -0.292372, 0, 0.292372, 0.956305, 0, 0.16, 0)
 script = ExtResource("37_street")
 Patterns = Array[ExtResource("38_pattern")]([SubResource("StreetPattern_open"), SubResource("StreetPattern_parallel_left"), SubResource("StreetPattern_parallel_right"), SubResource("StreetPattern_parallel_both"), SubResource("StreetPattern_perpendicular_left"), SubResource("StreetPattern_perpendicular_right"), SubResource("StreetPattern_left_right"), SubResource("StreetPattern_right_left")])
 ParkedCars = Array[PackedScene]([ExtResource("40_car"), ExtResource("45_sedan"), ExtResource("46_crossover"), ExtResource("47_van"), ExtResource("48_pickup")])
 Paints = ExtResource("49_paints")
+Grindables = [NodePath("../Railing"), NodePath("../RedKerb")]
 OncomingLane = [NodePath("../OncomingEntry"), NodePath("../OncomingStop"), NodePath("../OncomingFoot"), NodePath("../OncomingMid"), NodePath("../OncomingExit")]
 OutgoingLane = [NodePath("../OutgoingEntry"), NodePath("../OutgoingMid"), NodePath("../OutgoingStop"), NodePath("../OutgoingFoot"), NodePath("../OutgoingExit")]
 CentreLineMaterial = ExtResource("41_centre")
 StallMaterial = ExtResource("33_stripes")
 
-[node name="OncomingBay0" type="Marker3D" parent="StreetLayout" unique_id=1068893180]
+[node name="OncomingBay0" type="Marker3D" parent="StreetLayout" unique_id=453227574]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 0, 20.4)
+script = ExtResource("39_bay")
+Length = 13.6
+
+[node name="OncomingBay1" type="Marker3D" parent="StreetLayout" unique_id=1068893180]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 0, 40.8)
 script = ExtResource("39_bay")
 Length = 12.6
 
-[node name="OncomingBay1" type="Marker3D" parent="StreetLayout" unique_id=39677008]
+[node name="OncomingBay2" type="Marker3D" parent="StreetLayout" unique_id=39677008]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 0, 60.65)
 script = ExtResource("39_bay")
 Length = 12.5
 
-[node name="OncomingBay2" type="Marker3D" parent="StreetLayout" unique_id=1051522228]
+[node name="OncomingBay3" type="Marker3D" parent="StreetLayout" unique_id=1051522228]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.2, 0, 81)
 script = ExtResource("39_bay")
 Length = 13.6
@@ -539,10 +546,47 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 0, 40.8)
 script = ExtResource("39_bay")
 Length = 12.6
 
-[node name="OutgoingBay2" type="Marker3D" parent="StreetLayout" unique_id=2014170821]
+[node name="OutgoingBay2" type="Marker3D" parent="StreetLayout" unique_id=1561113269]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 0, 60.65)
+script = ExtResource("39_bay")
+Length = 12.5
+
+[node name="OutgoingBay3" type="Marker3D" parent="StreetLayout" unique_id=2014170821]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.2, 0, 81)
 script = ExtResource("39_bay")
 Length = 13.6
+
+[node name="OncomingGrindSpot0" type="Marker3D" parent="StreetLayout" unique_id=1676064721]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, 20.05)
+script = ExtResource("52_spot")
+
+[node name="OncomingGrindSpot1" type="Marker3D" parent="StreetLayout" unique_id=511707990]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, 40.05)
+script = ExtResource("52_spot")
+
+[node name="OncomingGrindSpot2" type="Marker3D" parent="StreetLayout" unique_id=1316962245]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, 60.05)
+script = ExtResource("52_spot")
+
+[node name="OncomingGrindSpot3" type="Marker3D" parent="StreetLayout" unique_id=1931912767]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, 80.05)
+script = ExtResource("52_spot")
+
+[node name="OutgoingGrindSpot0" type="Marker3D" parent="StreetLayout" unique_id=1299988311]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, 20.05)
+script = ExtResource("52_spot")
+
+[node name="OutgoingGrindSpot1" type="Marker3D" parent="StreetLayout" unique_id=1898185665]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, 40.05)
+script = ExtResource("52_spot")
+
+[node name="OutgoingGrindSpot2" type="Marker3D" parent="StreetLayout" unique_id=1590438534]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, 60.05)
+script = ExtResource("52_spot")
+
+[node name="OutgoingGrindSpot3" type="Marker3D" parent="StreetLayout" unique_id=635698535]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, 80.05)
+script = ExtResource("52_spot")
 
 [node name="CrossRightEntry" type="Node3D" parent="." unique_id=425193468 node_paths=PackedStringArray("NextWaypoints")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, -29.133, 107)
@@ -598,7 +642,7 @@ SpawnPoints = [NodePath("../CrossRightEntry"), NodePath("../CrossLeftEntry"), No
 [node name="Railing" parent="." unique_id=276310350 instance=ExtResource("22_wnxse")]
 transform = Transform3D(1, 0, 0, 0, 0.9396927, -0.3420202, 0, 0.3420202, 0.9396927, -7.5, -15.8, 53)
 
-[node name="Node3D" parent="." unique_id=657898662 instance=ExtResource("23_b0onn")]
+[node name="RedKerb" parent="." unique_id=657898662 instance=ExtResource("23_b0onn")]
 transform = Transform3D(0.53, 0, 0, 0, 0.50684154, -0.15495698, 0, 0.15495698, 0.50684154, 7.5, -5.47, 19.3)
 
 [node name="HumanNpcSpawner" type="Node3D" parent="." unique_id=1386428373 node_paths=PackedStringArray("NavigationRegions", "Crosswalks")]
@@ -676,24 +720,28 @@ script = ExtResource("30_spawn")
 transform = Transform3D(0, 0, 1, 0.292372, 0.956305, 0, -0.956305, 0.292372, 0, -6.6, -24.3006, 80)
 script = ExtResource("30_spawn")
 
-[node name="SpawnR00" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1136475966]
+[node name="SpawnR00" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1284905377]
+transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 6.6, -6.5682, 22)
+script = ExtResource("30_spawn")
+
+[node name="SpawnR01" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1136475966]
 transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 6.6, -11.4599, 38)
 script = ExtResource("30_spawn")
 
-[node name="SpawnR01" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=2146519320]
+[node name="SpawnR02" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=2146519320]
 transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 8.6, -16.4111, 56)
 script = ExtResource("30_spawn")
 Location = 1
 
-[node name="SpawnR02" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=696671717]
+[node name="SpawnR03" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=696671717]
 transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 6.6, -18.7975, 62)
 script = ExtResource("30_spawn")
 
-[node name="SpawnR03" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=844690849]
+[node name="SpawnR04" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=844690849]
 transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 6.6, -23.0777, 76)
 script = ExtResource("30_spawn")
 
-[node name="SpawnR04" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1103943339]
+[node name="SpawnR05" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1103943339]
 transform = Transform3D(0, 0, -1, -0.292372, 0.956305, 0, 0.956305, 0.292372, 0, 8.6, -23.1371, 78)
 script = ExtResource("30_spawn")
 Location = 1
@@ -719,14 +767,21 @@ ObstacleType = 0
 Location = 2
 MaxTurnDeg = 0.0
 
-[node name="StaticSpawnL03" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1143587999]
+[node name="StaticSpawnL03" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1999170971]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -7.8, -16.8742, 57.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+Location = 2
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnL04" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1143587999]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -7.8, -22.6831, 76.5)
 script = ExtResource("30_spawn")
 ObstacleType = 0
 Location = 2
 MaxTurnDeg = 0.0
 
-[node name="StaticSpawnL04" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=25054199]
+[node name="StaticSpawnL05" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=25054199]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -7.8, -27.8805, 93.5)
 script = ExtResource("30_spawn")
 ObstacleType = 0
@@ -740,28 +795,35 @@ ObstacleType = 0
 Location = 2
 MaxTurnDeg = 0.0
 
-[node name="StaticSpawnR01" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=270795925]
+[node name="StaticSpawnR01" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1770309853]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -5.2564, 19.5)
+script = ExtResource("30_spawn")
+ObstacleType = 0
+Location = 2
+MaxTurnDeg = 0.0
+
+[node name="StaticSpawnR02" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=270795925]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -11.0653, 38.5)
 script = ExtResource("30_spawn")
 ObstacleType = 0
 Location = 2
 MaxTurnDeg = 0.0
 
-[node name="StaticSpawnR02" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=523929889]
+[node name="StaticSpawnR03" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=523929889]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -16.8742, 57.5)
 script = ExtResource("30_spawn")
 ObstacleType = 0
 Location = 2
 MaxTurnDeg = 0.0
 
-[node name="StaticSpawnR03" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1946985370]
+[node name="StaticSpawnR04" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1946985370]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -22.6831, 76.5)
 script = ExtResource("30_spawn")
 ObstacleType = 0
 Location = 2
 MaxTurnDeg = 0.0
 
-[node name="StaticSpawnR04" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1335347758]
+[node name="StaticSpawnR05" type="Marker3D" parent="ObstacleSpawnPoints" unique_id=1335347758]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 7.8, -27.8805, 93.5)
 script = ExtResource("30_spawn")
 ObstacleType = 0

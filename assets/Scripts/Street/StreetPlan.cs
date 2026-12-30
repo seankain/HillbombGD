@@ -37,12 +37,25 @@ namespace HillBomb3d.Street
 		public float To => From + (Count * StallLength);
 	}
 
-	/// <summary>Where cars are parked on a street and where its lanes run past them. Engine-free.</summary>
+	/// <summary>Where a grindable stands. Engine-free.</summary>
+	/// <param name="Spot">Index of its place in <see cref="StreetSpec.GrindSpots"/>.</param>
+	/// <param name="Position">Its middle: distance down the street, m.</param>
+	public readonly record struct PlacedGrindable(int Spot, float Position);
+
+	/// <summary>
+	/// Where the grindables stand and cars are parked on a street, and where its lanes run past them.
+	/// Engine-free.
+	/// </summary>
 	public sealed class StreetPlan
 	{
-		public StreetPlan(IReadOnlyList<LanePoint> lanes, IReadOnlyList<StallGroup> stalls, IReadOnlyList<ParkedCar> cars)
+		public StreetPlan(
+			IReadOnlyList<LanePoint> lanes,
+			IReadOnlyList<PlacedGrindable> grindables,
+			IReadOnlyList<StallGroup> stalls,
+			IReadOnlyList<ParkedCar> cars)
 		{
 			Lanes = lanes;
+			Grindables = grindables;
 			Stalls = stalls;
 			Cars = cars;
 		}
@@ -52,6 +65,9 @@ namespace HillBomb3d.Street
 		/// straight, above the first and below the last as there.
 		/// </summary>
 		public IReadOnlyList<LanePoint> Lanes { get; }
+
+		/// <summary>The grindables, in the order of <see cref="StreetSpec.GrindableLengths"/>.</summary>
+		public IReadOnlyList<PlacedGrindable> Grindables { get; }
 
 		public IReadOnlyList<StallGroup> Stalls { get; }
 

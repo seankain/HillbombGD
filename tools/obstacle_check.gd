@@ -12,9 +12,9 @@ extends SceneTree
 ## - a recycled chunk has obstacles at rest on its points, although the old ones were in motion, and
 ##   none was created for it;
 ## - Reset puts the obstacles of all chunks back on spawn points;
-## - the pool is large enough for all spawn points at once;
+## - the pool is large enough for all spawn points at once, other than those beside a grindable;
 ## - a chunk seed gives the same obstacles again after others have been placed, and another seed
-##   gives others, on a street without parked cars, where all spawn points are free;
+##   gives others, on a street without parked cars;
 ## - a chunk gets as many obstacles of each scene as its budget says, from the least to the largest
 ##   number;
 ## - they are more common at the locations with a larger weight in their budget.
@@ -48,6 +48,7 @@ const REST_TICKS := 120 # after the start, before the obstacles are checked for 
 const RECYCLES := 3
 const RIDE_TIMEOUT := 3000 # ticks
 const DRAWN_SEEDS := 200 # chunk seeds whose obstacles are compared
+const MARGIN := 0.5 # m, HillChunk.ObstacleMargin
 const LOCATION_WEIGHTS: Array[String] = ["RoadEdgeWeight", "SidewalkWeight", "KerbWeight", "CornerWeight"] # by ObstacleLocation
 const POSITION_TOLERANCE := 0.002 # m
 const TURN_TOLERANCE := 0.1 # degrees
@@ -164,6 +165,11 @@ func movable(among: Array) -> Array:
 
 func spawn_points(chunk: Node) -> Array:
 	return chunk.find_children("*", "Marker3D", true, false).filter(func(node: Node) -> bool: return node.get("MaxTurnDeg") != null)
+
+
+## The spawn points that the parked cars, the lanes and the grindables of the chunk leave free.
+func free_points(chunk: Node) -> Array:
+	return spawn_points(chunk).filter(func(point: Node3D) -> bool: return chunk.get("StreetLayout").call("IsFree", point.global_position, MARGIN))
 
 
 ## The spawn point nearest to an obstacle and how far the obstacle stands from it and is turned.
@@ -319,16 +325,16 @@ func run_reset() -> void:
 			print("== seeds")
 			check_seeds()
 
-			print("== every spawn point in use")
-			var points := 0
+			print("== every free spawn point in use")
 			for chunk in chunks:
-				points += spawn_points(chunk).size()
 				chunk.get("StreetLayout").set("Patterns", [])
 				for budget: Resource in chunk.get("ObstacleBudgets"):
 					budget.set("MinPerChunk", 100)
 			cycler.call("ResetChunks")
+			var points := 0
 			var count := 0
 			for chunk in chunks:
+				points += free_points(chunk).size()
 				count += placed(chunk).size()
 			check("the pool serves all of them: %d obstacles on %d points" % [count, points], count == points)
 			start_hits()
@@ -401,7 +407,7 @@ func check_locations(chunk: Node, budget: Resource, taken: Dictionary) -> void:
 	var type: int = sample.get("ObstacleType")
 	sample.free()
 	var points := {}
-	for point: Node in spawn_points(chunk):
+	for point: Node in free_points(chunk):
 		if point.get("ObstacleType") == type:
 			points[point.get("Location")] = points.get(point.get("Location"), 0) + 1
 	var shares: Array = []

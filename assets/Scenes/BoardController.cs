@@ -1595,7 +1595,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// collider is not part of a grindable. Climbs to the nearest ancestor in the
 	/// "Grindable" group, then resolves its rail path.
 	/// </summary>
-	private static Path3D FindGrindPath(GodotObject colliderObj)
+	public static Path3D FindGrindPath(GodotObject colliderObj)
 	{
 		if (colliderObj is not Node node)
 		{

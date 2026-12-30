@@ -6,16 +6,20 @@ using HillBomb3d.Buildings.Generation;
 namespace HillBomb3d.Street
 {
 	/// <summary>
-	/// Lays out the street of a chunk: where cars are parked and where the lanes run past them. Each
-	/// placement of the chunk draws one of the <see cref="Patterns"/>. The XZ plane of the node is the
-	/// surface of the road, with +Z down the hill and the origin in the middle of the street at the top
-	/// of the chunk; its children are the <see cref="ParkingBay"/>s. See docs/street-layout.md.
+	/// Lays out the street of a chunk: where cars are parked, where the lanes run past them and where on
+	/// the kerbs the grindables stand. Each placement of the chunk draws one of the <see cref="Patterns"/>.
+	/// The XZ plane of the node is the surface of the road, with +Z down the hill and the origin in the
+	/// middle of the street at the top of the chunk; its children are the <see cref="ParkingBay"/>s and the
+	/// <see cref="GrindSpot"/>s. See docs/street-layout.md.
 	/// </summary>
 	[GlobalClass]
 	public partial class StreetLayout : Node3D
 	{
 		// Keeps the draws apart from those of the houses and the obstacles, which use the same chunk seed.
 		private const uint SeedSalt = 0x5bee7a19;
+
+		// From the line of a grindable to either side, m. A rider on it takes up half of that.
+		private const float GrindClearance = 0.5f;
 
 		// Of the double line between the lanes, m.
 		private const float CentreLineWidth = 0.15f;
@@ -46,6 +50,13 @@ namespace HillBomb3d.Street
 		/// <summary>Colours of the parked cars, each equally likely. toon_parked_car.tres paints them on.</summary>
 		[Export] public ColorPalette Paints = new() { Colors = [Colors.White] };
 
+		/// <summary>
+		/// The rails and red kerbs of the chunk. Each placement puts each of them on another
+		/// <see cref="GrindSpot"/>, where neither cars are parked nor obstacles stand then. A grindable is in
+		/// the group "Grindable" and has a <see cref="Path3D"/>, which decides how long it is.
+		/// </summary>
+		[Export] public Node3D[] Grindables = [];
+
 		/// <summary>The waypoints of the lane that comes up the hill, in driving order.</summary>
 		[ExportGroup("Lanes")]
 		[Export] public TrafficWaypoint[] OncomingLane = [];
@@ -74,6 +85,8 @@ namespace HillBomb3d.Street
 		private StreetSpec _spec;
 		private StreetPlan _plan;
 		private ParkedCarBatch _cars;
+		private GrindSpot[] _grindSpots;
+		private StreetGrindable[] _grindables;
 		private StreetLane[] _lanes;
 		private RoadLines _centreLine;
 		private RoadLines _stallLines;
@@ -85,8 +98,9 @@ namespace HillBomb3d.Street
 		public int ParkedCarCount => _cars?.Count ?? 0;
 
 		/// <summary>
-		/// Parks other cars, drawn from <paramref name="chunkSeed"/>, and lays the lanes past them. Call
-		/// it once the chunk is in place and while no car drives on it: the lanes would move below it.
+		/// Parks other cars, drawn from <paramref name="chunkSeed"/>, lays the lanes past them and puts the
+		/// grindables in other places. Call it once the chunk is in place and while no car drives on it: the
+		/// lanes would move below it.
 		/// </summary>
 		public void Regenerate(uint chunkSeed)
 		{
@@ -104,13 +118,19 @@ namespace HillBomb3d.Street
 				lane.Lay(_plan);
 			}
 
+			for (int i = 0; i < _plan.Grindables.Count; i++)
+			{
+				PlacedGrindable place = _plan.Grindables[i];
+				_grindables[i].Place(_grindSpots[place.Spot].Position.X, place.Position);
+			}
+
 			PaintCentreLine();
 			PaintStalls();
 		}
 
 		/// <summary>
-		/// Whether an obstacle can stand at a place, given in world space: no parked car and no lane is
-		/// closer to it than <paramref name="margin"/>.
+		/// Whether an obstacle can stand at a place, given in world space: no parked car, no lane and no
+		/// <see cref="GrindSpot"/> that is in use is closer to it than <paramref name="margin"/>.
 		/// </summary>
 		public bool IsFree(Vector3 position, float margin)
 		{
@@ -121,12 +141,28 @@ namespace HillBomb3d.Street
 
 			Vector3 place = ToLocal(position);
 			LanePoint lanes = _plan.LanesAt(place.Z);
-			return Mathf.Abs(place.X - lanes.Middle) >= lanes.LaneWidth + margin && !_cars.IsTaken(place, margin);
+			return Mathf.Abs(place.X - lanes.Middle) >= lanes.LaneWidth + margin && !_cars.IsTaken(place, margin) &&
+				!IsBesideGrindable(place, margin);
+		}
+
+		// In the whole stretch, so that riders have room before and after a grindable that is shorter.
+		private bool IsBesideGrindable(Vector3 place, float margin)
+		{
+			return _plan.Grindables.Select(grindable => _grindSpots[grindable.Spot]).Any(spot =>
+				Mathf.Abs(place.X - spot.Position.X) < GrindClearance + margin &&
+				Mathf.Abs(place.Z - spot.Position.Z) < (0.5f * spot.Length) + margin);
 		}
 
 		private void Initialize()
 		{
 			_cars = new ParkedCarBatch(this, ParkedCars);
+			_grindSpots = GetChildren().OfType<GrindSpot>().ToArray();
+			_grindables = Grindables.Select(grindable => new StreetGrindable(this, grindable)).ToArray();
+			if (_grindables.Length > _grindSpots.Length)
+			{
+				GD.PushWarning($"{Name}: {_grindables.Length} grindables have {_grindSpots.Length} {nameof(GrindSpot)}s; the others stay in place.");
+			}
+
 			_lanes =
 			[
 				new StreetLane(this, StreetSide.Oncoming, OncomingLane),
@@ -144,6 +180,8 @@ namespace HillBomb3d.Street
 				MaxOccupancy = MaxOccupancy,
 				PaintCount = Paints.Colors.Length,
 				Bays = GetChildren().OfType<ParkingBay>().Select(bay => bay.ToBaySpec()).ToArray(),
+				GrindSpots = _grindSpots.Select(spot => spot.ToGrindSpotSpec()).ToArray(),
+				GrindableLengths = _grindables.Select(grindable => grindable.Length).ToArray(),
 			};
 		}
 

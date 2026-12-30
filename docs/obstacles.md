@@ -13,8 +13,8 @@ level.tscn
 │   ├── HillChunk (HillChunk, ObstacleBudgets = [recycling_bin_budget, trash_bin_budget, traffic_cone_budget,
 │   │   │                construction_drum_budget, streetlight_budget, tree_budget])
 │   │   ├── ObstacleSpawnPoints
-│   │   │   ├── SpawnL00 … SpawnR04 (ObstacleSpawnPoint x10, MovableProp)
-│   │   │   └── StaticSpawnL00 … StaticSpawnR04 (ObstacleSpawnPoint x10, StaticProp)
+│   │   │   ├── SpawnL00 … SpawnR05 (ObstacleSpawnPoint x11, MovableProp)
+│   │   │   └── StaticSpawnL00 … StaticSpawnR05 (ObstacleSpawnPoint x12, StaticProp)
 │   │   └── placed obstacles
 │   ├── HillChunk2 ...
 │   └── HillChunk3 ...
@@ -68,22 +68,22 @@ An `ObstacleBudget` is a resource for one scene. `ObstacleBudgets` of the root o
 | `MinPerChunk`, `MaxPerChunk` | 1, 3 | Least and largest number in a chunk; each number between them is equally likely |
 | `RoadEdgeWeight`, `SidewalkWeight`, `KerbWeight`, `CornerWeight` | 1 | How common the obstacle is at the spawn points of each `ObstacleLocation`: a point with twice the weight is taken twice as often; 0 keeps the obstacle away from there |
 
-The present budgets, and how often a point has the obstacle on a street without parked cars (4000 chunk seeds):
+The present budgets, and how often a free point has the obstacle on a street without parked cars (4000 chunk seeds):
 
-| Budget | Per chunk | Weights | A point has one in |
+| Budget | Per chunk | Weights | A free point has one in |
 |---|---|---|---|
-| `recycling_bin_budget.tres` | 1–3 | 1 | road edge 19 %, sidewalk 22 % of the chunks |
-| `trash_bin_budget.tres` | 1–3 | 1 | road edge 19 %, sidewalk 21 % |
-| `traffic_cone_budget.tres` | 0–2 | 1, road edge 3 | road edge 12 %, sidewalk 4 % |
-| `construction_drum_budget.tres` | 0–2 | 1, road edge 3 | road edge 12 %, sidewalk 5 % |
+| `recycling_bin_budget.tres` | 1–3 | 1 | road edge 21 %, sidewalk 25 % of the chunks |
+| `trash_bin_budget.tres` | 1–3 | 1 | road edge 21 %, sidewalk 24 % |
+| `traffic_cone_budget.tres` | 0–2 | 1, road edge 3 | road edge 14 %, sidewalk 5 % |
+| `construction_drum_budget.tres` | 0–2 | 1, road edge 3 | road edge 13 %, sidewalk 6 % |
 | `streetlight_budget.tres` | 2–4 | 1, corner 3 | kerb 22 %, corner 61 % |
 | `tree_budget.tres` | 1–3 | 1, corner 0 | kerb 25 %, corner never |
 
-The largest numbers of the four movable obstacles add up to 10, the number of movable points. On average a chunk gets 6.0 of these obstacles.
+The largest numbers of the four movable obstacles add up to 10; the [grindables](street-layout.md#grindables) leave 9 of the 11 movable points free. On average a chunk gets 6.0 of these obstacles.
 
 The budgets take turns and put one obstacle each on a free point, so that none takes all points before the others get one. Where the points do not suffice for all, the chunk gets fewer.
 
-Parked cars and lanes take movable points on the road: 3 to 10 of the 10 are free, 5 at the median (1000 chunk seeds). A chunk then has 2–10 movable obstacles as before, but 4.6 instead of 6.0 on average, on fewer points: a road edge point has one in 27 % of the chunks, a sidewalk point in 89 %. The static points on the kerb are always free.
+Parked cars and lanes take further movable points on the road: 3 to 9 of the 11 are free, 4 at the median (1000 chunk seeds). A chunk then has 4.3 movable obstacles on average instead of 6.0, on fewer points: a road edge point has one in 20 % of the chunks, a sidewalk point in 92 %. Of the 12 static points, 10 are free in every chunk.
 
 ## Spawn points
 
@@ -93,7 +93,7 @@ Parked cars and lanes take movable points on the road: 3 to 10 of the 10 are fre
 - +Y points up from the ground. For a movable obstacle it is at a right angle to the slope, for a static one that stands upright, such as the streetlight, it is vertical.
 - +Z points to where the front of the obstacle faces. The present points face the street.
 
-A point stays empty while a parked car or a lane is less than 0.5 m from its origin (`ObstacleMargin` in `HillChunk`).
+A point stays empty while a parked car or a lane is less than 0.5 m from its origin (`ObstacleMargin` in `HillChunk`). So does one less than 1 m beside the line of a rail or a red kerb, on the whole stretch of the kerb where the grindable stands ([street-layout.md](street-layout.md#grindables)).
 
 | Export | Default | Effect |
 |---|---|---|
@@ -104,29 +104,22 @@ A point stays empty while a parked car or a lane is less than 0.5 m from its ori
 
 | `ObstacleLocation` | Points |
 |---|---|
-| `RoadEdge` | 7 movable, on the road beside the kerb |
-| `Sidewalk` | 3 movable: `SpawnL00`, `SpawnR01`, `SpawnR04` |
-| `Kerb` | 8 static, between the driveways |
-| `Corner` | 2 static, before the intersection: `StaticSpawnL04`, `StaticSpawnR04` |
+| `RoadEdge` | 8 movable, on the road beside the kerb |
+| `Sidewalk` | 3 movable: `SpawnL00`, `SpawnR02`, `SpawnR05` |
+| `Kerb` | 10 static, between the driveways |
+| `Corner` | 2 static, before the intersection: `StaticSpawnL05`, `StaticSpawnR05` |
 
 The obstacles of a given `RunSeed` change with the points, their locations and the budgets.
 
 ### Movable points
 
-Seven of the ten movable points lie at the edges of the road and three on the sidewalks. Obstacles stand on the collision surface of the ground, which is the visible one: on the slope of the chunk (z 0–95 m) the two agree within 1 mm at all of 5320 places on the road, the kerbs and the sidewalks.
+Eight of the eleven movable points lie at the edges of the road and three on the sidewalks. Obstacles stand on the collision surface of the ground, which is the visible one: on the slope of the chunk (z 0–95 m) the two agree within 1 mm at all of 5320 places on the road, the kerbs and the sidewalks.
 
 `HillChunk.tscn` still holds the flat pieces of road and sidewalk that `street_apron.tscn` has replaced: `street_flat3` to `street_flat5` below `Street`, and all of `Sidewalk` and `Sidewalk2`. They are hidden, and their `process_mode` is *Disabled*, which takes their bodies out of the physics space. A hidden body collides otherwise: these stood up to 0.5 m above the visible ground, across the lowered kerb of the driveways and on most of the left sidewalk.
 
 ### Static points
 
-The ten static points stand on the kerb, 7.8 m from the middle of the street, where both surfaces agree within 0.1 mm:
-
-| z in the chunk | 3.5 | 19.5 | 38.5 | 57.5 | 76.5 | 93.5 |
-|---|---|---|---|---|---|---|
-| Left | yes | yes | yes | no: 3 m after the end of the rail | yes | yes |
-| Right | yes | no: inside the grind box | yes | yes | yes | yes |
-
-The kerb is lowered for driveways every 19 m (z 6–13, 26–33, 45–52, 64–71 and 84–91 m). The points lie between these places.
+The twelve static points stand on the kerbs, 7.8 m from the middle of the street, at z 3.5, 19.5, 38.5, 57.5, 76.5 and 93.5 m on either side. The kerb is lowered for driveways every 19 m (z 6–13, 26–33, 45–52, 64–71 and 84–91 m). The points lie between these places.
 
 The two points before the intersection (z 93.5) have the location `Corner`. Streetlights are the most common there, and `CornerWeight` of the tree is 0: trees there would hide the cross traffic: together 46–81 % of the places where the chase camera can see a crossing car, from 77 m to 27 m before the first cross lane. Trees at the two points before them (z 76.5) hide 59 % at 77 m, 8 % at 47 m and nothing from 37 m on.
 
@@ -140,7 +133,7 @@ The two points before the intersection (z 93.5) have the location `Corner`. Stre
 
 The draws come from `HouseRandom`, seeded by the chunk seed, so the same `RunSeed` and the same sequence of placements give the same obstacles (see [Determinism and Seeding](procedural-houses-design.md#determinism-and-seeding)). They choose a scene, not one of the stored obstacles, because the order of these depends on the placements before.
 
-The pool creates `PoolSize` instances of each scene in `ObstacleScenes` at startup. Afterwards obstacles only change their parent, so recycling a chunk creates no nodes. A stored obstacle is hidden and disabled, which also takes it out of the physics space. `PoolSize` 30 equals the number of spawn points of each type in the three chunks. If no obstacle is left for a point, the point stays empty and the pool prints a warning once. It also warns about a budget whose scene it does not have.
+The pool creates `PoolSize` instances of each scene in `ObstacleScenes` at startup. Afterwards obstacles only change their parent, so recycling a chunk creates no nodes. A stored obstacle is hidden and disabled, which also takes it out of the physics space. `PoolSize` 30 is enough for all points of a type that can be free at once: ten static ones and nine movable ones in each of the three chunks. If no obstacle is left for a point, the point stays empty and the pool prints a warning once. It also warns about a budget whose scene it does not have.
 
 The placement precedes `CycleObstacles`. The navigation rebake requested there cuts out the places of the nodes in the group `PedestrianObstacles`, so pedestrians walk around the obstacles.
 
@@ -320,7 +313,7 @@ Measured with the recycling bin:
 | Case | Result |
 |---|---|
 | 60 s ride with 7 recycled chunks | constant number of nodes; undisturbed obstacles stay within 0.0001 m of their points |
-| Placing a chunk's obstacles, 20 points | 0.5 ms |
+| Placing a chunk's obstacles, 23 points | 0.5 ms |
 | 84 hits on a 17° slope at 6.4–24.2 m/s, with a rider's shape of 0.5 m instead of 0.25 m in radius | the board stays on the ground, loses 9–33 % of its speed at the first contact and turns by at most 13°; both together keep 74–93 % of the kinetic energy; crashes only at 24.2 m/s |
 | 36 hits on a 17° slope, followed to the end | the bins come to rest within 14 s, at most 110 m away |
 | 261 hits at the spawn points of `level.tscn`, nine combinations of speed (4–20.5 m/s) and direction | no bin got stuck in a house or in the ground, or below it |

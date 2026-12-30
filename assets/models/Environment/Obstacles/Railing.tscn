@@ -20,7 +20,7 @@ _data = {
 }
 point_count = 2
 
-[node name="Railing" type="StaticBody3D" unique_id=276310350 groups=["Grindable"]]
+[node name="Railing" type="StaticBody3D" unique_id=276310350 groups=["Grindable", "PedestrianObstacles"]]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=545092755]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
