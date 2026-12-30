@@ -16,7 +16,7 @@ The level is drawn with flat, hard-edged tones of light and no outlines, in the 
 | `toon_signal_lens.tres`, `signal_lens_lit.tres` | lenses of the traffic signals: dark ones, and the lit one without tones (see [TrafficSystem.md](TrafficSystem.md#signals)) |
 | `toon_street.tres` | streets, sidewalks, intersections; keeps a dull reflection of the sky, without which the asphalt is nearly black |
 | `toon_vehicle.tres`, `toon_glass.tres` | cars and windows, with a highlight |
-| `vehicle_paint.gdshader`, `toon_parked_car.tres` | parked cars: the paint is the colour of the `MultiMesh` instance (see [street-layout.md](street-layout.md#parked-cars)) |
+| `vehicle_paint.gdshader`, `toon_parked_car.tres`, `toon_traffic_car.tres` | bodies of the cars, each with a paint of its own (see [vehicles.md](vehicles.md#paint)) |
 | `centre_line.tres`, `crosswalk_stripes.tres` | yellow and white lines on the road |
 | `toon_board.tres` | skateboard, with a rim and a highlight |
 | `toon_recycling_bin.tres` | recycling bin, with the texture of its model |

@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://2km1ub60wyjf" path="res://assets/Scripts/NpcCar.cs" id="1_npccar"]
 [ext_resource type="PackedScene" uid="uid://c3vve8dkeq5wu" path="res://assets/models/Environment/Vehicles/sedan.glb" id="2_sedan"]
+[ext_resource type="Material" uid="uid://dr0ogdjqwiw0q" path="res://assets/materials/toon_traffic_car.tres" id="3_paint"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_body"]
 size = Vector3(2.8, 1.5, 7)
@@ -20,6 +21,9 @@ Width = 3.17
 [node name="sedan" parent="." unique_id=1421728123 instance=ExtResource("2_sedan")]
 transform = Transform3D(-1.42857, 0, 0, 0, 1.42857, 0, 0, 0, -1.42857, 0, 0, 2.191)
 
+[node name="Car" parent="sedan" index="0"]
+surface_material_override/0 = ExtResource("3_paint")
+
 [node name="Body" type="CollisionShape3D" parent="." unique_id=1719032013]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 2.191)
 shape = SubResource("BoxShape3D_body")
@@ -27,3 +31,5 @@ shape = SubResource("BoxShape3D_body")
 [node name="Cabin" type="CollisionShape3D" parent="." unique_id=484562152]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.771, 2.82)
 shape = SubResource("BoxShape3D_cabin")
+
+[editable path="sedan"]

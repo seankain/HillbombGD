@@ -93,14 +93,14 @@ A vehicle of the traffic is a scene with an `NpcCar` at the root. The `TrafficPo
 | `NpcCargoVan.tscn` | `cargo_van.glb` | 6.43 m | 2.87 m | 4.11 m |
 | `NpcPickup.tscn` | `pickup.glb` | 7.50 m | 2.88 m | 4.69 m |
 
-![Crossover, sedan and saloon in the oncoming lane](images/vehicles/traffic.jpg)
-*The traffic of `level.tscn`, seen up the hill; the two vehicles on the right are parked. Godot 4.6 .NET, Compatibility renderer, Mesa llvmpipe.*
+![Cargo van, saloon and sedan on their way down the hill](images/vehicles/traffic.jpg)
+*The traffic of `level.tscn`, seen up the hill; the vehicles on the right are parked. Godot 4.6 .NET, Compatibility renderer, Mesa llvmpipe.*
 
-In the traffic a vehicle is 1/0.7 as large as a parked one, which has its real size: a car of 7.56 m at a right angle to the kerb would take more than half of the road (see [street-layout.md](street-layout.md#parked-cars)). All are orange, the colour that `toon_vehicle.tres` takes from the palette.
+In the traffic a vehicle is 1/0.7 as large as a parked one, which has its real size: a car of 7.56 m at a right angle to the kerb would take more than half of the road (see [street-layout.md](street-layout.md#parked-cars)). Each has one of the paints of the parked ones, drawn at random (see [vehicles.md](vehicles.md#paint)).
 
 To add one:
 
-1. Create a scene like `NpcSedan.tscn`. Turn the model so that its front points to −Z, scale it by 1.4286 and shift it until its front axle is above the origin. The collision shapes are children of the root, reach 0.1 m below the road and do not stand out of the model.
+1. Create a scene like `NpcSedan.tscn`. Turn the model so that its front points to −Z, scale it by 1.4286 and shift it until its front axle is above the origin. Give its body, the node `Car`, the material `toon_traffic_car.tres`. The collision shapes are children of the root, reach 0.1 m below the road and do not stand out of the model.
 2. Add the scene to `NpcCarScenes`.
 3. Run `tools/traffic_check.gd`. It prints the measures of the vehicle and fails if `FrontLength`, `RearLength`, `Wheelbase` or `Width` differ from them by 0.05 m or more.
 
@@ -128,6 +128,7 @@ Engine-free. Each spawned car gets a driver with a seed of its own, who drifts i
 
 **Exports:**
 - `PackedScene[] NpcCarScenes` — the vehicles. The pool holds as many of one as of another; one that is listed twice is twice as frequent.
+- `ColorPalette Paints` — the colours of the vehicles, each equally likely. A car gets one when the pool creates it and keeps it
 - `int PoolSize` — number of cars in the pool, of all vehicles together
 
 **Methods:**
@@ -354,6 +355,7 @@ Player respawn → TrafficPool.ReturnAll()
 | Parameter | Default | Location | Effect |
 |-----------|---------|----------|--------|
 | `NpcCarScenes` | 5 vehicles | TrafficPool | Vehicles of the traffic, see [Vehicles](#vehicles) |
+| `Paints` | 8 colours | TrafficPool | Paints of the vehicles, the same as those of the parked ones |
 | `PoolSize` | 20 | TrafficPool | Max concurrent NPC cars, of all vehicles together |
 | `MinSpawnInterval` | 2.0s | TrafficSpawner | Minimum time between spawns per point |
 | `MaxSpawnInterval` | 5.0s | TrafficSpawner | Maximum time between spawns per point |
@@ -384,7 +386,7 @@ Player respawn → TrafficPool.ReturnAll()
 
 `dotnet test tests/Traffic.Tests` tests `CarFollowing`, `Driver` and `SpawnClearance` without the engine: headway, queues, stops at a line, limits and smoothness of the drift, also on a narrow lane, distances with restless drivers, places near the player.
 
-`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: whether each vehicle appears and has the measures that its scene gives, overlaps, gaps, headways, trains, jumps, braking, red lights, whether each signal lights the lens of its state, standing times, how far their wheels are off the road, how far cars leave the straight line they were on 2 s before, how close they come to the edges of their lanes and to parked cars, and how far from the board they appear. With `ride` it moves the board down the street, so that chunks are recycled. In 14 runs, half of them with `ride`, 3,065 cars appeared, 606 to 619 of each vehicle. One run takes about 40 s:
+`tools/traffic_check.gd` runs `level.tscn` for 240 s of game time and measures the bodies of the cars: whether each vehicle appears and has the measures that its scene gives, whether the cars have different paints, overlaps, gaps, headways, trains, jumps, braking, red lights, whether each signal lights the lens of its state, standing times, how far their wheels are off the road, how far cars leave the straight line they were on 2 s before, how close they come to the edges of their lanes and to parked cars, and how far from the board they appear. With `ride` it moves the board down the street, so that chunks are recycled. In 14 runs, half of them with `ride`, 3,065 cars appeared, 606 to 619 of each vehicle. One run takes about 40 s:
 
 ```bash
 godot --headless --path . --fixed-fps 60 -s res://tools/traffic_check.gd -- ride seed=1

@@ -13,13 +13,22 @@ Four vehicles in the style of the game, modelled on those parked on a hill in Sa
 | `pickup.glb`, with a ladder rack | `ParkedPickup.tscn` | `NpcPickup.tscn` | 5.25 m | 2.00 m | 1589 |
 | `shitbox.glb`, for comparison | `ParkedCar.tscn` | `NpcCar.tscn` | 5.29 m | 2.08 m | 4128 |
 
-The models have their real size, the front to +Z and the origin on the ground below the middle. The body is the node `Car`; the wheels `Tire`, `Tire1`, `Tire2` and `Tire3` share a mesh. The import settings give them `toon_vehicle.tres`. The scenes of the parked ones give the body `toon_parked_car.tres`, whose paint is the colour of the `MultiMesh` instance, and have a box for the body and one for the cabin.
+The models have their real size, the front to +Z and the origin on the ground below the middle. The body is the node `Car`; the wheels `Tire`, `Tire1`, `Tire2` and `Tire3` share a mesh. The import settings give them `toon_vehicle.tres`. The scenes of the parked ones have a box for the body and one for the cabin.
 
 ## Use
 
 The `StreetLayout` in `HillChunk.tscn` parks them: its `ParkedCars` lists the four scenes and `ParkedCar.tscn`, each equally likely. See [street-layout.md](street-layout.md#parked-cars). The pickup is 5.25 m long, short for a full-size one, because two vehicles longer than 5.35 m do not fit in a bay of 12.5 m along the kerb.
 
-The `TrafficPool` in `level.tscn` drives them: its `NpcCarScenes` lists their traffic scenes and `NpcCar.tscn`, each equally frequent. In the traffic they are 1/0.7 as large as in the table and all orange. See [TrafficSystem.md](TrafficSystem.md#vehicles).
+The `TrafficPool` in `level.tscn` drives them: its `NpcCarScenes` lists their traffic scenes and `NpcCar.tscn`, each equally frequent. In the traffic they are 1/0.7 as large as in the table. See [TrafficSystem.md](TrafficSystem.md#vehicles).
+
+## Paint
+
+`assets/materials/vehicle_paints.tres` lists 8 colours, for the parked vehicles and the traffic alike. Each vehicle gets one of them, each equally likely:
+
+- A parked one draws it from the seed of its chunk. The paint is the colour of its `MultiMesh` instance.
+- One of the traffic draws it when `TrafficPool` creates it, anew in every game. The paint is the instance parameter `paint` of the shader, which `NpcCar.Paint` sets. A car that returns to the pool and drives again keeps it, because a crash replay records where the cars were but not their paint.
+
+The scenes give the body a material with `vehicle_paint.gdshader`: `toon_parked_car.tres` or `toon_traffic_car.tres`. The shader puts the paint in place of the palette cell (2, 2), the orange of the models, which only the body uses. The same paint gives the same colour on both.
 
 ## Another vehicle
 
@@ -36,11 +45,10 @@ The `TrafficPool` in `level.tscn` drives them: its `NpcCarScenes` lists their tr
    ```
 
    The pickup also needs `--raise-bed 0.06`, which lifts the floor of its bed over the wheel arches.
-4. In the import settings, give the material `Vehicle` the external material `toon_vehicle.tres`, then create a scene like `ParkedSedan.tscn` and add it to `ParkedCars`. For the traffic see [TrafficSystem.md](TrafficSystem.md#vehicles).
+4. In the import settings, give the material `Vehicle` the external material `toon_vehicle.tres`, then create a scene like `ParkedSedan.tscn`, whose `Car` has `toon_parked_car.tres`, and add it to `ParkedCars`. For the traffic see [TrafficSystem.md](TrafficSystem.md#vehicles).
 
 The script tells the parts apart by the colours of the prompt. Change them only together with `classify` in the script, which `tools/bake_prop.py` uses too (see [obstacles.md](obstacles.md#models)).
 
 ## Not covered
 
-- The vehicles of the traffic have no paints: only `toon_parked_car.tres` takes the colour of an instance.
 - The boxes of the pickup close its bed and leave out the ladder rack.

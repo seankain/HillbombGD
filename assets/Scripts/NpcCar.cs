@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using HillBomb3d.Traffic;
 
@@ -24,6 +25,9 @@ public partial class NpcCar : AnimatableBody3D
 	/// <see cref="Driver.MaxDrift"/>. In a bend the front of the car swings out into it.
 	/// </summary>
 	private const float EdgeGap = 0.3f;
+
+	// The instance parameter of vehicle_paint.gdshader.
+	private static readonly StringName _paintParameter = "paint";
 
 	/// <summary>From the car's origin to its front bumper, m. The distance to other cars depends on it.</summary>
 	[Export]
@@ -162,6 +166,15 @@ public partial class NpcCar : AnimatableBody3D
 	public void SetSimulator(TrafficSimulator simulator)
 	{
 		_simulator = simulator;
+	}
+
+	/// <summary>Gives the bodywork a colour. The meshes whose material has no paint keep theirs.</summary>
+	public void Paint(Color paint)
+	{
+		foreach (MeshInstance3D mesh in FindChildren("*", nameof(MeshInstance3D), true, false).Cast<MeshInstance3D>())
+		{
+			mesh.SetInstanceShaderParameter(_paintParameter, paint);
+		}
 	}
 
 	/// <summary>Whether the car drives from or to a waypoint of <paramref name="chunk"/>.</summary>

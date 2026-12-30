@@ -7,6 +7,7 @@ extends SceneTree
 ## so that the traffic builds up, or moved down the street at RIDE_SPEED, so that chunks are recycled.
 ## Checks that:
 ## - every vehicle of the pool appears, about as often as another, and its scene has its measures;
+## - the bodies of the cars have the paints of the pool, not all the same one;
 ## - no two cars overlap, in a lane or across lanes;
 ## - cars in a lane keep their distance bumper to bumper, standing and moving;
 ## - cars do not drive in trains;
@@ -39,6 +40,8 @@ const ROAD_MIN_NORMAL_Y := 0.9
 const MEASURE_ERROR := 0.05 # m, between a vehicle and what its scene says of it
 const MIN_SHAPE_DEPTH := 0.05 # m below the road, see NpcCar in docs/TrafficSystem.md
 const MIN_VEHICLE_SHARE := 1.0 / 3.0 # of the appearances that a vehicle would have if all had as many
+const PAINT_SHADER := "res://assets/materials/vehicle_paint.gdshader"
+const MIN_PAINTS := 4 # on the cars of the pool; fewer than one pool in a million draws less of its 8 paints
 
 const LANE_OFFSET := 3.0 # m across, at most, between cars in the same lane
 const MIN_GAP := 1.5 # m, bumper to bumper
@@ -193,6 +196,7 @@ func start() -> void:
 			measured[vehicle(car)] = measure_body(car)
 			vehicles[vehicle(car)] = 0
 		body_of[car] = measured[vehicle(car)]
+	check_paints((pool.get("Paints") as ColorPalette).colors)
 	rids.append(board.get_rid())
 	signals = level.find_children("*", "res://assets/Scripts/TrafficLight.cs", true, false)
 
@@ -230,6 +234,19 @@ func measure_body(car: Node3D) -> Body:
 		measures.keys().all(func(measure: String) -> bool: return absf(car.get(measure) - measures[measure]) < MEASURE_ERROR))
 	check("%s: its collision shapes reach %.2f m below the road" % [vehicle(car), -body.bottom], body.bottom < -MIN_SHAPE_DEPTH)
 	return body
+
+
+func check_paints(paints: PackedColorArray) -> void:
+	var painted := 0
+	var seen := {}
+	for car in cars:
+		var body := car.find_child("Car", true, false) as MeshInstance3D
+		var paint: Variant = body.get_instance_shader_parameter("paint")
+		if (body.get_active_material(0) as ShaderMaterial).shader.resource_path == PAINT_SHADER and paint is Color and paints.has(paint):
+			painted += 1
+			seen[paint] = true
+	check("%d of %d cars have one of the %d paints, %d different ones in all" % [painted, cars.size(), paints.size(), seen.size()],
+		painted == cars.size() and seen.size() >= MIN_PAINTS)
 
 
 ## A car can return to the pool and leave it again between two physics steps.

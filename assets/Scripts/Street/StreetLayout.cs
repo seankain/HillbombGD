@@ -43,8 +43,8 @@ namespace HillBomb3d.Street
 		/// </summary>
 		[Export] public PackedScene[] ParkedCars = [];
 
-		/// <summary>Colours of the parked cars, which toon_parked_car.tres paints on them.</summary>
-		[Export] public Color[] Paints = [Colors.White];
+		/// <summary>Colours of the parked cars, each equally likely. toon_parked_car.tres paints them on.</summary>
+		[Export] public ColorPalette Paints = new() { Colors = [Colors.White] };
 
 		/// <summary>The waypoints of the lane that comes up the hill, in driving order.</summary>
 		[ExportGroup("Lanes")]
@@ -98,7 +98,7 @@ namespace HillBomb3d.Street
 			var random = new HouseRandom(HouseHash.Combine(chunkSeed, SeedSalt));
 			Pattern = DrawPattern(ref random);
 			_plan = StreetPlanner.Plan(_spec, Pattern?.ToPatternSpec() ?? default, ref random);
-			_cars.Place(_plan.Cars, Paints);
+			_cars.Place(_plan.Cars, Paints.Colors);
 			foreach (StreetLane lane in _lanes)
 			{
 				lane.Lay(_plan);
@@ -142,7 +142,7 @@ namespace HillBomb3d.Street
 				Vehicles = _cars.Sizes,
 				MinOccupancy = MinOccupancy,
 				MaxOccupancy = MaxOccupancy,
-				PaintCount = Paints.Length,
+				PaintCount = Paints.Colors.Length,
 				Bays = GetChildren().OfType<ParkingBay>().Select(bay => bay.ToBaySpec()).ToArray(),
 			};
 		}

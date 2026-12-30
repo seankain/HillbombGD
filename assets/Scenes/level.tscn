@@ -18,6 +18,7 @@
 [ext_resource type="PackedScene" uid="uid://b75wkpmgeho8" path="res://assets/models/Environment/Obstacles/TrashBin.tscn" id="18_trash"]
 [ext_resource type="PackedScene" uid="uid://djfnkc0x1vu8j" path="res://assets/models/Environment/Obstacles/TrafficCone.tscn" id="19_cone"]
 [ext_resource type="PackedScene" uid="uid://bv8mtbblj1qis" path="res://assets/models/Environment/Obstacles/ConstructionDrum.tscn" id="20_drum"]
+[ext_resource type="ColorPalette" uid="uid://4kop5tseomq2" path="res://assets/materials/vehicle_paints.tres" id="21_paints"]
 [ext_resource type="PackedScene" uid="uid://ejifyq40pslc" path="res://assets/models/Environment/Obstacles/StreetLight.tscn" id="12_lamp"]
 [ext_resource type="PackedScene" uid="uid://bymc4e6ft43ia" path="res://assets/models/Environment/Obstacles/tree1.tscn" id="13_tree"]
 
@@ -172,6 +173,7 @@ mesh = SubResource("QuadMesh_do663")
 [node name="TrafficPool" type="Node3D" parent="." unique_id=1676300259]
 script = ExtResource("6_do663")
 NpcCarScenes = Array[PackedScene]([ExtResource("7_htp6r"), ExtResource("14_sedan"), ExtResource("15_crossover"), ExtResource("16_van"), ExtResource("17_pickup")])
+Paints = ExtResource("21_paints")
 
 [node name="ObstaclePool" type="Node3D" parent="." unique_id=1869532336]
 script = ExtResource("10_obpool")
