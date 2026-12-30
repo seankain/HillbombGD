@@ -1,12 +1,35 @@
-[gd_scene load_steps=2 format=3 uid="uid://yky24s2kse7d"]
+[gd_scene format=3 uid="uid://yky24s2kse7d"]
 
-[ext_resource type="Script" path="res://assets/Scripts/TrafficLight.cs" id="1_light"]
+[ext_resource type="Script" uid="uid://c7voplatt5arn" path="res://assets/Scripts/TrafficLight.cs" id="1_light"]
+[ext_resource type="PackedScene" uid="uid://dhkqmr00hqj7f" path="res://assets/models/Environment/Obstacles/traffic_signal.glb" id="2_model"]
+[ext_resource type="Material" uid="uid://bo123dhrkoi4d" path="res://assets/materials/signal_lens_lit.tres" id="3_lit"]
 
-[sub_resource type="BoxMesh" id="BoxMesh_ektyb"]
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_pole"]
+height = 4.4
+radius = 0.12
 
-[node name="TrafficSignal" type="Node3D" unique_id=1703804742]
+[node name="TrafficSignal" type="Node3D" unique_id=1703804742 node_paths=PackedStringArray("RedLens", "YellowLens", "GreenLens")]
 script = ExtResource("1_light")
+RedLens = NodePath("Model/LensRed")
+YellowLens = NodePath("Model/LensYellow")
+GreenLens = NodePath("Model/LensGreen")
+LitMaterial = ExtResource("3_lit")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1051722511]
-transform = Transform3D(0.655, 0, 0, 0, 0.25, 0, 0, 0, 0.225, 0, 0, 0)
-mesh = SubResource("BoxMesh_ektyb")
+[node name="Model" parent="." unique_id=1035060944 instance=ExtResource("2_model")]
+
+[node name="LensGreen" parent="Model" index="0"]
+cast_shadow = 0
+
+[node name="LensRed" parent="Model" index="1"]
+cast_shadow = 0
+
+[node name="LensYellow" parent="Model" index="2"]
+cast_shadow = 0
+
+[node name="Pole" type="StaticBody3D" parent="." unique_id=330498378 groups=["PedestrianObstacles"]]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Pole" unique_id=1156160740]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2, 0)
+shape = SubResource("CylinderShape3D_pole")
+
+[editable path="Model"]

@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3 uid="uid://bo123dhrkoi4d"]
+
+[ext_resource type="Texture2D" uid="uid://qdwjhorxgah7" path="res://assets/materials/house_palette.png" id="1_palette"]
+
+[resource]
+resource_name = "signal_lens_lit"
+shading_mode = 0
+albedo_texture = ExtResource("1_palette")
