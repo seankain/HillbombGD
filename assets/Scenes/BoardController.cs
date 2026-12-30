@@ -1388,11 +1388,12 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	// ── Grind ───────────────────────────────────────────────────────────────────
 
 	/// <summary>
-	/// Inspects this frame's slide collisions for a grindable rail and, if the
-	/// board has enough speed and is travelling roughly along the rail, latches
-	/// onto it. Grindable geometry is tagged with the "Grindable" group and
-	/// carries a <see cref="Path3D"/> (via a "grind_path" NodePath metadata, by
-	/// being a Path3D itself, or as a descendant) describing the rail line.
+	/// Inspects what the board has touched in this frame, and what it stands on,
+	/// for a grindable rail and, if the board has enough speed and is travelling
+	/// roughly along the rail, latches onto it. Grindable geometry is tagged with
+	/// the "Grindable" group and carries a <see cref="Path3D"/> (via a "grind_path"
+	/// NodePath metadata, by being a Path3D itself, or as a descendant) describing
+	/// the rail line.
 	/// </summary>
 	/// <param name="preMoveVelocity">Velocity before MoveAndSlide deflected it.</param>
 	/// <returns>True if a grind was entered this frame.</returns>
@@ -1406,39 +1407,50 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		int count = GetSlideCollisionCount();
 		for (int i = 0; i < count; i++)
 		{
-			Path3D path = FindGrindPath(GetSlideCollision(i).GetCollider());
-			if (path?.Curve == null || path.Curve.GetBakedLength() <= 0f)
+			if (TryEnterGrind(GetSlideCollision(i).GetCollider(), preMoveVelocity, dt))
 			{
-				continue;
+				return true;
 			}
-
-			// Offset of the closest point on the rail to the board.
-			Vector3 local = path.ToLocal(GlobalPosition);
-			float offset = path.Curve.GetClosestOffset(local);
-
-			// Rail tangent (world) in its natural increasing-offset direction.
-			Vector3 tangent = GrindNaturalTangent(path, offset);
-			Vector3 tangentH = new Vector3(tangent.X, 0f, tangent.Z);
-			Vector3 travelH = new Vector3(preMoveVelocity.X, 0f, preMoveVelocity.Z);
-			if (tangentH.LengthSquared() < 1e-6f || travelH.LengthSquared() < 1e-6f)
-			{
-				continue;
-			}
-
-			tangentH = tangentH.Normalized();
-			travelH = travelH.Normalized();
-
-			// Must be approaching roughly along the rail, not across it.
-			float alignment = travelH.Dot(tangentH);
-			if (Mathf.Abs(alignment) < Mathf.Cos(Mathf.DegToRad(GrindMaxAlignmentAngleDeg)))
-			{
-				continue;
-			}
-
-			EnterGrind(path, offset, alignment >= 0f ? 1 : -1, dt);
-			return true;
 		}
-		return false;
+
+		// Rolling onto a grindable that is level with the ground, such as a red kerb, is no collision.
+		return IsOnFloor() && FrontTruckRay.GetColliderRid() == RearTruckRay.GetColliderRid() &&
+			TryEnterGrind(FrontTruckRay.GetCollider(), preMoveVelocity, dt);
+	}
+
+	private bool TryEnterGrind(GodotObject collider, Vector3 preMoveVelocity, float dt)
+	{
+		Path3D path = FindGrindPath(collider);
+		if (path?.Curve == null || path.Curve.GetBakedLength() <= 0f)
+		{
+			return false;
+		}
+
+		// Offset of the closest point on the rail to the board.
+		Vector3 local = path.ToLocal(GlobalPosition);
+		float offset = path.Curve.GetClosestOffset(local);
+
+		// Rail tangent (world) in its natural increasing-offset direction.
+		Vector3 tangent = GrindNaturalTangent(path, offset);
+		Vector3 tangentH = new Vector3(tangent.X, 0f, tangent.Z);
+		Vector3 travelH = new Vector3(preMoveVelocity.X, 0f, preMoveVelocity.Z);
+		if (tangentH.LengthSquared() < 1e-6f || travelH.LengthSquared() < 1e-6f)
+		{
+			return false;
+		}
+
+		tangentH = tangentH.Normalized();
+		travelH = travelH.Normalized();
+
+		// Must be approaching roughly along the rail, not across it.
+		float alignment = travelH.Dot(tangentH);
+		if (Mathf.Abs(alignment) < Mathf.Cos(Mathf.DegToRad(GrindMaxAlignmentAngleDeg)))
+		{
+			return false;
+		}
+
+		EnterGrind(path, offset, alignment >= 0f ? 1 : -1, dt);
+		return true;
 	}
 
 	private void EnterGrind(Path3D path, float offset, int dir, float dt)
