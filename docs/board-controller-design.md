@@ -218,9 +218,11 @@ Falls without a jump, such as rolling off a ledge, keep the riding pose. The pha
 
 Grinding latches the board onto a rail and rides it, replacing the normal free-movement update while active (`UpdateGrind` returns early from `_PhysicsProcess`, mirroring the crash bail).
 
-Rails are `Path3D` curves on geometry tagged with the `Grindable` group. After `MoveAndSlide`, slide collisions are scanned (`TryEnterGrind`): a grindable contact becomes a grind — taking priority over crash detection — when the board has at least `GrindMinEntrySpeed` and is travelling within `GrindMaxAlignmentAngleDeg` of the rail tangent. The approach-alignment gate is what makes a rail feel grindable when ridden along but solid (crashable) when hit across.
+Rails are `Path3D` curves on geometry tagged with the `Grindable` group. After `MoveAndSlide`, the slide collisions and what both trucks stand on are looked at (`TryEnterGrind`): contact with a grindable becomes a grind — taking priority over crash detection — when the board has at least `GrindMinEntrySpeed` and is travelling within `GrindMaxAlignmentAngleDeg` of the rail tangent. The approach-alignment gate is what makes a rail feel grindable when ridden along but solid (crashable) when hit across.
 
 The rider's capsule has to touch the rail, so the board gets onto it from up to 0.25 m beside it. Of 448 boards that rolled at the red kerb or the railing at 5 to 35° and 6 to 22 m/s, 423 got into a grind, against 438 with the capsule of 0.5 m; of 1344 that popped an ollie 0.2 to 0.5 s before it, 522 against 613.
+
+The red kerb is level with the sidewalk behind it. Rolling onto it from there is no collision, so the rays below the trucks decide: the grind begins once both hit the same grindable. Of 280 boards that did this at 0 to 30° and 5 to 18 m/s, all got into a grind within 0.6 m.
 
 While grinding, the board is pinned to the curve rather than moved by `MoveAndSlide`. `Curve3D.GetClosestOffset` finds where on the rail the board entered; each frame `_grindOffset` advances by `Speed · _grindDir · dt` and the board is snapped to `SampleBaked(offset)` plus `GrindHeightOffset`. The motion model's speed and yaw are set from the rail tangent each frame (`SetRolling`), so exit flows back into the free-movement model — `ExitGrind` converts the rail tangent into the direction of travel and `_airVelY`.
 
