@@ -23,7 +23,7 @@ extends SceneTree
 ## - it knocks the obstacle away and rolls on, slower, on the ground, without a crash and without a
 ##   gain of momentum;
 ## - a hit on a bin at more than CRASH_SPEED ends in a crash, one on a traffic cone or a construction
-##   pylon does not;
+##   drum does not;
 ## - a bin against a wall stops the board and is not pressed into the wall.
 ##
 ## Then lets it roll into a streetlight and into a tree and checks that they do not move, that a hit
@@ -38,7 +38,7 @@ const BOARD_SCENE := "res://assets/Scenes/BoardController.tscn"
 const BIN_SCENE := "res://assets/models/Environment/Obstacles/RecyclingBin.tscn"
 const TRASH_SCENE := "res://assets/models/Environment/Obstacles/TrashBin.tscn"
 const CONE_SCENE := "res://assets/models/Environment/Obstacles/TrafficCone.tscn"
-const PYLON_SCENE := "res://assets/models/Environment/Obstacles/ConstructionPylon.tscn"
+const DRUM_SCENE := "res://assets/models/Environment/Obstacles/ConstructionDrum.tscn"
 const LIGHT_SCENE := "res://assets/models/Environment/Obstacles/StreetLight.tscn"
 const TREE_SCENE := "res://assets/models/Environment/Obstacles/tree1.tscn"
 
@@ -69,8 +69,8 @@ const HITS := [
 	{"name": "hit off the middle of a trash bin", "slope": 17.0, "at": 17.0, "ticks": 120, "movable": TRASH_SCENE, "aside": 0.3},
 	{"name": "hit in the middle of a traffic cone", "slope": 17.0, "at": 17.0, "ticks": 120, "movable": CONE_SCENE},
 	{"name": "fast hit on a traffic cone", "slope": 30.0, "at": 80.0, "ticks": 60, "movable": CONE_SCENE, "aside": 0.2, "fast": true},
-	{"name": "hit in the middle of a construction pylon", "slope": 17.0, "at": 17.0, "ticks": 120, "movable": PYLON_SCENE},
-	{"name": "fast hit on a construction pylon", "slope": 30.0, "at": 80.0, "ticks": 60, "movable": PYLON_SCENE, "aside": 0.2, "fast": true},
+	{"name": "hit in the middle of a construction drum", "slope": 17.0, "at": 17.0, "ticks": 120, "movable": DRUM_SCENE},
+	{"name": "fast hit on a construction drum", "slope": 30.0, "at": 80.0, "ticks": 60, "movable": DRUM_SCENE, "aside": 0.2, "fast": true},
 	{"name": "hit in the middle of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 30, "static": LIGHT_SCENE, "crash": true},
 	{"name": "hit on the edge of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 60, "static": LIGHT_SCENE, "aside": 0.55},
 	{"name": "hit in the middle of a tree, turned as on the left of the street", "slope": 17.0, "at": 17.0, "ticks": 30, "static": TREE_SCENE, "turn": 90.0, "crash": true},

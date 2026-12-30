@@ -27,7 +27,7 @@
 [ext_resource type="Resource" uid="uid://cbuuiebu1s24p" path="res://assets/models/Environment/Obstacles/recycling_bin_budget.tres" id="34_bins"]
 [ext_resource type="Resource" uid="uid://co6n6egp7nctv" path="res://assets/models/Environment/Obstacles/trash_bin_budget.tres" id="49_trash"]
 [ext_resource type="Resource" uid="uid://ctl4ljuc2v5gh" path="res://assets/models/Environment/Obstacles/traffic_cone_budget.tres" id="50_cones"]
-[ext_resource type="Resource" uid="uid://b2cgoqjodto4g" path="res://assets/models/Environment/Obstacles/construction_pylon_budget.tres" id="51_pylons"]
+[ext_resource type="Resource" uid="uid://6eelqjt24a4w" path="res://assets/models/Environment/Obstacles/construction_drum_budget.tres" id="51_drums"]
 [ext_resource type="Resource" uid="uid://dkymnusnlnpe1" path="res://assets/models/Environment/Obstacles/streetlight_budget.tres" id="35_lights"]
 [ext_resource type="Resource" uid="uid://74dn6jaxp6u1" path="res://assets/models/Environment/Obstacles/tree_budget.tres" id="36_trees"]
 [ext_resource type="Script" uid="uid://pcl34ulak8mp" path="res://assets/Scripts/Street/StreetLayout.cs" id="37_street"]
@@ -123,7 +123,7 @@ Spawner = NodePath("TrafficSpawner")
 PedestrianSpawner = NodePath("HumanNpcSpawner")
 Buildings = NodePath("Buildings")
 StreetLayout = NodePath("StreetLayout")
-ObstacleBudgets = Array[ExtResource("31_budget")]([ExtResource("34_bins"), ExtResource("49_trash"), ExtResource("50_cones"), ExtResource("51_pylons"), ExtResource("35_lights"), ExtResource("36_trees")])
+ObstacleBudgets = Array[ExtResource("31_budget")]([ExtResource("34_bins"), ExtResource("49_trash"), ExtResource("50_cones"), ExtResource("51_drums"), ExtResource("35_lights"), ExtResource("36_trees")])
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1332214995]
 transform = Transform3D(50, 0, 0, 0, 50, 0, 0, 0, 50, 0, -59, 50)

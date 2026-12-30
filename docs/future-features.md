@@ -87,7 +87,7 @@ Effects on the level, measured in rides of 60 s down `level.tscn` without steeri
 
 Spawn cars, pedestrians, and props within hill chunks as the player progresses.
 
-**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians ([pedestrians.md](pedestrians.md)), movable and static props (recycling and trash bins, traffic cones, construction pylons, streetlights, trees), which are placed at spawn points when a chunk is recycled, within budgets per scene ([obstacles.md](obstacles.md)), and parked cars, whose side and kind of parking change with every chunk ([street-layout.md](street-layout.md)). Remaining: more static props, such as street signs, and the difficulty curve.
+**Status: Partially implemented.** Cars ([TrafficSystem.md](TrafficSystem.md)), pedestrians ([pedestrians.md](pedestrians.md)), movable and static props (recycling and trash bins, traffic cones, construction drums, streetlights, trees), which are placed at spawn points when a chunk is recycled, within budgets per scene ([obstacles.md](obstacles.md)), and parked cars, whose side and kind of parking change with every chunk ([street-layout.md](street-layout.md)). Remaining: more static props, such as street signs, and the difficulty curve.
 
 Implementation approach:
 - Each `HillChunk` defines spawn points / lanes for different obstacle types

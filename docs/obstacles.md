@@ -11,7 +11,7 @@ Obstacles stand at marked places in the street chunks. Each time a chunk is plac
 level.tscn
 ├── HillChunks (ChunkCycler, ObstaclePool = ../ObstaclePool)
 │   ├── HillChunk (HillChunk, ObstacleBudgets = [recycling_bin_budget, trash_bin_budget, traffic_cone_budget,
-│   │   │                construction_pylon_budget, streetlight_budget, tree_budget])
+│   │   │                construction_drum_budget, streetlight_budget, tree_budget])
 │   │   ├── ObstacleSpawnPoints
 │   │   │   ├── SpawnL00 … SpawnR04 (ObstacleSpawnPoint x10, MovableProp)
 │   │   │   └── StaticSpawnL00 … StaticSpawnR04 (ObstacleSpawnPoint x10, StaticProp)
@@ -19,7 +19,7 @@ level.tscn
 │   ├── HillChunk2 ...
 │   └── HillChunk3 ...
 └── ObstaclePool (ObstacleScenes = [RecyclingBin.tscn, TrashBin.tscn, TrafficCone.tscn,
-    │              ConstructionPylon.tscn, StreetLight.tscn, tree1.tscn], PoolSize = 30)
+    │              ConstructionDrum.tscn, StreetLight.tscn, tree1.tscn], PoolSize = 30)
     └── stored obstacles (hidden, outside the physics space)
 ```
 
@@ -38,13 +38,14 @@ level.tscn
 | `assets/models/Environment/Obstacles/RecyclingBin.tscn` | the recycling bin |
 | `assets/models/Environment/Obstacles/TrashBin.tscn` | the trash bin: the recycling bin in blue |
 | `assets/models/Environment/Obstacles/TrafficCone.tscn` | the traffic cone |
-| `assets/models/Environment/Obstacles/ConstructionPylon.tscn` | the construction pylon |
+| `assets/models/Environment/Obstacles/ConstructionDrum.tscn` | the construction drum |
 | `assets/models/Environment/Obstacles/StreetLight.tscn` | the streetlight |
 | `assets/models/Environment/Obstacles/tree1.tscn` | the tree |
 | `assets/models/Environment/Obstacles/*_budget.tres` | the budgets |
 | `tests/Obstacles.Tests` | tests of `ObstacleAllocation` |
 | `tools/obstacle_check.gd` | headless check |
 | `tools/bake_prop.py` | turns a model from Meshy into one in the style of the game |
+| `tools/build_construction_drum.py` | builds the model of the construction drum |
 | `tools/bake_trash_bin_texture.py` | makes the texture of the trash bin from that of the recycling bin |
 
 ## Types
@@ -53,7 +54,7 @@ A spawn point names the type of obstacle that may stand there, and `IObstacleTyp
 
 | `ObstacleType` | Root node | Obstacles |
 |---|---|---|
-| `MovableProp` | `MovableObstacle` (`RigidBody3D`) | recycling bin, trash bin, traffic cone, construction pylon |
+| `MovableProp` | `MovableObstacle` (`RigidBody3D`) | recycling bin, trash bin, traffic cone, construction drum |
 | `StaticProp` | `StaticObstacle` (`StaticBody3D`) | streetlight, tree |
 | `Vehicle`, `Human` | | cars and pedestrians, not placed by the pool |
 
@@ -74,7 +75,7 @@ The present budgets, and how often a point has the obstacle on a street without 
 | `recycling_bin_budget.tres` | 1–3 | 1 | road edge 19 %, sidewalk 22 % of the chunks |
 | `trash_bin_budget.tres` | 1–3 | 1 | road edge 19 %, sidewalk 21 % |
 | `traffic_cone_budget.tres` | 0–2 | 1, road edge 3 | road edge 12 %, sidewalk 4 % |
-| `construction_pylon_budget.tres` | 0–2 | 1, road edge 3 | road edge 12 %, sidewalk 5 % |
+| `construction_drum_budget.tres` | 0–2 | 1, road edge 3 | road edge 12 %, sidewalk 5 % |
 | `streetlight_budget.tres` | 2–4 | 1, corner 3 | kerb 22 %, corner 61 % |
 | `tree_budget.tres` | 1–3 | 1, corner 0 | kerb 25 %, corner never |
 
@@ -152,18 +153,19 @@ The placement precedes `CycleObstacles`. The navigation rebake requested there c
 ## Movable obstacles
 
 ![The movable obstacles](images/obstacles/movable.jpg)
-*Recycling bin, trash bin, traffic cone and construction pylon in the light of `level.tscn`.*
+*Recycling bin, trash bin, traffic cone and construction drum in the light of `level.tscn`.*
 
 | Scene | Height | Mass | Centre of mass above the ground | Friction | `continuous_cd` |
 |---|---|---|---|---|---|
 | `RecyclingBin.tscn`, `TrashBin.tscn` | 1.5 m | 30 kg | 0.6 m | 0.6 | off |
 | `TrafficCone.tscn` | 0.9 m | 5 kg | 0.2 m | 0.8 | on |
-| `ConstructionPylon.tscn` | 1.3 m | 10 kg | 0.25 m | 0.8 | on |
+| `ConstructionDrum.tscn` | 1.2 m | 15 kg | 0.3 m | 0.8 | on |
 
 - `TrashBin.tscn` inherits from `RecyclingBin.tscn` and replaces only the material. A change to the mass or the shape of the recycling bin applies to both.
 - Every scene has one convex collision shape. `PushObstacles` acts at each contact, so a hit on an obstacle of several shapes would count several times.
-- `continuous_cd` (*Continuous CD*) is on for the light obstacles. The collision surface of the road is a mesh without thickness; with the setting off, one hit in 22 pushed a cone through it and one in 28 a pylon (see [Verification](#verification)).
-- The collision shape of the pylon is a four-sided post on a square base, up to the top of the handle. A hull of the whole model narrows to an edge at the handle. With it the contact at the base got lost while a pylon rolled: of 3600 dropped ones 51 sank through the road, and 522 still rolled after 12 s on the eight sides of the base.
+- `continuous_cd` (*Continuous CD*) is on for the light obstacles. The collision surface of the road is a mesh without thickness; with the setting off, one hit in 22 pushed a cone through it and one in 500 a drum (see [Verification](#verification)).
+- The collision shape of the drum has the twelve sides of the model and tapers from the rubber ring to the lid. It leaves out the handle, which would reach into the road if a drum stood on its lid; none of 3600 dropped ones came to rest that way.
+- `angular_damp` (*Angular Damp*) of the drum is 1, because it rolls when it has fallen over. Without it, 16 of 60 drums that the board had hit were still moving after 20 s; with it, all lay still within 15 s. The other obstacles have the default of 0.
 
 ### Collision layers
 
@@ -192,7 +194,7 @@ A hit is a crash when v · M·m / (M + m) reaches `CrashImpactThreshold` (450 kg
 | Obstacle | Crash from (speed along the contact normal) |
 |---|---|
 | 5 kg, the traffic cone | 96 m/s, more than the terminal speed |
-| 10 kg, the construction pylon | 51 m/s, more than the terminal speed |
+| 15 kg, the construction drum | 36 m/s, which the board reaches only in the [tuck](board-controller-design.md#push-and-tuck) |
 | 30 kg, the recycling bin and the trash bin | 21.0 m/s |
 | 75 kg | 12.0 m/s |
 | fixed | 6.0 m/s |
@@ -234,7 +236,7 @@ After a hit at less than 6 m/s in the middle of a post or trunk, the board stand
 ### Movable
 
 1. Create a scene like `RecyclingBin.tscn`: the root is a `RigidBody3D` with the script `MovableObstacle.cs`, its origin on the ground below the model, the front toward +Z.
-2. Set the mass, the centre of mass, a physics material and one convex collision shape; the collision layer 2 and the mask 1, 2 and 5. Keep the shape simple, without thin edges, and turn on `continuous_cd` for an obstacle lighter than the bins.
+2. Set the mass, the centre of mass, a physics material and one convex collision shape; the collision layer 2 and the mask 1, 2 and 5. Keep the shape simple, without thin edges: a slender post whose shape ended in an edge sank through the road in 51 of 3600 drops. Turn on `continuous_cd` for an obstacle lighter than the bins.
 3. Add the root to the group `PedestrianObstacles`.
 4. Add the scene to `ObstacleScenes` of `ObstaclePool` in `level.tscn`.
 5. Create an `ObstacleBudget` for it beside the scene, as `recycling_bin_budget.tres`, and add it to `ObstacleBudgets` of `HillChunk.tscn`. The obstacle then shares the spawn points of the type `MovableProp` with the others.
@@ -251,26 +253,28 @@ For a variant that differs only in its colour, inherit a scene from the existing
 
 ## Models
 
-### Traffic cone and construction pylon
-
-Meshy generated the shapes. `tools/bake_prop.py` turned them into models that use the palette and the material `toon_scenery.tres`: it gives each face one colour and one normal, cuts the mesh at the edges of the coloured bands and leaves out faces that cannot be seen from outside.
+The traffic cone and the construction drum have no texture. Each face has one normal and one colour, from a cell of `assets/materials/house_palette.png`. The material is `toon_scenery.tres`: the import settings put it in place of the material `Prop` of the file.
 
 | Model | Size | Triangles |
 |---|---|---|
 | `traffic_cone.glb` | 0.56 × 0.55 × 0.90 m | 172 |
-| `construction_pylon.glb` | 0.43 × 0.44 × 1.30 m | 220 |
+| `construction_drum.glb` | 0.75 × 0.75 × 1.20 m | 332 |
+
+### Traffic cone
+
+Meshy generated the shape. `tools/bake_prop.py` turned it into the model: it colours the faces, cuts the mesh at the edges of the coloured bands and leaves out faces that cannot be seen from outside.
 
 Another upright prop in orange, white and black:
 
-1. Generate an image with Meshy (`nano-banana-2-1`, 4 credits) from this prompt, with the entries of the table in place of `<object>`, `<sides>` and `<colours>`:
+1. Generate an image with Meshy (`nano-banana-2-1`, 4 credits) from this prompt. The table shows what stood in place of `<object>`, `<sides>` and `<colours>` for the cone:
 
    > Low-poly 3D video game model of `<object>`. Simple blocky shape built from large flat planar facets with crisp hard edges: `<sides>`, flat shading, very few polygons. Every part has ONE solid flat colour: `<colours>`. The band edges are straight, level and sharp. No textures, no gradients, no reflections, no logos, no text, no dirt, no scratches, no outlines. Three-quarter front view from slightly above, whole object visible, centred on a plain solid medium grey background, no ground shadow.
 
-   | | Traffic cone | Construction pylon |
-   |---|---|---|
-   | `<object>` | a classic road traffic cone: a tall truncated cone with a small flat top, standing on a flat square base plate with chamfered corners | a tall slim construction pylon, the kind of upright channelizer post that marks a road work zone: a straight, slender, slightly tapered round post, about eight times as tall as it is thick, with a small closed loop handle on its top, standing in the middle of a low wide octagonal rubber base plate |
-   | `<sides>` | the cone has exactly twelve flat sides | the post has exactly eight flat sides |
-   | `<colours>` | the cone is solid orange (#FC7239) with two solid white horizontal bands around it, a wide band above the middle and a narrower band below it; the square base plate is solid black | the post and the loop handle are solid orange (#FC7239); three solid white horizontal bands of equal height go around the upper half of the post with orange gaps between them; the octagonal base plate is solid black |
+   | | Traffic cone |
+   |---|---|
+   | `<object>` | a classic road traffic cone: a tall truncated cone with a small flat top, standing on a flat square base plate with chamfered corners |
+   | `<sides>` | the cone has exactly twelve flat sides |
+   | `<colours>` | the cone is solid orange (#FC7239) with two solid white horizontal bands around it, a wide band above the middle and a narrower band below it; the square base plate is solid black |
 
 2. Turn the image into a model (15 credits): model type `smart-topology`, geometry `meshy-t2.5`, texture `meshy-n1`, 500 triangles.
 3. Bake it. The arguments are the name of the mesh and the height in metres; `--width` changes the proportions:
@@ -278,13 +282,21 @@ Another upright prop in orange, white and black:
    ```
    pip install bpy
    python tools/bake_prop.py meshy.glb assets/models/Environment/Obstacles/traffic_cone.glb TrafficCone 0.9 --width 0.56
-   python tools/bake_prop.py meshy.glb assets/models/Environment/Obstacles/construction_pylon.glb ConstructionPylon 1.3
    ```
 
    It prints the number of edges at a hole, which should be 0, and the heights of the bands.
 4. In the import settings, give the material `Prop` the external material `toon_scenery.tres`, then add the obstacle as described [above](#movable).
 
 The script tells the parts apart by the colours of the prompt, with `classify` of `tools/bake_vehicle.py` (see [vehicles.md](vehicles.md)).
+
+### Construction drum
+
+`tools/build_construction_drum.py` builds the model from its outline, without Meshy: a barrel with twelve sides on a black rubber ring, in five bands, each set back by 12 mm from the one below it, with a handle on the lid. The constants at the top of the script set the sizes and the bands. After a change, run it and let Godot import the file; if the outline has changed, adapt the collision shape in `ConstructionDrum.tscn` too:
+
+```
+pip install bpy
+python tools/build_construction_drum.py
+```
 
 ### Trash bin
 
@@ -299,7 +311,7 @@ python tools/bake_trash_bin_texture.py
 
 `dotnet test tests/Obstacles.Tests` tests `ObstacleAllocation` without the engine: numbers, weights and the turns of the kinds.
 
-`tools/obstacle_check.gd` lets the board ride through `level.tscn` until three chunks are recycled and resets it, with the obstacles knocked about, and checks placement, rest, pool, seeds, budgets and locations, the last three on a street without parked cars. Then it lets the board roll into a recycling bin on a slope: in the middle and off it, fast enough to crash, and with the bin against a wall; into a trash bin; and into a traffic cone and a construction pylon, also at a speed at which a bin would be a crash. Last it lets the board roll into a streetlight and into a tree, in the middle and at their edge. It makes 121 checks and exits with code 1 if one fails:
+`tools/obstacle_check.gd` lets the board ride through `level.tscn` until three chunks are recycled and resets it, with the obstacles knocked about, and checks placement, rest, pool, seeds, budgets and locations, the last three on a street without parked cars. Then it lets the board roll into a recycling bin on a slope: in the middle and off it, fast enough to crash, and with the bin against a wall; into a trash bin; and into a traffic cone and a construction drum, also at a speed at which a bin would be a crash. Last it lets the board roll into a streetlight and into a tree, in the middle and at their edge. It makes 121 checks and exits with code 1 if one fails:
 
 ```
 godot --headless --path . --fixed-fps 60 -s res://tools/obstacle_check.gd
@@ -322,19 +334,19 @@ Measured with the recycling bin:
 
 Measured with all movable obstacles:
 
-| Case | Recycling bin, trash bin | Traffic cone | Construction pylon |
+| Case | Recycling bin, trash bin | Traffic cone | Construction drum |
 |---|---|---|---|
 | Draws, 4000 chunk seeds | 2.01 and 1.99 per chunk | 1.00 per chunk | 0.97 per chunk |
-| 60, 58 and 60 hits by the board on a 17° slope, up to 0.4 m off the middle | 6.1–21.8 m/s | 6.2–21.9 m/s | 6.3–21.9 m/s |
+| 60, 58 and 60 hits by the board on a 17° slope, up to 0.4 m off the middle | 6.1–21.8 m/s | 6.2–21.9 m/s | 6.2–21.8 m/s |
 | – crashes | 6, all at 21.8 m/s | 0 | 0 |
-| – the board loses at the first contact | 5–33 % of its speed | 2–6 % | 4–12 % |
-| – and turns by at most | 14.8° | 2.5° | 5.0° |
-| – the obstacle comes to rest within | 15.4 s and 105 m | 12.1 s and 105 m | 11.5 s and 103 m |
-| 1500 hits at the spawn points of `level.tscn`, 5–36 m/s in four directions: through the road | 0 | 0; with `continuous_cd` off 67 | 0; with `continuous_cd` off 54 |
-| – over the edge of the level at 5–20 m/s, at 25–36 m/s | 2, 34 | 3, 24 | 1, 14 |
-| 16,200 drops on the road in any pose, at up to 25 m/s and 40 rad/s: through the road | 0 | 2 | 2 |
-| – still moving after 12 s | 57 | 72 | 11 |
-| Three runs of 45 s with 24 pedestrians and an obstacle at every point | none moved, 1.03 m from the pedestrians' centres at the least | none moved, 1.14 m | none moved, 0.95 m |
+| – the board loses at the first contact | 5–33 % of its speed | 2–6 % | 13–19 % |
+| – and turns by at most | 14.8° | 2.5° | 6.6° |
+| – the obstacle comes to rest within | 15.4 s and 105 m | 12.1 s and 105 m | 14.5 s and 98 m |
+| 1500 hits at the spawn points of `level.tscn`, 5–36 m/s in four directions: through the road | 0 | 0; with `continuous_cd` off 67 | 0; with `continuous_cd` off 3 |
+| – over the edge of the level at 5–20 m/s, at 25–36 m/s | 2, 34 | 3, 24 | 0, 11 |
+| 16,200 drops on the road in any pose, at up to 25 m/s and 40 rad/s: through the road | 0 | 2 | 0 |
+| – still moving after 12 s | 57 | 72 | 1556, at 2.6 m/s at the most; after 30 s 13 of 1800 |
+| Three runs of 45 s with 24 pedestrians and an obstacle at every point | none moved, 1.03 m from the pedestrians' centres at the least | none moved, 1.14 m | none moved, 1.13 m |
 
 The two bins gave the same results. `CrashReplay` takes 0.09 ms per physics step to record the actors of the level, 0.03 ms more than with the recycling bin as the only movable obstacle.
 
@@ -355,5 +367,5 @@ With an obstacle at every point, the pedestrians' path along the whole right sid
 
 - The navigation mesh is baked when a chunk is placed. Pedestrians do not walk around an obstacle knocked into their way; they push it aside.
 - The contact with the board is an impulse per step. During a hit the rider's capsule overlaps the obstacle by up to 0.36 m for about 0.2 s.
-- A car can push an obstacle over the edge of the level: of 30 put into the lanes, 5 to 9 in 40 s, whether bins, cones or pylons. A hit can send one along a cross street and over its open end, mostly at 25 m/s and more. It falls until its chunk is recycled.
-- A cone or a pylon can sink through the road when it hits it at an angle at which the physics engine takes the wrong side of the mesh: 4 of 32,400 drops. It is gone until its chunk is recycled.
+- A car can push an obstacle over the edge of the level: of 30 put into the lanes, 5 to 9 bins or cones and 2 to 10 drums in 40 s. A hit can send one along a cross street and over its open end, mostly at 25 m/s and more. It falls until its chunk is recycled.
+- A cone can sink through the road when it hits it at an angle at which the physics engine takes the wrong side of the mesh: 2 of 16,200 drops. It is gone until its chunk is recycled.
