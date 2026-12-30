@@ -228,10 +228,10 @@ After a hit at less than 6 m/s in the middle of a post or trunk, the board stand
 
 | Off the middle of | 0.05 m | 0.1 m | 0.2 m | 0.3 m |
 |---|---|---|---|---|
-| a post, hit at 3.8 m/s | 6.2 s | 3.0 s | 0.8 s | 0.7 s |
-| a post, hit at 0.3 m/s | 2.6 s | 1.5 s | 1.4 s | 1.4 s |
-| a trunk, hit at 3.8 m/s | | 5.7 s | 1.4 s | 0.8 s |
-| a trunk, hit at 0.3 m/s | | 3.6 s | 1.6 s | 1.5 s |
+| a post, hit at 3.8 m/s | 2.5 s | 0.7 s | 0.6 s | 0.6 s |
+| a post, hit at 0.5 m/s | 1.4 s | 1.3 s | 1.2 s | 1.1 s |
+| a trunk, hit at 3.7 m/s | 5.5 s | 2.6 s | 0.8 s | 0.7 s |
+| a trunk, hit at 0.4 m/s | 9.2 s | 1.5 s | 1.4 s | 1.3 s |
 
 ## Adding an obstacle
 
@@ -313,7 +313,7 @@ python tools/bake_trash_bin_texture.py
 
 `dotnet test tests/Obstacles.Tests` tests `ObstacleAllocation` without the engine: numbers, weights and the turns of the kinds.
 
-`tools/obstacle_check.gd` lets the board ride through `level.tscn` until three chunks are recycled and resets it, with the obstacles knocked about, and checks placement, rest, pool, seeds, budgets and locations, the last three on a street without parked cars. Then it lets the board roll into a recycling bin on a slope: in the middle and off it, fast enough to crash, and with the bin against a wall; into a trash bin; and into a traffic cone and a construction drum, also at a speed at which a bin would be a crash. Last it lets the board roll into a streetlight and into a tree, in the middle and at their edge. It makes 121 checks and exits with code 1 if one fails:
+`tools/obstacle_check.gd` lets the board ride through `level.tscn` until three chunks are recycled and resets it, with the obstacles knocked about, and checks placement, rest, pool, seeds, budgets and locations, the last three on a street without parked cars. Then it lets the board roll into a recycling bin on a slope: in the middle and off it, fast enough to crash, and with the bin against a wall; into a trash bin; and into a traffic cone and a construction drum, also at a speed at which a bin would be a crash. Last it lets the board roll into a streetlight and into a tree, in the middle and at their edge, and past them, 3.5 and 4 cm beside the rider's shape. It makes 123 checks and exits with code 1 if one fails:
 
 ```
 godot --headless --path . --fixed-fps 60 -s res://tools/obstacle_check.gd
@@ -327,10 +327,10 @@ Measured with the recycling bin:
 |---|---|
 | 60 s ride with 7 recycled chunks | constant number of nodes; undisturbed obstacles stay within 0.0001 m of their points |
 | Placing a chunk's obstacles, 20 points | 0.5 ms |
-| 84 hits on a 17° slope at 6.4–24.2 m/s | the board stays on the ground, loses 9–33 % of its speed at the first contact and turns by at most 13°; both together keep 74–93 % of the kinetic energy; crashes only at 24.2 m/s |
+| 84 hits on a 17° slope at 6.4–24.2 m/s, with a rider's shape of 0.5 m instead of 0.25 m in radius | the board stays on the ground, loses 9–33 % of its speed at the first contact and turns by at most 13°; both together keep 74–93 % of the kinetic energy; crashes only at 24.2 m/s |
 | 36 hits on a 17° slope, followed to the end | the bins come to rest within 14 s, at most 110 m away |
 | 261 hits at the spawn points of `level.tscn`, nine combinations of speed (4–20.5 m/s) and direction | no bin got stuck in a house or in the ground, or below it |
-| Bin between the board and a wall | the bin moves by at most 0.1 m; the board goes on at 0.3 m/s or less |
+| Bin between the board and a wall | the bin moves by at most 0.1 m; the board goes on at 0.3 m/s, at last at 0.9 m/s, until the wall holds it |
 | Bin 1.4 m before a trunk, as at x 8.6, z 56, 70 hits at 4–19 m/s | the trunk stops the bin; it gets up to 0.15 m into the trunk for a few steps, and none stays there |
 | 45 s with 20 cars, 15 pedestrians and a bin at every point | no bin moved; pedestrians kept 1.16 m from the bins' centres and stood still for at most 0.1 s |
 
@@ -339,10 +339,10 @@ Measured with all movable obstacles:
 | Case | Recycling bin, trash bin | Traffic cone | Construction drum |
 |---|---|---|---|
 | Draws, 4000 chunk seeds | 2.01 and 1.99 per chunk | 1.00 per chunk | 0.97 per chunk |
-| 60, 58 and 60 hits by the board on a 17° slope, up to 0.4 m off the middle | 6.1–21.8 m/s | 6.2–21.9 m/s | 6.2–21.8 m/s |
-| – crashes | 6, all at 21.8 m/s | 0 | 0 |
-| – the board loses at the first contact | 5–33 % of its speed | 2–6 % | 13–19 % |
-| – and turns by at most | 14.8° | 2.5° | 6.6° |
+| 60, 55 and 60 hits by the board on a 17° slope, up to 0.45 m off the middle | 6.1–24.2 m/s | 6.1–24.2 m/s | 6.1–24.2 m/s |
+| – crashes | 10, all at 21.8 and 24.2 m/s | 0 | 0 |
+| – the board loses at the first contact | 9–24 % of its speed | 1–7 % | 6–18 % |
+| – and turns by at most | 8.5° | 1.7° | 5.4° |
 | – the obstacle comes to rest within | 15.4 s and 105 m | 12.1 s and 105 m | 14.5 s and 98 m |
 | 1500 hits at the spawn points of `level.tscn`, 5–36 m/s in four directions: through the road | 0 | 0; with `continuous_cd` off 67 | 0; with `continuous_cd` off 3 |
 | – over the edge of the level at 5–20 m/s, at 25–36 m/s | 2, 34 | 3, 24 | 0, 11 |
@@ -357,8 +357,8 @@ Measured with the static obstacles:
 | Case | Streetlight | Tree |
 |---|---|---|
 | Draws, 4000 chunk seeds | 2.99 per chunk | 2.00 per chunk |
-| Hits on a 17° slope that crash in the step of the contact; the obstacle does not move, and the board stays in front of it | 0, 0.2 and 0.4 m off the middle, 9.0–24.2 m/s | 0, 0.2, 0.4, 0.5 and 0.6 m off the middle, 9.0–22.8 m/s |
-| Hits near the edge | 0.5 m off: rolls past at 9.1 m/s, crash from 13.6 m/s; 0.6 m off: rolls past up to 18.0 m/s, crash at 24.2 m/s | 0.7 m off: rolls past at 9.1 m/s, crash from 13.6 m/s; 0.8 m off: rolls past up to 18.0 m/s, crash at 22.8 m/s |
+| Hits on a 17° slope that crash in the step of the contact; the obstacle does not move, and the board stays in front of it | up to 0.25 m off the middle, 9.1–24.2 m/s | up to 0.4 m off the middle, 9.1–24.2 m/s |
+| Hits near the edge | 0.3 m off: rolls past at 9.1 m/s, crash from 13.6 m/s; 0.35 m off: rolls past up to 13.6 m/s, crash from 18.0 m/s; from 0.4 m on no contact | 0.45 and 0.5 m off: rolls past at 9.1 m/s, crash from 13.6 m/s; 0.55 m off: rolls past up to 13.6 m/s, crash from 18.0 m/s; from 0.6 m on at most a touch |
 | Least distance to a car, two runs of 120 s with up to 20 cars | 2.1 m | 2.6 m |
 
 With an obstacle at every point, the pedestrians' path along the whole right sidewalk is complete and keeps at least 0.94 m from posts and trunks (three run seeds, three chunks each, with the scenes as drawn and with trees at all points that allow them).
@@ -368,6 +368,6 @@ With an obstacle at every point, the pedestrians' path along the whole right sid
 ## Limitations
 
 - The navigation mesh is baked when a chunk is placed. Pedestrians do not walk around an obstacle knocked into their way; they push it aside.
-- The contact with the board is an impulse per step. During a hit the rider's capsule overlaps the obstacle by up to 0.36 m for about 0.2 s.
+- The contact with the board is an impulse per step. During a hit the rider's capsule overlaps the obstacle by up to 0.26 m for up to 0.15 s.
 - A car can push an obstacle over the edge of the level: of 30 put into the lanes, 5 to 9 bins or cones and 2 to 10 drums in 40 s. A hit can send one along a cross street and over its open end, mostly at 25 m/s and more. It falls until its chunk is recycled.
 - A cone can sink through the road when it hits it at an angle at which the physics engine takes the wrong side of the mesh: 2 of 16,200 drops. It is gone until its chunk is recycled.

@@ -302,7 +302,7 @@ A car must not appear on top of the player. Two rules see to it:
 
 Cars that hold the middle of the lane at a constant speed leave a corridor of about 3 m between the lanes that is always free. `Driver` takes that certainty away:
 
-- **Drift:** the front axle moves smoothly between random positions up to 1.2 m to either side of the middle of the lane. The free corridor varies between about 0.5 m, less than the rider's width of 1 m, and 5.4 m.
+- **Drift:** the front axle moves smoothly between random positions up to 1.2 m to either side of the middle of the lane. The free corridor varies between about 0.5 m, just the width of the [rider's shape](board-controller-design.md#the-riders-shape), and 5.4 m.
 - **Narrow lanes:** a car drifts only as far as the lane leaves 0.3 m to its edges (`EdgeGap`): on a lane of 6 m 1.1 to 1.2 m to either side, depending on the width of the car, on one of 4.4 m beside cars parked at a right angle 0.3 to 0.5 m. In a bend of the lane the corners of a car swing out by up to 0.02 m past the edge.
 - **Speed:** the cruise speed moves between random values up to 20 % above and below the car's own.
 - **Temper:** each driver uses between half and all of these limits.

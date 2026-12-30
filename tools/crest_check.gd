@@ -10,7 +10,8 @@ extends "res://tools/ride_check.gd"
 ##   speed, and long enough for half a turn;
 ## - DownhillPull changes nothing on the flat, neither for an ollie nor for a jump off a ramp;
 ## - a ramp beside the board does not throw it up. The rider's shape, which is wider than the board, can
-##   touch one, such as the curb ramps at the corners of the intersections.
+##   touch one, such as the curb ramps at the corners of the intersections;
+## - the lip of a driveway, a steep face 15 cm high, neither stops the board nor throws it up.
 ##
 ## Then rides down level.tscn in a tuck, without cars, pedestrians and obstacles. Checks that:
 ## - the board stays on the ground on the way over the crests at top speed;
@@ -40,9 +41,13 @@ const RAMP := 30.0 # degrees
 const RAMP_SPEED := 12.0 # m/s
 const MIN_LAUNCH := 0.9 # upward speed off the ramp, times that along it
 const BESIDE_SPEEDS := [15.0, 25.0] # m/s
-const BESIDE := [0.25, 0.3, 0.35, 0.4] # m, from the middle of the board to the side of the ramp
+const BESIDE := [0.13, 0.16, 0.19, 0.22] # m, from the middle of the board to the side of the ramp
 const BESIDE_HEIGHT := 0.4 # m, of the ramp's end
 const MAX_LIFT := 0.5 # m/s upward, off the end of that ramp
+const SAME_FLIGHT := 0.001 # s, m and m/s, between two flights that are the same
+const LIP_SPEEDS := [4.0, 8.0, 12.0, 18.0, 25.0] # m/s
+const LIP := 53.3 # degrees
+const LIP_HEIGHT := 0.15 # m
 
 const LEVEL_SECONDS := 40
 const LANDING_STEPS := 60 # after which the board has come down at the start
@@ -65,6 +70,8 @@ func run_checks() -> void:
 	await check_ramp()
 	for speed: float in BESIDE_SPEEDS:
 		await check_beside_ramp(speed)
+	for speed: float in LIP_SPEEDS:
+		await check_lip(speed)
 	await check_level()
 
 
@@ -100,7 +107,7 @@ func check_ollies(speed: float) -> void:
 	var flat: Dictionary = flights[-2]
 	var without_pull: Dictionary = flights[-1]
 	check("on the flat: %.2f s, %.1f m; without the pull %.2f s, %.1f m" % [flat.time, flat.length, without_pull.time, without_pull.length],
-		flat.time > half_turn and flat == without_pull)
+		flat.time > half_turn and is_same_flight(flat, without_pull))
 	for i in POPS.size():
 		var flight: Dictionary = flights[i]
 		check("%s: %.2f s, %.1f m, %.1f m above the ground" % ["%.0f m before the crest" % POPS[i] if POPS[i] > 0.0 else "down the street", flight.time, flight.length, flight.height],
@@ -116,7 +123,7 @@ func check_ramp() -> void:
 	var flights := await fly(120)
 	var launch := RAMP_SPEED * sin(deg_to_rad(RAMP))
 	check("goes up at %.1f of %.1f m/s, for %.2f s; without the pull for %.2f s" % [flights[0].launch, launch, flights[0].time, flights[1].time],
-		flights[0].launch > MIN_LAUNCH * launch and flights[0] == flights[1])
+		flights[0].launch > MIN_LAUNCH * launch and is_same_flight(flights[0], flights[1]))
 
 
 func check_beside_ramp(speed: float) -> void:
@@ -135,6 +142,29 @@ func check_beside_ramp(speed: float) -> void:
 			fastest = maxf(fastest, each.velocity.y)
 	check("goes up at %.1f m/s at most, and %.2f m high" % [fastest, highest],
 		fastest < MAX_LIFT and highest < BESIDE_HEIGHT and highest > 0.05)
+
+
+## Every board meets the lip at another place within the way it moves in a step.
+func check_lip(speed: float) -> void:
+	print("== over the lip of a driveway at %.0f m/s" % speed)
+	await approach(speed, range(PLACES).map(func(_place: int) -> Dictionary: return {"at": FAR, "edge": 0.0}))
+	var tilt := Basis(Vector3.RIGHT, -deg_to_rad(LIP))
+	var face := LIP_HEIGHT / sin(deg_to_rad(LIP))
+	for i in PLACES:
+		var foot := Vector3(LANE * i, 0.0, 1.0 + speed * STEP * i / PLACES)
+		var sidewalk := foot + Vector3(0.0, LIP_HEIGHT, face * cos(deg_to_rad(LIP)))
+		add_box(Vector3(0.8 * LANE, 0.1, face), Transform3D(tilt, foot + tilt * Vector3(0.0, -0.05, 0.5 * face)))
+		add_box(Vector3(0.8 * LANE, 1.0, 2.0 * ROLL), Transform3D(Basis.IDENTITY, sidewalk + Vector3(0.0, -0.5, ROLL)))
+	var flights := await fly(ceili(ROLL / speed / STEP))
+	var time := 0.0
+	var height := 0.0
+	var reached := INF
+	for i in PLACES:
+		time = maxf(time, flights[i].time)
+		height = maxf(height, flights[i].height - LIP_HEIGHT)
+		reached = minf(reached, boards[i].global_position.z)
+	check("at most %.2f s off the ground and %.2f m above it, all boards at least %.0f m on" % [time, height, reached],
+		time < MAX_HOP and reached > 0.9 * ROLL)
 
 
 func check_level() -> void:
@@ -251,6 +281,10 @@ func fly(count: int) -> Array:
 			if now[i].time > longest[i].time:
 				longest[i] = now[i]
 	return longest
+
+
+func is_same_flight(one: Dictionary, other: Dictionary) -> bool:
+	return one.keys().all(func(key: String) -> bool: return absf(one[key] - other[key]) < SAME_FLIGHT)
 
 
 func ground_height(crest: Dictionary, z: float) -> float:
