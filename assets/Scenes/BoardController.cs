@@ -250,11 +250,14 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	private const float RideHeight = 0.1f;     // m, of the body's origin above that ground
 	private const float LandingLookAhead = 1.5f; // s of the flight that are searched for the ground
 	private const int LandingLookSteps = 15;   // straight pieces that part of the flight path is traced in
-	private const float GroundMinNormalY = 0.5f; // steeper surfaces are walls, not ground to ride or land on
+	private const float GroundMinNormalY = 0.7f; // steeper surfaces are walls, not ground to ride or land on
 	private const float EdgeMinLean = 0.01f;     // share of a normal against the travel; less is an edge beside the board, or level
 	private const float SurfaceMinDot = 0.999f;  // of a contact's normal with that of the ground there; less is an edge of it
 	private const float EdgeInset = 0.02f;       // m behind an edge, where the ground there is searched for
 	private const float EdgeSearch = 0.1f;       // m above and below the edge
+	private const float LowEdgeHeight = 0.17f;   // m above the wheels, of the highest edge that the rider's shape rolls up on
+	private const float LowEdgeDepth = 0.1f;     // m behind a contact, where the steep face of a low edge has ended
+	private const float LowEdgeSearch = 0.5f;    // m above and below the contact, where the ground there is searched for
 	private const float AirSearchDepth = 30f;    // m, from the board down to the ground under a flight
 	private const float StreetMinNormalY = 0.82f; // steeper surfaces, from 35° on, are the sides of ramps and cars, not a street
 	private const float MaxHeightBelowCar = 1f;  // m above the road, up to which a car drives over the board; one on a hood is 1.4 m high or higher
@@ -427,6 +430,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 
 		Velocity = velocity;
 		Vector3 preMoveVelocity = velocity;
+		Vector3 preMoveWheels = WheelsOnGround;
 		MoveAndSlide();
 		KnockDownPedestrians(preMoveVelocity);
 
@@ -444,7 +448,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			return;
 		}
 
-		if (CheckForCrash(preMoveVelocity))
+		if (CheckForCrash(preMoveVelocity, preMoveWheels))
 		{
 			return;
 		}
@@ -463,6 +467,9 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	}
 
 	// ── Helpers ───────────────────────────────────────────────────────────────
+
+	/// <summary>The point below the middle of the board, level with the lowest points of the wheels.</summary>
+	private Vector3 WheelsOnGround => GlobalPosition - (GlobalBasis.Y * RideHeight);
 
 	private SkateboardTuning BuildTuning()
 	{
@@ -543,10 +550,10 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// <summary>
 	/// Whether the rider's shape stands on something that leans against the travel, such as the edge of a
 	/// slab a few centimetres higher than the one before it. The contact with an edge leans back by up to
-	/// 45°: along its normal, the speed of the board would throw it high into the air. So would ground
-	/// that rises behind an edge. It is the side of a ramp, which the rider's shape, wider than the board,
-	/// can touch beside it, and it counts only once a truck is on it. A ramp straight ahead counts at
-	/// once: there the contact is on its surface.
+	/// <see cref="CharacterBody3D.FloorMaxAngle"/>: along its normal, the speed of the board would throw
+	/// it high into the air. So would ground that rises behind an edge. It is the side of a ramp, which
+	/// the rider's shape, wider than the board, can touch beside it, and it counts only once a truck is on
+	/// it. A ramp straight ahead counts at once: there the contact is on its surface.
 	/// </summary>
 	/// <param name="ground">Normal of the ground behind the contact; zero when there is none that counts.</param>
 	private bool TouchesEdgeAhead(out Vector3 ground)
@@ -560,9 +567,15 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			return false;
 		}
 
-		Vector3 behind = -new Vector3(leaning.X, 0f, leaning.Z).Normalized() * EdgeInset;
-		Vector3 normal = GroundNormalBelow(contact.GetPosition() + behind + (Vector3.Up * EdgeSearch), 2f * EdgeSearch);
+		Vector3 normal = GroundNormalBelow(BehindContact(contact, EdgeInset) + (Vector3.Up * EdgeSearch), 2f * EdgeSearch);
 		bool isOnSurface = leaning.Dot(normal) > SurfaceMinDot;
+		if (isOnSurface && IsLowEdge(contact, WheelsOnGround, out Vector3 behindLip))
+		{
+			// The steep face of a lip ends before the board is on it.
+			normal = behindLip;
+			isOnSurface = leaning.Dot(normal) > SurfaceMinDot;
+		}
+
 		bool rises = normal.Dot(travel) < CurrentSurfaceNormal.Dot(travel) - EdgeMinLean;
 		if (isOnSurface || !rises)
 		{
@@ -570,6 +583,40 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 		}
 
 		return true;
+	}
+
+	/// <summary>
+	/// Whether a contact is with something low that the rider's shape rolls up on, such as the lip of a
+	/// driveway or the edge of a slab: the engine takes it for floor, and the ground behind it is at most
+	/// <see cref="LowEdgeHeight"/> above the wheels. The normal of the contact does not tell it from a
+	/// wall: the slimmer the shape, the farther it leans back from the same edge.
+	/// </summary>
+	/// <param name="wheels">Place of the wheels on the ground before the contact.</param>
+	/// <param name="ground">Normal of the ground behind the edge; zero if the contact is with none.</param>
+	private bool IsLowEdge(KinematicCollision3D contact, Vector3 wheels, out Vector3 ground)
+	{
+		ground = Vector3.Zero;
+		if (contact.GetAngle() > FloorMaxAngle)
+		{
+			return false;
+		}
+
+		Vector3 above = BehindContact(contact, LowEdgeDepth) + (Vector3.Up * LowEdgeSearch);
+		Vector3 normal = GroundNormalBelow(above, 2f * LowEdgeSearch);
+		if (normal == Vector3.Zero || (LandingRay.GetCollisionPoint() - wheels).Dot(GlobalBasis.Y) > LowEdgeHeight)
+		{
+			return false;
+		}
+
+		ground = normal;
+		return true;
+	}
+
+	/// <summary>The point <paramref name="depth"/> metres farther than a contact, level with it.</summary>
+	private static Vector3 BehindContact(KinematicCollision3D contact, float depth)
+	{
+		Vector3 normal = contact.GetNormal();
+		return contact.GetPosition() - (new Vector3(normal.X, 0f, normal.Z).Normalized() * depth);
 	}
 
 	/// <summary>Normal of the ground within <paramref name="depth"/> metres straight below a point; zero when there is none.</summary>
@@ -898,7 +945,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			return LandingLookAhead;
 		}
 
-		Vector3 start = GlobalPosition - (GlobalBasis.Y * RideHeight);
+		Vector3 start = WheelsOnGround;
 		Vector3 travel = YawToDirection(_motion.TravelYaw) * _motion.Speed;
 		const float step = LandingLookAhead / LandingLookSteps;
 		Vector3 from = start;
@@ -1174,12 +1221,13 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	/// <summary>
 	/// Inspects this frame's slide collisions and, if any impact exceeds the
 	/// crash threshold, enters the crash bail state. Floor/landing impacts
-	/// (near-vertical normals) are ignored so only head-on hits against walls,
-	/// cars, and obstacles can crash the rider.
+	/// (near-vertical normals) and low edges are ignored so only head-on hits
+	/// against walls, cars, and obstacles can crash the rider.
 	/// </summary>
 	/// <param name="preMoveVelocity">Velocity before MoveAndSlide deflected it.</param>
+	/// <param name="wheels">Place of the wheels before that move.</param>
 	/// <returns>True if a crash was triggered this frame.</returns>
-	private bool CheckForCrash(Vector3 preMoveVelocity)
+	private bool CheckForCrash(Vector3 preMoveVelocity, Vector3 wheels)
 	{
 		int count = GetSlideCollisionCount();
 		for (int i = 0; i < count; i++)
@@ -1188,7 +1236,7 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 			Vector3 normal = collision.GetNormal();
 
 			// Skip floor/landing contacts; only roughly-horizontal impacts crash.
-			if (Mathf.Abs(normal.Y) > CrashWallNormalMaxY)
+			if (Mathf.Abs(normal.Y) > CrashWallNormalMaxY || IsLowEdge(collision, wheels, out _))
 			{
 				continue;
 			}

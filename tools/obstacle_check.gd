@@ -27,7 +27,8 @@ extends SceneTree
 ## - a bin against a wall stops the board and is not pressed into the wall.
 ##
 ## Then lets it roll into a streetlight and into a tree and checks that they do not move, that a hit
-## in the middle is a crash in front of them, and that the board rolls past after touching their edge.
+## in the middle is a crash in front of them, that the board rolls past after touching their edge, and
+## that it passes without a contact as close to them as the rider is slim.
 ##
 ## Run from the project root after building the C# project:
 ##   godot --headless --path . --fixed-fps 60 -s res://tools/obstacle_check.gd
@@ -58,9 +59,11 @@ const CRASH_SPEED := 21.0 # m/s, straight at the bin, for 30 kg, 75 kg and the t
 const RIDE_HEIGHT := 0.2 # m, at most, between the slope and the board's origin on the ground
 const WALL_THICKNESS := 2.0 # m
 const HIT_TIMEOUT := 900 # ticks
+const PAST := 2.0 # m, behind which the board has passed an obstacle that it does not touch
 # The board starts at rest and reaches the obstacle "at" metres down the slope; "ticks" are watched after it.
 # The obstacle is a recycling bin or else the "movable" or "static" one. A "fast" hit would be a crash with a bin.
-# The middle of a "static" obstacle's collision shape is "aside" metres from the board's line.
+# The middle of a "static" obstacle's collision shape is "aside" metres from the board's line. On a "miss" the
+# board passes it, with a few centimetres between it and the rider's shape, 0.25 m in radius.
 const HITS := [
 	{"name": "hit in the middle of the bin", "slope": 17.0, "at": 17.0, "ticks": 120},
 	{"name": "hit off the middle, the bin turned as on the left of the street", "slope": 17.0, "at": 17.0, "ticks": 120, "aside": 0.3, "turn": 90.0},
@@ -72,9 +75,11 @@ const HITS := [
 	{"name": "hit in the middle of a construction drum", "slope": 17.0, "at": 17.0, "ticks": 120, "movable": DRUM_SCENE},
 	{"name": "fast hit on a construction drum", "slope": 30.0, "at": 80.0, "ticks": 60, "movable": DRUM_SCENE, "aside": 0.2, "fast": true},
 	{"name": "hit in the middle of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 30, "static": LIGHT_SCENE, "crash": true},
-	{"name": "hit on the edge of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 60, "static": LIGHT_SCENE, "aside": 0.55},
+	{"name": "hit on the edge of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 60, "static": LIGHT_SCENE, "aside": 0.33},
+	{"name": "past a streetlight, 0.42 m beside its middle", "slope": 17.0, "at": 17.0, "static": LIGHT_SCENE, "aside": 0.42, "miss": true},
 	{"name": "hit in the middle of a tree, turned as on the left of the street", "slope": 17.0, "at": 17.0, "ticks": 30, "static": TREE_SCENE, "turn": 90.0, "crash": true},
-	{"name": "hit on the edge of a tree, turned as on the right", "slope": 17.0, "at": 17.0, "ticks": 60, "static": TREE_SCENE, "turn": -90.0, "aside": 0.75},
+	{"name": "hit on the edge of a tree, turned as on the right", "slope": 17.0, "at": 17.0, "ticks": 60, "static": TREE_SCENE, "turn": -90.0, "aside": 0.53},
+	{"name": "past a tree, 0.64 m beside its middle", "slope": 17.0, "at": 17.0, "static": TREE_SCENE, "aside": 0.64, "miss": true},
 ]
 
 var failures := 0
@@ -512,6 +517,7 @@ func _after_physics_step() -> void:
 			momentum_after = BOARD_MASS * speed + struck.mass * (tilt.inverse() * state.linear_velocity).z
 	if hit_tick == 0:
 		speed_before = speed
+		watching = way_past() < PAST
 		return
 	if board.get("IsCrashed"):
 		crashed_at = tick if crashed_at == 0 else crashed_at
@@ -521,8 +527,16 @@ func _after_physics_step() -> void:
 		watching = false
 
 
+## Metres along the slope that the board is past the obstacle.
+func way_past() -> float:
+	return (tilt.inverse() * (board.global_position - struck.global_position)).z
+
+
 func report_hit(hit: Dictionary) -> void:
 	print("== %s" % hit["name"])
+	if hit.has("miss"):
+		check("the board passes at %.1f m/s without a contact: %.2f m past it" % [speed_before, way_past()], hit_tick == 0 and way_past() >= PAST)
+		return
 	check("the board reaches the obstacle at %.1f m/s" % speed_before, hit_tick > 0)
 	if hit_tick == 0:
 		return
@@ -543,8 +557,8 @@ func report_hit(hit: Dictionary) -> void:
 		var centre := struck.to_global((struck as RigidBody3D).center_of_mass)
 		check("the bin moves %.2f m and stays in front of the wall: centre %.2f m before it" % [moved, wall_front - centre.z],
 			moved < 0.3 and centre.z < wall_front)
-		check("the board stops: %.2f m/s, %.2f m before the wall" % [board.get("Speed"), wall_front - board.global_position.z],
-			float(board.get("Speed")) < 0.5 and board.global_position.z < wall_front)
+		check("the board stops: %.2f m/s, %.2f m before the wall" % [board.velocity.length(), wall_front - board.global_position.z],
+			board.velocity.length() < 0.5 and board.global_position.z < wall_front)
 		return
 
 	var loss := 1.0 - speed_after / speed_before
