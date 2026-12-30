@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="ObstacleBudget" format=3 uid="uid://ctl4ljuc2v5gh"]
+
+[ext_resource type="PackedScene" uid="uid://djfnkc0x1vu8j" path="res://assets/models/Environment/Obstacles/TrafficCone.tscn" id="1_scene"]
+[ext_resource type="Script" uid="uid://de4xb08l5yrhj" path="res://assets/Scripts/Obstacles/ObstacleBudget.cs" id="2_budget"]
+
+[resource]
+script = ExtResource("2_budget")
+Scene = ExtResource("1_scene")
+MinPerChunk = 0
+MaxPerChunk = 2
+RoadEdgeWeight = 3.0

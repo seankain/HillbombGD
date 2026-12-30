@@ -98,10 +98,10 @@ The game should convey the out-of-control speed of a steep hill. Measurements of
 - **Pedestrians** (implemented): walk on the sidewalk, cross at the crosswalks while the lights hold back the cars, and dash out of the way of the skateboarder. Smaller hitbox but still crash-worthy at speed. See [pedestrians.md](pedestrians.md)
 - **Other skaters / cyclists**: moving in the same direction, slower. Minor collisions = bump, head-on = crash
 
-### Movable Props (Partially Implemented)
-- **Recycling bins** (implemented): 30 kg, knocked over and pushed down the hill. A hit costs speed and is a crash only from 21 m/s. Placed at spawn points from a pool, see [obstacles.md](obstacles.md)
-- **Trash cans**: light, can be knocked over. Minor bump unless hit at high speed
-- **Traffic cones**: very light, mostly visual. Knocked aside on contact
+### Movable Props (Implemented)
+- **Recycling bins** and **trash bins** (implemented): 30 kg, knocked over and pushed down the hill. A hit costs speed and is a crash only from 21 m/s. Placed at spawn points from a pool, see [obstacles.md](obstacles.md)
+- **Traffic cones** (implemented): 5 kg, mostly visual. Knocked aside on contact, which costs 2–6 % of the speed and is never a crash
+- **Construction pylons** (implemented): 10 kg, a tall post on a base plate. A hit costs 4–12 % of the speed and is never a crash
 
 ### Static Props (Partially Implemented)
 - **Streetlights** (implemented): fixed. Crash on a direct hit from 6 m/s; the board slides past after a glancing one. Placed at spawn points on the kerb from a pool, see [obstacles.md](obstacles.md#static-obstacles)

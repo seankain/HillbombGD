@@ -19,10 +19,11 @@ extends SceneTree
 ##   number;
 ## - they are more common at the locations with a larger weight in their budget.
 ##
-## Then lets the board roll down a slope into a recycling bin and checks that:
-## - it knocks the bin away and rolls on, slower, on the ground, without a crash and without a gain
-##   of momentum;
-## - a hit at more than CRASH_SPEED ends in a crash;
+## Then lets the board roll down a slope into each of the movable obstacles and checks that:
+## - it knocks the obstacle away and rolls on, slower, on the ground, without a crash and without a
+##   gain of momentum;
+## - a hit on a bin at more than CRASH_SPEED ends in a crash, one on a traffic cone or a construction
+##   pylon does not;
 ## - a bin against a wall stops the board and is not pressed into the wall.
 ##
 ## Then lets it roll into a streetlight and into a tree and checks that they do not move, that a hit
@@ -35,6 +36,9 @@ extends SceneTree
 const LEVEL := "res://assets/Scenes/level.tscn"
 const BOARD_SCENE := "res://assets/Scenes/BoardController.tscn"
 const BIN_SCENE := "res://assets/models/Environment/Obstacles/RecyclingBin.tscn"
+const TRASH_SCENE := "res://assets/models/Environment/Obstacles/TrashBin.tscn"
+const CONE_SCENE := "res://assets/models/Environment/Obstacles/TrafficCone.tscn"
+const PYLON_SCENE := "res://assets/models/Environment/Obstacles/ConstructionPylon.tscn"
 const LIGHT_SCENE := "res://assets/models/Environment/Obstacles/StreetLight.tscn"
 const TREE_SCENE := "res://assets/models/Environment/Obstacles/tree1.tscn"
 
@@ -55,12 +59,18 @@ const RIDE_HEIGHT := 0.2 # m, at most, between the slope and the board's origin 
 const WALL_THICKNESS := 2.0 # m
 const HIT_TIMEOUT := 900 # ticks
 # The board starts at rest and reaches the obstacle "at" metres down the slope; "ticks" are watched after it.
+# The obstacle is a recycling bin or else the "movable" or "static" one. A "fast" hit would be a crash with a bin.
 # The middle of a "static" obstacle's collision shape is "aside" metres from the board's line.
 const HITS := [
 	{"name": "hit in the middle of the bin", "slope": 17.0, "at": 17.0, "ticks": 120},
 	{"name": "hit off the middle, the bin turned as on the left of the street", "slope": 17.0, "at": 17.0, "ticks": 120, "aside": 0.3, "turn": 90.0},
 	{"name": "hit fast enough to crash", "slope": 30.0, "at": 59.0, "ticks": 30, "crash": true},
 	{"name": "bin against a wall", "slope": 17.0, "at": 4.0, "ticks": 240, "wall": true},
+	{"name": "hit off the middle of a trash bin", "slope": 17.0, "at": 17.0, "ticks": 120, "movable": TRASH_SCENE, "aside": 0.3},
+	{"name": "hit in the middle of a traffic cone", "slope": 17.0, "at": 17.0, "ticks": 120, "movable": CONE_SCENE},
+	{"name": "fast hit on a traffic cone", "slope": 30.0, "at": 80.0, "ticks": 60, "movable": CONE_SCENE, "aside": 0.2, "fast": true},
+	{"name": "hit in the middle of a construction pylon", "slope": 17.0, "at": 17.0, "ticks": 120, "movable": PYLON_SCENE},
+	{"name": "fast hit on a construction pylon", "slope": 30.0, "at": 80.0, "ticks": 60, "movable": PYLON_SCENE, "aside": 0.2, "fast": true},
 	{"name": "hit in the middle of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 30, "static": LIGHT_SCENE, "crash": true},
 	{"name": "hit on the edge of a streetlight", "slope": 17.0, "at": 17.0, "ticks": 60, "static": LIGHT_SCENE, "aside": 0.55},
 	{"name": "hit in the middle of a tree, turned as on the left of the street", "slope": 17.0, "at": 17.0, "ticks": 30, "static": TREE_SCENE, "turn": 90.0, "crash": true},
@@ -84,7 +94,7 @@ var obstacle_count := 0
 
 var stage: Node3D
 var hit_index := -1
-var struck: PhysicsBody3D # the bin, the streetlight or the tree
+var struck: PhysicsBody3D # the obstacle that the board hits
 var tilt := Basis.IDENTITY
 var wall_front := INF
 var hit_tick := 0
@@ -238,9 +248,11 @@ func fastest_of(bodies: Array) -> float:
 	return speed
 
 
+## Throws the movable obstacles of a chunk at 7.7 m/s, whatever they weigh, and makes them tumble.
 func knock(chunk: Node) -> void:
 	for obstacle: RigidBody3D in movable(placed(chunk)):
-		obstacle.apply_impulse(Vector3(60.0 if obstacle.global_position.x < 0.0 else -60.0, 100.0, 200.0), Vector3(0.0, 0.9, 0.2))
+		var velocity := Vector3(2.0 if obstacle.global_position.x < 0.0 else -2.0, 3.33, 6.67)
+		obstacle.apply_impulse(obstacle.mass * velocity, Vector3(0.0, 1.5 * obstacle.center_of_mass.y, 0.2))
 
 
 func run_ride() -> void:
@@ -438,10 +450,10 @@ func build_hit(hit: Dictionary) -> void:
 	board.get_node("CrashReplay").process_mode = Node.PROCESS_MODE_DISABLED
 
 	# After the board, as in the level, where the pool creates the obstacles.
-	struck = (load(hit.get("static", BIN_SCENE)) as PackedScene).instantiate() as PhysicsBody3D
+	struck = (load(hit.get("static", hit.get("movable", BIN_SCENE))) as PackedScene).instantiate() as PhysicsBody3D
 	var start := Vector3(hit.get("aside", 0.0), 0.0, hit["at"])
 	var turned := Basis(Vector3.UP, deg_to_rad(hit.get("turn", 0.0)))
-	# A static obstacle stands upright, a bin at a right angle to the slope.
+	# A static obstacle stands upright, a movable one at a right angle to the slope.
 	var ground := Basis.IDENTITY if hit.has("static") else tilt
 	if hit.has("static"):
 		start.x -= (turned * (struck.get_node("CollisionShape3D") as Node3D).position).x
@@ -523,6 +535,8 @@ func report_hit(hit: Dictionary) -> void:
 		check("the bin moves %.1f m" % moved, moved > 1.0)
 		return
 
+	if hit.has("fast"):
+		check("with a bin it would be a crash, from %.1f m/s" % CRASH_SPEED, speed_before > CRASH_SPEED)
 	check("no crash", crashed_at == 0)
 	check("the board stays on the slope: %.2f m at most" % highest, highest < RIDE_HEIGHT)
 	if hit.has("wall"):
@@ -537,7 +551,7 @@ func report_hit(hit: Dictionary) -> void:
 	check("the board loses %.0f %% of its speed" % (100.0 * loss), loss > 0.03 and loss < 0.5)
 	check("momentum down the slope: %.0f kg m/s before the hit, %.0f after it" % [BOARD_MASS * speed_before, momentum_after],
 		momentum_after < 1.01 * BOARD_MASS * speed_before)
-	check("the bin moves %.1f m" % moved, moved > 1.0)
+	check("the obstacle moves %.1f m" % moved, moved > 1.0)
 
 
 func report_static_hit(hit: Dictionary, moved: float) -> void:
