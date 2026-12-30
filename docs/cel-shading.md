@@ -12,13 +12,14 @@ The level is drawn with flat, hard-edged tones of light and no outlines, in the 
 | `toon_lighting.gdshaderinc` | the `light()` function and its uniforms |
 | `toon.gdshader` | surface with a colour and an optional texture |
 | `house_paint.gdshader` | paint of the generated houses, with the same lighting (see [procedural-houses-design.md](procedural-houses-design.md#shader)) |
-| `toon_scenery.tres` | tree, hand-placed houses |
+| `toon_scenery.tres` | tree, traffic cone, construction pylon, hand-placed houses |
 | `toon_street.tres` | streets, sidewalks, intersections; keeps a dull reflection of the sky, without which the asphalt is nearly black |
 | `toon_vehicle.tres`, `toon_glass.tres` | cars and windows, with a highlight |
 | `vehicle_paint.gdshader`, `toon_parked_car.tres` | parked cars: the paint is the colour of the `MultiMesh` instance (see [street-layout.md](street-layout.md#parked-cars)) |
 | `centre_line.tres`, `crosswalk_stripes.tres` | yellow and white lines on the road |
 | `toon_board.tres` | skateboard, with a rim and a highlight |
 | `toon_recycling_bin.tres` | recycling bin, with the texture of its model |
+| `toon_trash_bin.tres` | trash bin: the same model with a blue texture (see [obstacles.md](obstacles.md#trash-bin)) |
 | `toon_streetlight.tres` | streetlight, with the texture of its model |
 | `toon_rider.tres`, `toon_pedestrian.tres` | characters: two tones and a rim |
 | `house_fire_escape.tres` | fire escapes |

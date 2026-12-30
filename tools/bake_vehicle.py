@@ -144,10 +144,10 @@ def build_wheel(radius, width, disc_radius):
     return data
 
 
-def sample(face, uv_layer, pixels, on_wheel):
-    """The parts that some points of a triangle have in the texture. The points are those of WEIGHTS."""
+def sample(face, uv_layer, pixels, on_wheel, weights=WEIGHTS):
+    """The parts that some points of a triangle have in the texture. The weights of its corners give the points."""
     height, width, _ = pixels.shape
-    uv = WEIGHTS @ np.array([loop[uv_layer].uv for loop in face.loops])
+    uv = weights @ np.array([loop[uv_layer].uv for loop in face.loops])
     rows = np.clip((uv[:, 1] * height).astype(int), 0, height - 1)
     columns = np.clip((uv[:, 0] * width).astype(int), 0, width - 1)
     return [classify(rgb, on_wheel) for rgb in pixels[rows, columns]]
@@ -315,4 +315,5 @@ def main():
           f"wheels: radius {radius:.3f}, width {width:.3f}, disc {disc_radius:.3f} m")
 
 
-main()
+if __name__ == "__main__":
+    main()

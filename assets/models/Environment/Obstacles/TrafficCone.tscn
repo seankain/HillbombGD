@@ -1,0 +1,26 @@
+[gd_scene format=3 uid="uid://djfnkc0x1vu8j"]
+
+[ext_resource type="Script" uid="uid://cnk5yiejc7wag" path="res://assets/Scripts/Obstacles/MovableObstacle.cs" id="1_movable"]
+[ext_resource type="PackedScene" uid="uid://18h2qhy4w7ag" path="res://assets/models/Environment/Obstacles/traffic_cone.glb" id="2_model"]
+
+[sub_resource type="PhysicsMaterial" id="PhysicsMaterial_cone"]
+friction = 0.8
+bounce = 0.2
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_cone"]
+points = PackedVector3Array(-0.28, 0, -0.205, -0.28, 0, 0.205, 0.28, 0, -0.205, 0.28, 0, 0.205, -0.21, 0, -0.273, -0.21, 0, 0.273, 0.21, 0, -0.273, 0.21, 0, 0.273, -0.28, 0.04, -0.205, -0.28, 0.04, 0.205, 0.28, 0.04, -0.205, 0.28, 0.04, 0.205, -0.21, 0.04, -0.273, -0.21, 0.04, 0.273, 0.21, 0.04, -0.273, 0.21, 0.04, 0.273, 0.068, 0.9, 0, 0.048, 0.9, 0.048, 0, 0.9, 0.068, -0.048, 0.9, 0.048, -0.068, 0.9, 0, -0.048, 0.9, -0.048, 0, 0.9, -0.068, 0.048, 0.9, -0.048)
+
+[node name="TrafficCone" type="RigidBody3D" unique_id=1576064722 groups=["PedestrianObstacles"]]
+collision_layer = 2
+collision_mask = 19
+mass = 5.0
+physics_material_override = SubResource("PhysicsMaterial_cone")
+center_of_mass_mode = 1
+center_of_mass = Vector3(0, 0.2, 0)
+continuous_cd = true
+script = ExtResource("1_movable")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=411707991]
+shape = SubResource("ConvexPolygonShape3D_cone")
+
+[node name="traffic_cone" parent="." unique_id=1216962246 instance=ExtResource("2_model")]

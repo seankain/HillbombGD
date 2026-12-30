@@ -38,7 +38,7 @@ The `TrafficPool` in `level.tscn` drives them: its `NpcCarScenes` lists their tr
    The pickup also needs `--raise-bed 0.06`, which lifts the floor of its bed over the wheel arches.
 4. In the import settings, give the material `Vehicle` the external material `toon_vehicle.tres`, then create a scene like `ParkedSedan.tscn` and add it to `ParkedCars`. For the traffic see [TrafficSystem.md](TrafficSystem.md#vehicles).
 
-The script tells the parts apart by the colours of the prompt. Change them only together with `classify` in the script.
+The script tells the parts apart by the colours of the prompt. Change them only together with `classify` in the script, which `tools/bake_prop.py` uses too (see [obstacles.md](obstacles.md#models)).
 
 ## Not covered
 
