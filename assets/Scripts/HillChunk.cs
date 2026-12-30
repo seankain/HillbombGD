@@ -82,9 +82,9 @@ public partial class HillChunk : Node3D
 	}
 
 	/// <summary>
-	/// Parks other cars along the street and lays the lanes past them, drawn from
-	/// <paramref name="chunkSeed"/>. Call it once the chunk is in place, and before
-	/// <see cref="PlaceObstacles"/>: obstacles keep clear of the parked cars and the lanes.
+	/// Parks other cars along the street, lays the lanes past them and puts the grindables in other
+	/// places on the kerbs, drawn from <paramref name="chunkSeed"/>. Call it once the chunk is in
+	/// place, and before <see cref="PlaceObstacles"/>: obstacles keep clear of all of them.
 	/// </summary>
 	public void RegenerateStreet(uint chunkSeed)
 	{

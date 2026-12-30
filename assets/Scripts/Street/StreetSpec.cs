@@ -8,6 +8,12 @@ namespace HillBomb3d.Street
 	/// <param name="To">Lower end, m down the street.</param>
 	public readonly record struct BaySpec(StreetSide Side, float From, float To);
 
+	/// <summary>A stretch of the kerb where a grindable can stand, between two driveways. Engine-free.</summary>
+	/// <param name="Side">Side of the street.</param>
+	/// <param name="From">Upper end, m down the street.</param>
+	/// <param name="To">Lower end, m down the street.</param>
+	public readonly record struct GrindSpotSpec(StreetSide Side, float From, float To);
+
 	/// <summary>The parked cars along one side of the street. Engine-free.</summary>
 	/// <param name="Kind">How they are parked.</param>
 	/// <param name="From">Cars are parked from here on, m down the street.</param>
@@ -52,5 +58,11 @@ namespace HillBomb3d.Street
 
 		/// <summary>The bays. A plan draws their cars in this order.</summary>
 		public required IReadOnlyList<BaySpec> Bays { get; init; }
+
+		/// <summary>The places for the grindables, each of which has room for one.</summary>
+		public required IReadOnlyList<GrindSpotSpec> GrindSpots { get; init; }
+
+		/// <summary>The length of each grindable along the street. There should not be more of them than places.</summary>
+		public required IReadOnlyList<float> GrindableLengths { get; init; }
 	}
 }

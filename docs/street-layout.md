@@ -1,6 +1,6 @@
 # Street layout
 
-Each time a chunk is placed or recycled, it draws where cars are parked along its street: on the left, on the right, on both sides or not at all, along the kerb or at a right angle to it. The two lanes share the width that the parked cars leave, so the middle line, the traffic and the free space for the board shift from chunk to chunk. The model is a street such as Filbert Street in San Francisco, with cars parked at a right angle on one side and a narrow lane beside the other kerb.
+Each time a chunk is placed or recycled, it draws where cars are parked along its street: on the left, on the right, on both sides or not at all, along the kerb or at a right angle to it. The two lanes share the width that the parked cars leave, so the middle line, the traffic and the free space for the board shift from chunk to chunk. The rail and the red kerb of the chunk stand in other places along its kerbs each time ([Grindables](#grindables)). The model is a street such as Filbert Street in San Francisco, with cars parked at a right angle on one side and a narrow lane beside the other kerb.
 
 ![A chunk with cars parked at a right angle on the left](images/street-layout/ride.jpg)
 *Pattern 5, "Perpendicular, left". Godot 4.6 .NET, Compatibility renderer, Mesa llvmpipe.*
@@ -10,16 +10,16 @@ Left and right are those of the rider going down the hill: left is +X, the side 
 ## Patterns
 
 ![The eight patterns from above](images/street-layout/patterns.jpg)
-*The patterns with one chunk seed, seen from above. The rider comes from below.*
+*The patterns with one chunk seed, seen from above, without obstacles. The rider comes from below. Red: the red kerb; blue: the rail, drawn wider than it is.*
 
 | | Pattern | Weight | Share of the chunks | Stalls | Width of each lane beside the cars | Middle line shifted by |
 |---|---|---|---|---|---|---|
 | 1 | Open | 1 | 7 % | 0 | 6.0 m | 0 |
-| 2 | Parallel, left | 2 | 14 % | 6 | 5.96 m | 1.2 m |
-| 3 | Parallel, right | 2 | 14 % | 6 | 5.96 m | 1.2 m |
-| 4 | Parallel, both sides | 2 | 14 % | 12 | 4.72 m | 0 |
+| 2 | Parallel, left | 2 | 14 % | 8 | 5.96 m | 1.2 m |
+| 3 | Parallel, right | 2 | 14 % | 8 | 5.96 m | 1.2 m |
+| 4 | Parallel, both sides | 2 | 14 % | 12, without the 4 beside the grindables | 4.72 m | 0 |
 | 5 | Perpendicular, left | 2.5 | 18 % | 13 | 4.36 m | 2.8 m |
-| 6 | Perpendicular, right | 2.5 | 18 % | 9 | 4.36 m | 2.8 m |
+| 6 | Perpendicular, right | 2.5 | 18 % | 13 | 4.36 m | 2.8 m |
 | 7 | Perpendicular, left, then right | 1 | 7 % | 9 | 4.36 m | 2.8 m to either side |
 | 8 | Perpendicular, right, then left | 1 | 7 % | 9 | 4.36 m | 2.8 m to either side |
 
@@ -33,8 +33,10 @@ level.tscn
     └── HillChunk (HillChunk, StreetLayout = StreetLayout)
         ├── OncomingEntry … OutgoingExit (TrafficWaypoint), moved to the side
         ├── OncomingBend0 …, OutgoingBend0 … (TrafficWaypoint, created at runtime)
-        └── StreetLayout (StreetLayout, Patterns = [8 StreetPattern])
-            ├── OncomingBay0 … 2, OutgoingBay0 … 2 (ParkingBay)
+        ├── Railing, RedKerb (group Grindable), moved along the kerbs
+        └── StreetLayout (StreetLayout, Patterns = [8 StreetPattern], Grindables = [Railing, RedKerb])
+            ├── OncomingBay0 … 3, OutgoingBay0 … 3 (ParkingBay)
+            ├── OncomingGrindSpot0 … 3, OutgoingGrindSpot0 … 3 (GrindSpot)
             ├── ParkedCarCar, ParkedSedanCar, ParkedSedanTire … (MultiMeshInstance3D, created at runtime)
             ├── ParkedCars (StaticBody3D, created at runtime)
             └── CentreLine, Stalls (MultiMeshInstance3D, created at runtime)
@@ -45,9 +47,11 @@ level.tscn
 | `assets/Scripts/Street/StreetLayout.cs` | lays out the street of a chunk |
 | `assets/Scripts/Street/StreetPattern.cs` | resource: how cars are parked on each side, and the weight of the pattern |
 | `assets/Scripts/Street/ParkingBay.cs` | marks a stretch of the kerb where cars can be parked |
-| `assets/Scripts/Street/StreetPlanner.cs` | draws the parked cars and lays the lanes past them; engine-free |
+| `assets/Scripts/Street/GrindSpot.cs` | marks a stretch of the kerb where a grindable can stand |
+| `assets/Scripts/Street/StreetPlanner.cs` | draws the parked cars and the places of the grindables, and lays the lanes past the cars; engine-free |
 | `assets/Scripts/Street/StreetSpec.cs`, `StreetPlan.cs`, `StreetSide.cs`, `ParkingKind.cs` | input and result of the planner; engine-free |
 | `assets/Scripts/Street/StreetLane.cs` | moves the waypoints of a lane and adds those of its bends |
+| `assets/Scripts/Street/StreetGrindable.cs` | moves a grindable to its place |
 | `assets/Scripts/Street/ParkedCarBatch.cs` | draws the parked cars and builds their collision |
 | `assets/Scripts/Street/RoadLines.cs` | paints lines on the road |
 | `assets/Scripts/HillChunk.cs`, `ChunkCycler.cs` | `RegenerateStreet`, `PlaceContent`: a new layout for every placement of a chunk |
@@ -63,20 +67,13 @@ level.tscn
 
 1. the houses;
 2. the street: `HillChunk.RegenerateStreet(chunkSeed)`;
-3. the obstacles, which keep 0.5 m away from the parked cars and the lanes (`StreetLayout.IsFree`, see [obstacles.md](obstacles.md#spawn-points)).
+3. the obstacles, which keep away from the parked cars, the lanes and the grindables (`StreetLayout.IsFree`, see [obstacles.md](obstacles.md#spawn-points)).
 
 The draws come from `HouseRandom`, seeded by the chunk seed, so the same `RunSeed` and the same sequence of placements give the same streets (see [Determinism and Seeding](procedural-houses-design.md#determinism-and-seeding)). No car drives on a chunk while it is laid out: those on a recycled chunk return to the pool.
 
 ## Bays
 
-Cars are parked between the driveways, where the kerb is not lowered. Positions are measured along the slope from the top of the chunk:
-
-| Bay | Left | Right |
-|---|---|---|
-| 13.6–27.2 m | no: grind box | yes |
-| 34.5–47.1 m | yes | yes |
-| 54.4–66.9 m | yes | no: rail |
-| 74.2–87.8 m | yes | yes |
+Cars are parked between the driveways, where the kerb is not lowered. There are four bays on each side of the street: 13.6–27.2, 34.5–47.1, 54.4–66.9 and 74.2–87.8 m down the slope from the top of the chunk. No car is parked in the bay beside a grindable.
 
 A `ParkingBay` is a child of `StreetLayout` with its origin at the kerb, in the middle of the stretch; `Length` is its length. The planner divides it into as many stalls as fit and centres them.
 
@@ -89,6 +86,20 @@ A `ParkingBay` is a child of `StreetLayout` with its origin at the kerb, in the 
 | Car out of line, at most | 1° | 2.5° |
 
 Cars parked along the kerb point the way the traffic on their side drives. Those at a right angle begin at 30 m: they take 5.7 m of the 14.4 m, and a rider who comes over the crest of the intersection sees the street behind it late.
+
+## Grindables
+
+![The red kerb and the rail in four places](images/street-layout/grindables.jpg)
+*Four layouts from the rider's side: the red kerb on the left and on the right, the rail on the left and on the right.*
+
+The rail and the red kerb of the chunk stand on its kerbs, where these have their full height: from 14.3 to 25.8 m, and 20, 40 and 60 m farther down, on both sides. Each of these eight stretches is a `GrindSpot` with room for one grindable. For every layout, `StreetPlanner` draws
+
+1. a different stretch for each grindable, among those that the pattern leaves without parked cars. Only pattern 4 has cars along all of them; there a grindable takes the place of a bay, and the lanes stay as they are with the whole row;
+2. its place in the stretch: the rail, 3 m long, can stand anywhere in it; the red kerb, 12.6 m long, stands in the middle and reaches 0.6 m past either end.
+
+A grindable only moves along and across the street. It keeps the height above the road and the slope that it has in `HillChunk.tscn`, and the line that the board grinds along moves with it. Obstacles leave the whole stretch free, up to 1 m on either side of the line, so that riders have room before and after the rail too. Pedestrians walk around the rail, which is in the group `PedestrianObstacles`, and over the red kerb, which is level with the sidewalk.
+
+How a grind begins and ends is described in [board-controller-design.md](board-controller-design.md#grind).
 
 ## Lanes
 
@@ -126,21 +137,26 @@ The contact with the board is that with any fixed obstacle: a crash from 6.0 m/s
 | `ParkedCars` | 5 scenes | Each is equally likely; the largest decides the size of the stalls |
 | `Paints` | `vehicle_paints.tres`, 8 colours | Each is equally likely; the traffic has the same |
 | `OncomingLane`, `OutgoingLane` | | The waypoints of the lanes, in driving order |
+| `Grindables` | `Railing`, `RedKerb` | Moved with every layout; others stay where the scene has them |
 | `HalfWidth` | 7.2 m | From the middle of the street to the kerb |
 | `LanesEnd` | 122 m | From here on the lanes are where the scene has them |
 | `CentreLineEnd` | 95 m | End of the line between the lanes |
 
 **Another pattern:** add a `StreetPattern` to `Patterns`. For each side it holds the kind (`None`, `Parallel`, `Perpendicular`) and the part of the street, `From` and `To`, in which cars are parked. To change sides within a chunk, leave enough length between the rows: 5.7 m to the side need 22.8 m.
 
-**Another bay:** add a `ParkingBay` below `StreetLayout`, keep clear of driveways, rails and obstacle points on the road, and run `tools/street_check.gd`.
+**Another bay:** add a `ParkingBay` below `StreetLayout`, keep clear of driveways, and run `tools/street_check.gd`.
+
+**Another grindable:** put it on a kerb in `HillChunk.tscn`, as high as it is to stand, and add it to `Grindables`. It needs the group `Grindable` and a `Path3D` along the line that is ridden ([future-features.md](future-features.md#grind-system)), and `PedestrianObstacles` if nobody can walk over it. Two grindables leave ten static and nine movable [obstacle points](obstacles.md#spawn-points) in a chunk; each further one takes one of each type.
+
+**Another place for them:** add a `GrindSpot` below `StreetLayout`, with its origin in the middle of the stretch and `Length` as long as the kerb has its full height. There have to be at least as many as grindables.
 
 **Another vehicle:** create a scene like `ParkedCar.tscn` and add it to `ParkedCars`. The origin lies on the ground below the middle of the car, the front points to +Z, and the collision shapes are boxes, whose size also decides that of the stalls. Keep it below 5.35 m: with a longer one, the bays of 12.5 m hold one car along the kerb instead of two. A model that uses another cell of the palette for its paint needs `paint_cell` in its material.
 
 ## Verification
 
-`dotnet test tests/Street.Tests` tests `StreetPlanner` without the engine: stalls, gaps, occupancy, turns, lanes, vehicles, repeatability and the rejected patterns (57 cases).
+`dotnet test tests/Street.Tests` tests `StreetPlanner` without the engine: stalls, gaps, occupancy, turns, lanes, vehicles, places of the grindables, repeatability and the rejected patterns (83 cases).
 
-`tools/street_check.gd` lays out a chunk of `level.tscn` from many seeds, with its obstacles, and checks patterns, vehicles, cars, lanes and repeatability. Then it lets boards roll into parked cars, fast and slowly, and past a row of them. It exits with code 1 if one of its 28 checks fails and takes about 10 s:
+`tools/street_check.gd` lays out a chunk of `level.tscn` from many seeds, with its obstacles, and checks patterns, vehicles, cars, lanes, grindables and repeatability. Then it lets boards roll into parked cars, fast and slowly, past a row of them, and along the rail and the red kerb on both sides. It exits with code 1 if one of its 40 checks fails and takes about 10 s:
 
 ```
 godot --headless --path . --fixed-fps 60 -s res://tools/street_check.gd
@@ -151,13 +167,16 @@ godot --headless --path . --fixed-fps 60 -s res://tools/street_check.gd
 | Case | Result |
 |---|---|
 | Patterns, 1000 chunk seeds | each at most 1.4 percentage points off its weight |
-| Layouts, 150 chunk seeds | 141 different; all the same in a second round, which creates no nodes |
-| Parked cars in them | 973, at most 13 on a street and 0.002 m off the road; 180 to 204 of each vehicle; none touches another car, the kerb, the rail or an obstacle |
+| Layouts, 150 chunk seeds | 150 different; all the same in a second round, which creates no nodes |
+| Parked cars in them | 1120, at most 13 on a street and 0.002 m off the road; 197 to 243 of each vehicle; none touches another car, the kerb, the rail or an obstacle |
+| Grindables in them | the rail 12 to 30 times and the red kerb 15 to 28 times on each of the eight stretches; the kerb below and behind them has its full height within 0.006 m; nothing stands in the way of a rider on them |
+| Rides along the rail and the red kerb, on the left and on the right | each grinds from the upper end, at most 0.4 m later, to the lower one, without a crash |
+| Way of the pedestrians along the left sidewalk, 159 chunk seeds with obstacles | complete in each; at least 1.9 m beside the rail |
 | Lanes in them | at least 4.35 m wide and clear; the ends at most 0.006 m from where the scene has them |
-| Time for a layout | 0.4 ms at the median; the first one of a chunk, which creates the nodes, takes about 4 ms, and about 65 ms at the start of the game |
-| Hits at 7.6 and 10.6 m/s on the side, the rear and the front of a car | crash in the step of the hit; the board stays in front of the car, on the road |
-| Hits at 2.4 and 2.5 m/s | no crash; the board stands still, and 3 s after the rider starts to turn away it is 9.6 m off |
-| Ride 0.7 m beside a row of 8 cars at up to 16.8 m/s | no contact |
+| Time for a layout | 0.6 ms at the median; the first one of a chunk, which creates the nodes, takes about 4 ms, and about 65 ms at the start of the game |
+| Hits at 7.7 and 10.7 m/s on the side, the rear and the front of a car | crash in the step of the hit; the board stays in front of the car, on the road |
+| Hits at 2.7 m/s | no crash; the board stands still, and 2 s after the rider starts to turn away it is 10.4 m off |
+| Ride 0.7 m beside a row of 9 cars at up to 17.6 m/s | no contact |
 | Traffic, 14 runs of 240 s | no car touches another or a parked one, 0.30 m at the least; the corners stay at least 0.03 m inside the lane |
 
 ## Not covered

@@ -1,7 +1,7 @@
 extends "res://tools/ride_check.gd"
 
-## Headless check of the street layouts: StreetLayout, StreetPattern and ParkingBay in HillChunk.tscn. The
-## planner behind them has unit tests of its own in tests/Street.Tests.
+## Headless check of the street layouts: StreetLayout, StreetPattern, ParkingBay and GrindSpot in
+## HillChunk.tscn. The planner behind them has unit tests of its own in tests/Street.Tests.
 ##
 ## Lays out the street of a chunk in level.tscn, without traffic and pedestrians, from many chunk seeds.
 ## Checks that:
@@ -10,13 +10,16 @@ extends "res://tools/ride_check.gd"
 ## - parked cars stand on the road and touch neither each other nor anything else, such as the kerb, the
 ##   rail or an obstacle;
 ## - both lanes are clear over their whole width, end where the scene has them and keep their heights;
+## - each grindable gets into every place on the kerbs, keeps its height above the road there and its
+##   collision shape, and nothing is in the way of its rider;
 ## - a seed gives the same layout again after others;
 ## - no nodes are created any more once the street has had each layout.
 ##
 ## Then lets boards roll down the street from a standstill. Checks that:
 ## - a board that rolls into a parked car fast crashes in front of it;
 ## - a slow one stops there, on the road, without a crash, and rolls on once the rider turns away;
-## - one that keeps to the lanes passes the whole row.
+## - one that keeps to the lanes passes the whole row;
+## - one that rolls onto a grindable, on either side of the street, grinds along it to its end.
 ##
 ## Run from the project root after building the C# project:
 ##   godot --headless --path . --fixed-fps 60 -s res://tools/street_check.gd
@@ -38,6 +41,13 @@ const LANE_HEIGHT := 1.0 # m, that has to be clear above a lane
 const LANE_SPARE := 0.1 # m, of the lane's width, which can end at the kerb
 const HEIGHT_TOLERANCE := 0.01 # m
 
+const KERB_HEIGHT := 0.52 # m, above the road, between the driveways
+const GRIND_WIDTH := 1.0 # m, that has to be clear around the line of a grindable
+const GRIND_HEIGHT := 1.8 # m, that has to be clear above the kerb there
+const LINE_TOLERANCE := 0.06 # m, between the line of a grindable and the top of its shape
+const LEDGE := 5.0 # m, from which a board rolls onto a grindable; it needs 4 m/s to grind
+const GRIND_STEPS := 420
+
 const CRASH_SPEED := 6.0 # m/s, for 75 kg and the threshold of 450 kg m/s
 const RIDE_HEIGHT := 0.2 # m, at most, between the road and the board's origin on the ground
 # The board starts "from" metres above the first parked car of a side and rolls to its middle.
@@ -46,7 +56,7 @@ const HITS := [
 	{"name": "slowly into the side of a car", "side": "Oncoming", "kind": PERPENDICULAR, "from": 1.5},
 	{"name": "fast into the rear of a car", "side": "Outgoing", "kind": PARALLEL, "from": 11.0, "crash": true},
 	{"name": "slowly into the rear of a car", "side": "Outgoing", "kind": PARALLEL, "from": 1.5},
-	{"name": "fast into the front of a car", "side": "Oncoming", "kind": PARALLEL, "from": 22.0, "crash": true},
+	{"name": "fast into the front of a car", "side": "Oncoming", "kind": PARALLEL, "from": 11.0, "crash": true},
 ]
 const HIT_STEPS := 420
 const LANDING_STEPS := 30 # after which the board has come down at the start
@@ -65,9 +75,13 @@ func run_checks() -> void:
 	await load_level()
 	check_patterns()
 	await check_layouts()
+	await check_grindables()
 	for hit: Dictionary in HITS:
 		await check_hit(hit)
 	await check_pass()
+	for side: float in [1.0, -1.0]:
+		for grindable: Node3D in street.get("Grindables"):
+			await check_grind(grindable, side)
 
 
 func load_level() -> void:
@@ -195,7 +209,73 @@ func lay_out(chunk_seed: int) -> void:
 func layout() -> Array:
 	return [pattern(), parked_cars().map(func(hull: Dictionary) -> PackedVector3Array: return hull["body"].points),
 		waypoints("OncomingLane").map(func(each: Node3D) -> Vector3: return each.position),
-		waypoints("OutgoingLane").map(func(each: Node3D) -> Vector3: return each.position)]
+		waypoints("OutgoingLane").map(func(each: Node3D) -> Vector3: return each.position),
+		(street.get("Grindables") as Array).map(func(each: Node3D) -> Vector3: return each.position)]
+
+
+## Where the grindables stand, and what is around them.
+func check_grindables() -> void:
+	print("== grindables in %d layouts" % SEEDS)
+	var original := (load(CHUNK) as PackedScene).instantiate()
+	var spots := street.find_children("*GrindSpot*", "Marker3D", false)
+	for i in (street.get("Grindables") as Array).size():
+		var grindable: Node3D = street.get("Grindables")[i]
+		var scene_line := line_of(original.get("StreetLayout"), original.get("StreetLayout").get("Grindables")[i])
+		var places := {}
+		var off_height := 0.0
+		var off_kerb := 0.0
+		var off_shape := 0.0
+		var in_the_way := {}
+		for chunk_seed in SEEDS:
+			await lay_out(chunk_seed)
+			var line := line_of(street, grindable)
+			var spot: Marker3D
+			for each: Marker3D in spots:
+				if spot == null or each.position.distance_to(line[0].lerp(line[1], 0.5)) < spot.position.distance_to(line[0].lerp(line[1], 0.5)):
+					spot = each
+			places[spot.name] = places.get(spot.name, 0) + 1
+			for end in 2:
+				off_height = maxf(off_height, absf(line[end].y - scene_line[end].y))
+			var half: float = 0.5 * float(spot.get("Length"))
+			for part: float in [0.02, 0.5, 0.98]:
+				var place := line[0].lerp(line[1], part)
+				var top := ground_at(place)
+				off_shape = maxf(off_shape, absf(top.y - place.y) if top.body == grindable or grindable.is_ancestor_of(top.body) else INF)
+				place.z = clampf(place.z, spot.position.z - half, spot.position.z + half)
+				for behind: float in [0.0, 0.4]:
+					var kerb := Vector3(place.x + behind * signf(place.x), 0.0, place.z)
+					off_kerb = maxf(off_kerb, absf(ground_at(kerb, grindable).y - KERB_HEIGHT))
+			var room := BoxShape3D.new()
+			room.size = Vector3(GRIND_WIDTH, GRIND_HEIGHT, 2.0 * half)
+			for each in touching(room, street.global_transform.translated_local(spot.position + (KERB_HEIGHT + 0.1 + 0.5 * GRIND_HEIGHT) * Vector3.UP), false):
+				if not each.begins_with(grindable.name):
+					in_the_way[each] = pattern()
+		check("%s: in %d of %d places, %d to %d times each" % [grindable.name, places.size(), spots.size(), places.values().min(), places.values().max()],
+			places.size() == spots.size())
+		check("its line is at most %.4f m higher or lower than in the scene, and %.3f m from the top of its shape" % [off_height, off_shape],
+			off_height < HEIGHT_TOLERANCE and off_shape < LINE_TOLERANCE)
+		check("the kerb below and behind it is %.2f m high, at most %.3f m more or less" % [KERB_HEIGHT, off_kerb], off_kerb < ON_ROAD)
+		check("%d things in the way of its rider %s" % [in_the_way.size(), in_the_way if not in_the_way.is_empty() else ""], in_the_way.is_empty())
+	original.free()
+
+
+## The ends of a grindable's line in the space of a street, the upper one first.
+func line_of(of_street: Node3D, grindable: Node3D) -> Array[Vector3]:
+	var path := grindable.find_children("*", "Path3D")[0] as Path3D
+	var to_street := of_street.transform.affine_inverse() * grindable.transform * path.transform
+	var ends: Array[Vector3] = [to_street * path.curve.get_point_position(0), to_street * path.curve.get_point_position(path.curve.point_count - 1)]
+	ends.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.z < b.z)
+	return ends
+
+
+## The first body below a place of the street, other than a grindable, and its height above the road.
+func ground_at(place: Vector3, except: Node3D = null) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(street.to_global(Vector3(place.x, 3.0, place.z)), street.to_global(Vector3(place.x, -1.0, place.z)))
+	var hit := street.get_world_3d().direct_space_state.intersect_ray(query)
+	while not hit.is_empty() and except != null and (hit.collider == except or except.is_ancestor_of(hit.collider)):
+		query.exclude = query.exclude + [hit.rid]
+		hit = street.get_world_3d().direct_space_state.intersect_ray(query)
+	return {"y": street.to_local(hit.position).y, "body": hit.collider} if not hit.is_empty() else {"y": INF, "body": null}
 
 
 ## The collision hulls of the parked cars, in the space of the street.
@@ -366,6 +446,40 @@ func check_pass() -> void:
 	check("the board passes %d cars, 0.7 m beside them, at up to %.1f m/s" % [parked_cars().size(), speed],
 		street.to_local(rider.global_position).z > last and not rider.get("IsCrashed"))
 	rider.queue_free()
+
+
+## Lets a board roll from a ledge onto a grindable on one side of the street.
+func check_grind(grindable: Node3D, side: float) -> void:
+	var chunk_seed := 0
+	while signf(line_of(street, grindable)[0].x) != side or chunk_seed == 0:
+		chunk.call("RegenerateStreet", chunk_seed)
+		chunk_seed += 1
+	await physics_frame
+	var line := line_of(street, grindable)
+	print("== along the %s on the %s, %.1f m down the street" % [grindable.name, "left" if side > 0.0 else "right", line[0].z])
+	var start_at := Vector3(line[0].x, ground_at(line[0] + 0.1 * Vector3.BACK).y, line[0].z)
+	var ledge := add_box(Vector3(1.0, 0.2, LEDGE), street.global_transform.translated_local(start_at - Vector3(0.0, 0.1, 0.5 * LEDGE)))
+	var rider := add_board(street.to_global(start_at - (LEDGE - 0.3) * Vector3.BACK) + 0.15 * Vector3.UP)
+	rider.set("PushSpeedGain", 0.0)
+	rider.set("GrindBalanceNoiseDeg", 0.0)
+	var began := INF
+	var ended := -INF
+	var aside := 0.0
+	for step in GRIND_STEPS:
+		await physics_frame
+		var place := street.to_local(rider.global_position)
+		if rider.get("IsGrinding"):
+			began = minf(began, place.z)
+			ended = place.z
+			aside = maxf(aside, absf(place.x - line[0].x))
+		elif ended > -INF:
+			break
+	check("the board grinds from %.1f m to %.1f m, at most %.3f m beside the line, which ends at %.1f m; crash %s" % [
+		began, ended, aside, line[1].z, rider.get("IsCrashed")],
+		began < line[0].z + 1.0 and absf(ended - line[1].z) < 0.3 and aside < 0.01 and not rider.get("IsCrashed"))
+	rider.queue_free()
+	ledge.queue_free()
+	await physics_frame
 
 
 func run_rider(rider: CharacterBody3D) -> float:

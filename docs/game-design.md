@@ -116,7 +116,7 @@ The game should convey the out-of-control speed of a steep hill. Measurements of
 - **Ramps / funboxes**: launch the player into the air. Currently in scene assets
 - **Curbs**: small step that can be ollied or ridden off
 - **Half pipes**: transition surfaces for wallrides (planned)
-- **Rails / ledges**: grindable surfaces (planned)
+- **Rails / red kerbs** (implemented): grindable surfaces along the kerbs, in other places with every chunk, see [street-layout.md](street-layout.md#grindables). Planned: ledges, stair rails
 
 ## World Structure
 

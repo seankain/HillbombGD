@@ -25,7 +25,7 @@ The level is drawn with flat, hard-edged tones of light and no outlines, in the 
 | `toon_rider.tres`, `toon_pedestrian.tres` | characters: two tones and a rim |
 | `house_fire_escape.tres` | fire escapes |
 
-The rail and the grind box have materials of their own in `Railing.tscn` and `grind_path.tscn`.
+The rail and the red kerb have materials of their own in `Railing.tscn` and `grind_path.tscn`.
 
 ## Lighting
 

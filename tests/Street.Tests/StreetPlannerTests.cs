@@ -24,6 +24,13 @@ namespace HillBomb3d.Street.Tests
 			new(5.25f, 2f),
 		];
 
+		// The places for the grindables in HillChunk.tscn, first those on the oncoming side.
+		private static readonly GrindSpotSpec[] _grindSpots = new[] { StreetSide.Oncoming, StreetSide.Outgoing }
+			.SelectMany(side => Enumerable.Range(0, 4).Select(i => new GrindSpotSpec(side, 14.3f + (20f * i), 25.8f + (20f * i)))).ToArray();
+
+		// The rail and the red kerb of HillChunk.tscn. The red kerb is longer than its place.
+		private static readonly float[] _grindables = [2.98f, 12.62f];
+
 		// The street of HillChunk.tscn.
 		private static readonly StreetSpec _street = CreateStreet(0.5f, 1f);
 
@@ -41,7 +48,7 @@ namespace HillBomb3d.Street.Tests
 			["changing to the oncoming side"] = new(_perpendicular with { From = 74f }, _perpendicular with { To = 43f }),
 		};
 
-		private static StreetSpec CreateStreet(float minOccupancy, float maxOccupancy, BaySpec[] bays = null)
+		private static StreetSpec CreateStreet(float minOccupancy, float maxOccupancy, BaySpec[] bays = null, float[] grindables = null)
 		{
 			return new StreetSpec
 			{
@@ -56,11 +63,15 @@ namespace HillBomb3d.Street.Tests
 				[
 					new BaySpec(StreetSide.Outgoing, 13.6f, 27.2f),
 					new BaySpec(StreetSide.Outgoing, 34.5f, 47.1f),
+					new BaySpec(StreetSide.Outgoing, 54.4f, 66.9f),
 					new BaySpec(StreetSide.Outgoing, 74.2f, 87.8f),
+					new BaySpec(StreetSide.Oncoming, 13.6f, 27.2f),
 					new BaySpec(StreetSide.Oncoming, 34.5f, 47.1f),
 					new BaySpec(StreetSide.Oncoming, 54.4f, 66.9f),
 					new BaySpec(StreetSide.Oncoming, 74.2f, 87.8f),
 				],
+				GrindSpots = _grindSpots,
+				GrindableLengths = grindables ?? _grindables,
 			};
 		}
 
@@ -128,6 +139,86 @@ namespace HillBomb3d.Street.Tests
 				Assert.InRange(stalls.To, row.From, row.To);
 				Assert.Contains(_street.Bays, bay => bay.Side == stalls.Side && stalls.From >= bay.From && stalls.To <= bay.To);
 			}
+		}
+
+		[Theory]
+		[MemberData(nameof(Patterns))]
+		public void EachGrindableHasAPlaceOfItsOwn_WithoutParkedCars(string name)
+		{
+			for (uint seed = 0; seed < Seeds; seed++)
+			{
+				StreetPlan plan = Plan(_patterns[name], seed);
+
+				Assert.Equal(_grindables.Length, plan.Grindables.Select(grindable => grindable.Spot).Distinct().Count());
+				for (int i = 0; i < _grindables.Length; i++)
+				{
+					GrindSpotSpec spot = _grindSpots[plan.Grindables[i].Spot];
+					float middle = 0.5f * (spot.From + spot.To);
+					float play = 0.5f * MathF.Max(0f, spot.To - spot.From - _grindables[i]);
+
+					Assert.InRange(plan.Grindables[i].Position, middle - play, middle + play);
+					Assert.DoesNotContain(plan.Stalls, stalls => stalls.Side == spot.Side && stalls.From < spot.To && stalls.To > spot.From);
+					Assert.DoesNotContain(plan.Cars, car =>
+					{
+						(_, _, float from, float to) = Extent(car);
+						return car.X > 0f == (spot.Side == StreetSide.Oncoming) && from < spot.To && to > spot.From;
+					});
+				}
+			}
+		}
+
+		[Theory]
+		[InlineData("open", new[] { 0, 1, 2, 3, 4, 5, 6, 7 })]
+		[InlineData("parallel, oncoming side", new[] { 4, 5, 6, 7 })]
+		[InlineData("parallel, outgoing side", new[] { 0, 1, 2, 3 })]
+		[InlineData("parallel, both sides", new[] { 0, 1, 2, 3, 4, 5, 6, 7 })]
+		[InlineData("perpendicular, oncoming side", new[] { 0, 4, 5, 6, 7 })]
+		[InlineData("perpendicular, outgoing side", new[] { 0, 1, 2, 3, 4 })]
+		[InlineData("changing to the outgoing side", new[] { 0, 2, 3, 4, 5, 6 })]
+		[InlineData("changing to the oncoming side", new[] { 0, 1, 2, 4, 6, 7 })]
+		public void GrindablesStandAnywhere_ButRatherWhereNoCarsAreParked(string name, int[] spots)
+		{
+			StreetPlan[] plans = Enumerable.Range(0, 1000).Select(seed => Plan(_patterns[name], (uint)seed)).ToArray();
+			for (int i = 0; i < _grindables.Length; i++)
+			{
+				int[] taken = plans.Select(plan => plan.Grindables[i].Spot).ToArray();
+
+				Assert.Equal(spots, taken.Distinct().Order());
+				Assert.All(spots, spot => Assert.InRange((double)taken.Count(other => other == spot) / plans.Length, (1.0 / spots.Length) - 0.05, (1.0 / spots.Length) + 0.05));
+			}
+		}
+
+		[Fact]
+		public void ShortGrindablesStandAnywhereInTheirPlace()
+		{
+			float[] offMiddle = Enumerable.Range(0, Seeds).Select(seed => Plan(_patterns["open"], (uint)seed).Grindables[0])
+				.Select(rail => rail.Position - (0.5f * (_grindSpots[rail.Spot].From + _grindSpots[rail.Spot].To))).ToArray();
+
+			// The rail has 8.52 m to spare.
+			Assert.InRange(offMiddle.Min(), -4.26f, -4f);
+			Assert.InRange(offMiddle.Max(), 4f, 4.26f);
+		}
+
+		[Theory]
+		[MemberData(nameof(Patterns))]
+		public void GrindablesDoNotChangeTheLanes(string name)
+		{
+			StreetPlan without = Plan(_patterns[name], 1, CreateStreet(0.5f, 1f, grindables: []));
+
+			Assert.Empty(without.Grindables);
+			for (uint seed = 0; seed < Seeds; seed++)
+			{
+				Assert.Equal(without.Lanes, Plan(_patterns[name], seed).Lanes);
+			}
+		}
+
+		[Fact]
+		public void GrindablesWithoutAPlaceAreLeftOut()
+		{
+			StreetPlan plan = Plan(_patterns["open"], 1, CreateStreet(0.5f, 1f, grindables: Enumerable.Repeat(3f, 10).ToArray()));
+
+			Assert.Equal(Enumerable.Range(0, _grindSpots.Length), plan.Grindables.Select(grindable => grindable.Spot).Order());
+			Assert.Empty(plan.Cars);
 		}
 
 		[Theory]
@@ -274,6 +365,8 @@ namespace HillBomb3d.Street.Tests
 				MaxOccupancy = 1f,
 				PaintCount = 1,
 				Bays = [new BaySpec(StreetSide.Oncoming, 40f, 60f)],
+				GrindSpots = [],
+				GrindableLengths = [],
 			};
 			StallGroup alongTheKerb = Assert.Single(Plan(_patterns["parallel, oncoming side"], 1, street).Stalls);
 			StallGroup atARightAngle = Assert.Single(Plan(_patterns["perpendicular, oncoming side"], 1, street).Stalls);
@@ -285,12 +378,14 @@ namespace HillBomb3d.Street.Tests
 		}
 
 		[Fact]
-		public void SameSeed_ParksTheSameCars()
+		public void SameSeed_GivesTheSameStreet()
 		{
 			PatternSpec pattern = _patterns["perpendicular, outgoing side"];
 
 			Assert.Equal(Plan(pattern, 7).Cars, Plan(pattern, 7).Cars);
+			Assert.Equal(Plan(pattern, 7).Grindables, Plan(pattern, 7).Grindables);
 			Assert.NotEqual(Plan(pattern, 7).Cars, Plan(pattern, 8).Cars);
+			Assert.NotEqual(Plan(pattern, 7).Grindables, Plan(pattern, 8).Grindables);
 		}
 
 		[Fact]
