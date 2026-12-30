@@ -2,9 +2,9 @@ using Godot;
 
 /// <summary>
 /// Chase camera. Follows <see cref="TrackedNode"/> from behind along its direction of travel,
-/// pitched with the ground under it, and adds speed cues: a wider field of view with a closer and
-/// lower camera as speed rises, a roll into turns, and shake from speed, speed wobble, skids,
-/// landings and crashes. All smoothing is frame-rate independent.
+/// pitched with the ground under it. Shows speed by a wider field of view with a closer and lower
+/// camera and by a blur of the edges of the view, not by shake: it holds still at any speed. Rolls into
+/// turns, and shakes from skids, landings and crashes. All smoothing is frame-rate independent.
 /// </summary>
 /// <remarks>
 /// A target that implements <see cref="IChaseCameraTarget"/> supplies its direction of travel,
@@ -44,6 +44,13 @@ public partial class CameraController : Node3D
 	/// <summary>Moves the camera closer as the field of view widens so the rider keeps its size on screen.</summary>
 	[Export] public bool DollyCompensation = true;
 
+	[ExportGroup("Speed Blur")]
+	/// <summary>Blurs the edges of the view at speed; they stay sharp when unset.</summary>
+	[Export] public SpeedBlur Blur;
+	[Export] public float BlurStartSpeed = 15f;  // m/s where the edges start to blur
+	[Export] public float BlurFullSpeed = 35f;   // m/s of the full blur
+	[Export] public float BlurRate = 6f;         // 1/s, how fast the blur follows the speed, and ends in a crash
+
 	[ExportGroup("Turn Roll")]
 	[Export] public float RollPerG = 10f;        // degrees of roll into the turn per g of side acceleration
 	[Export] public float MaxRollDeg = 8f;
@@ -55,12 +62,9 @@ public partial class CameraController : Node3D
 	[Export] public float ImpactShakeDeg = 5f;         // degrees at full trauma
 	[Export] public float ImpactShakeOffset = 0.12f;   // m at full trauma
 	[Export] public float ImpactShakeFrequency = 12f;  // Hz
-	[Export] public float RumbleShakeDeg = 0.5f;       // degrees of road rumble at full speed
-	[Export] public float RumbleStartSpeed = 10f;      // m/s
-	[Export] public float RumbleFullSpeed = 28f;       // m/s
-	[Export] public float RumbleFrequency = 20f;       // Hz
-	[Export] public float WobbleShake = 1.5f;          // extra rumble at full speed wobble, in units of full-speed rumble
-	[Export] public float SkidShake = 1f;              // extra rumble while skidding, in units of full-speed rumble
+	[Export] public float SkidShakeDeg = 0.5f;         // degrees in a skid, but not while the rider boosts
+	[Export] public float SkidShakeFullSpeed = 10f;    // m/s; skids at a lower speed shake less
+	[Export] public float SkidShakeFrequency = 20f;    // Hz
 	[Export] public float LandingMinSpeed = 2f;        // m/s into the ground below which landings do not shake
 	[Export] public float LandingTraumaPerSpeed = 0.08f; // trauma per m/s into the ground above the minimum
 	[Export] public float CrashTrauma = 0.9f;
@@ -77,8 +81,10 @@ public partial class CameraController : Node3D
 	private float _heading;     // rad, smoothed direction of travel
 	private float _pitch;       // rad, smoothed slope along the heading, positive downhill
 	private float _speedCue;    // 0..1, smoothed
-	private float _rollDeg;     // smoothed
-	private float _rumble;      // rumble strength, in units of full-speed rumble
+	private float _rollInputDeg; // smoothed once
+	private float _rollDeg;     // smoothed twice
+	private float _skidShake;   // 0..1
+	private float _blur;        // 0..1, smoothed
 	private float _noiseTime;
 	private bool _wasGrounded = true;
 	private bool _wasCrashed;
@@ -86,6 +92,7 @@ public partial class CameraController : Node3D
 	private Vector3 _priorAirVelocity; // and the one before, from before any ground contact
 	private Vector3 _lastTargetPosition;
 	private Vector3 _estimatedVelocity;
+	private Vector3 _forward = Vector3.Back; // along the ground in the smoothed direction of travel
 	private Vector3 _offset;           // camera position minus target position
 	private Basis _basis = Basis.Identity;
 	private float _fov = 68f;
@@ -228,6 +235,7 @@ public partial class CameraController : Node3D
 
 		Camera.GlobalTransform = new Transform3D(basis, position);
 		Camera.Fov = _fov;
+		ApplyBlur(targetPosition);
 	}
 
 	private void Initialize(Vector3 position)
@@ -238,6 +246,8 @@ public partial class CameraController : Node3D
 		_heading = TargetHeading(0f);
 		_pitch = TargetPitch(0f);
 		_speedCue = SpeedCue(TargetSpeed());
+		_blur = TargetBlur(TargetSpeed());
+		_rollInputDeg = 0f;
 		_rollDeg = 0f;
 		_wasGrounded = _target?.Grounded ?? true;
 		_wasCrashed = _target?.IsCrashed ?? false;
@@ -289,28 +299,19 @@ public partial class CameraController : Node3D
 		_heading = WrapAngle(_heading + (WrapAngle(TargetHeading(_heading) - _heading) * Blend(HeadingRate, dt)));
 		_pitch += (TargetPitch(_pitch) - _pitch) * Blend(PitchRate, dt);
 		_speedCue += (SpeedCue(speed) - _speedCue) * Blend(SpeedCueRate, dt);
+		_blur += (TargetBlur(speed) - _blur) * Blend(BlurRate, dt);
 
 		float lateral = _target?.LateralAcceleration ?? 0f;
 		float rollTarget = Mathf.Clamp(RollPerG * lateral / 9.8f, -MaxRollDeg, MaxRollDeg);
-		_rollDeg += (rollTarget - _rollDeg) * Blend(RollRate, dt);
 
-		float rumble = SmoothStep(RumbleStartSpeed, RumbleFullSpeed, speed);
-		if (_target != null)
-		{
-			rumble += WobbleShake * _target.WobbleIntensity;
-			if (_target.IsSkidding)
-			{
-				rumble += SkidShake * Mathf.Clamp(speed / 10f, 0f, 1f);
-			}
+		// In two stages: the side acceleration jumps whenever the wheels start to skid or grip again.
+		float rollBlend = Blend(2f * RollRate, dt);
+		_rollInputDeg += (rollTarget - _rollInputDeg) * rollBlend;
+		_rollDeg += (_rollInputDeg - _rollDeg) * rollBlend;
 
-			// No road contact, no rumble.
-			if (!_target.Grounded || _target.IsCrashed)
-			{
-				rumble = 0f;
-			}
-		}
-
-		_rumble = rumble;
+		// Not while the rider boosts: at that speed the view is the hardest to read.
+		bool shakes = _target != null && _target.IsSkidding && _target.Grounded && !_target.IsBoosting && !_target.IsCrashed;
+		_skidShake = shakes ? Mathf.Clamp(speed / Mathf.Max(SkidShakeFullSpeed, 0.1f), 0f, 1f) : 0f;
 	}
 
 	/// <summary>Camera offset and orientation behind the target for the smoothed heading, slope and speed.</summary>
@@ -322,6 +323,7 @@ public partial class CameraController : Node3D
 		float cosPitch = Mathf.Cos(_pitch);
 		float sinPitch = Mathf.Sin(_pitch);
 		Vector3 forward = (flat * cosPitch) + (Vector3.Down * sinPitch); // along the ground
+		_forward = forward;
 		Vector3 up = (flat * sinPitch) + (Vector3.Up * cosPitch);        // ground normal in the heading plane
 
 		float distance = Distance;
@@ -346,24 +348,48 @@ public partial class CameraController : Node3D
 	private void ApplyShake(ref Basis basis, ref Vector3 position)
 	{
 		float impact = Trauma * Trauma;
-		if (impact <= 0f && _rumble <= 0f)
+		if (impact <= 0f && _skidShake <= 0f)
 		{
 			return;
 		}
 
 		float impactTime = _noiseTime * ImpactShakeFrequency;
-		float rumbleTime = _noiseTime * RumbleFrequency;
+		float skidTime = _noiseTime * SkidShakeFrequency;
 		float impactAngle = Mathf.DegToRad(ImpactShakeDeg) * impact;
-		float rumbleAngle = Mathf.DegToRad(RumbleShakeDeg) * _rumble;
+		float skidAngle = Mathf.DegToRad(SkidShakeDeg) * _skidShake;
 
 		var angles = new Vector3(
-			(impactAngle * Noise(impactTime, 0)) + (rumbleAngle * Noise(rumbleTime, 3)),
-			(impactAngle * Noise(impactTime, 1)) + (rumbleAngle * Noise(rumbleTime, 4)),
-			(impactAngle * Noise(impactTime, 2)) + (rumbleAngle * Noise(rumbleTime, 5)));
+			(impactAngle * Noise(impactTime, 0)) + (skidAngle * Noise(skidTime, 3)),
+			(impactAngle * Noise(impactTime, 1)) + (skidAngle * Noise(skidTime, 4)),
+			(impactAngle * Noise(impactTime, 2)) + (skidAngle * Noise(skidTime, 5)));
 		var offset = new Vector3(Noise(impactTime, 6), Noise(impactTime, 7), 0f) * (ImpactShakeOffset * impact);
 
 		position += basis * offset;
 		basis *= Basis.FromEuler(angles);
+	}
+
+	/// <summary>Blurs the view, but not around the target and the way ahead of it.</summary>
+	private void ApplyBlur(Vector3 targetPosition)
+	{
+		if (Blur == null)
+		{
+			return;
+		}
+
+		Blur.Strength = _blur;
+
+		// A frozen camera turns away from the path; the blur ends around the last places on the screen.
+		if (!Frozen)
+		{
+			// All points in one direction from the camera are at the same place on the screen.
+			Blur.SetFocus(OnScreen(Camera.GlobalPosition + _forward), OnScreen(targetPosition));
+		}
+	}
+
+	/// <summary>Where a point in front of the camera is on the screen, 0..1 from the top left corner.</summary>
+	private Vector2 OnScreen(Vector3 point)
+	{
+		return Camera.UnprojectPosition(point) / Camera.GetViewport().GetVisibleRect().Size;
 	}
 
 	private float TargetSpeed()
@@ -406,6 +432,11 @@ public partial class CameraController : Node3D
 	private float SpeedCue(float speed)
 	{
 		return SmoothStep(SpeedCueStart, SpeedCueFull, speed);
+	}
+
+	private float TargetBlur(float speed)
+	{
+		return Frozen || _target?.IsCrashed == true ? 0f : SmoothStep(BlurStartSpeed, BlurFullSpeed, speed);
 	}
 
 	private float Noise(float time, int channel)

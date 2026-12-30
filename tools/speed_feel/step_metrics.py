@@ -7,6 +7,7 @@ Reports, for the input that starts at <start> and ends at <end> seconds:
   peak side acceleration    largest |acceleration across the direction of travel| within the window
   airborne ticks            physics steps without ground contact within the window
   skidding ticks            physics steps with the wheels sliding within the window
+  turn of the view          angle by which the camera turns per physics step within the window: root mean square, largest
   speed                     at <start> and at the end of the window
 
 The window is 3 s from <start> unless given.
@@ -50,6 +51,9 @@ def report(path, start, end, window=3.0):
     print(f"  airborne ticks         : {airborne:7d}")
     if skidding is not None:
         print(f"  skidding ticks         : {skidding:7d}")
+    if "view_turn_deg" in data:
+        turn = data["view_turn_deg"][within]
+        print(f"  turn of the view       : {np.sqrt((turn ** 2).mean()):7.3f} deg per tick, at most {turn.max():.3f}")
     print(f"  speed                  : {data['speed'][first]:7.2f} -> {data['speed'][last]:.2f} m/s")
 
 

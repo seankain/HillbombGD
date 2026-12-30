@@ -8,12 +8,13 @@ extends SceneTree
 ## fixed, so runs follow the same trajectory when the input is the same.
 ##
 ## Run from the project root with a display (xvfb-run works):
-##   godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- <out_dir> [straight|carve]
+##   godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- <out_dir> [straight|carve|tuck]
 ##
 ## Options, as environment variables set to 1 unless noted:
 ##   OLD_CAMERA        emulate the camera before the chase camera: fixed world
 ##                     offset (0, 1.5, -3) looking +Z, 30 % lerp per step, 75° FOV
 ##   NO_SHAKE          disable camera shake
+##   NO_BLUR           keep the edges of the view sharp at speed
 ##   NO_NPCS           remove traffic, pedestrians and movable obstacles, which spawn differently
 ##                     every run
 ##   HIDE_HUD          hide the debug HUD
@@ -55,6 +56,8 @@ func _initialize() -> void:
 	var camera_controller := board.get_node("CameraController")
 	if OS.get_environment("NO_SHAKE") == "1":
 		camera_controller.set("ShakeEnabled", false)
+	if OS.get_environment("NO_BLUR") == "1":
+		camera_controller.set("Blur", null)
 	if OS.get_environment("CAM_SLOPE_FOLLOW") != "":
 		camera_controller.set("SlopeLookFollow", float(OS.get_environment("CAM_SLOPE_FOLLOW")))
 	if OS.get_environment("HIDE_HUD") == "1":
@@ -67,6 +70,8 @@ func _initialize() -> void:
 		camera = camera_controller.get_node("Camera3D")
 		camera.fov = 75.0
 	remove_npcs = OS.get_environment("NO_NPCS") == "1"
+	if scenario == "tuck":
+		Input.action_press("Forward")
 
 	var shot_times := [2.0, 6.0, 9.0, 11.0]
 	if OS.get_environment("EXTRA_SHOTS") != "":

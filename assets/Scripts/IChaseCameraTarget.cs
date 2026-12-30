@@ -20,11 +20,14 @@ public interface IChaseCameraTarget
 	/// <summary>Normal of the ground under the target, valid while <see cref="Grounded"/>.</summary>
 	Vector3 CurrentSurfaceNormal { get; }
 
-	/// <summary>Side acceleration across the direction of travel, m/s², positive to the right.</summary>
+	/// <summary>
+	/// Side acceleration across the direction of travel, m/s², positive to the right. Without quick swings
+	/// such as those of the speed wobble: the camera leans with it.
+	/// </summary>
 	float LateralAcceleration { get; }
 
-	/// <summary>Speed wobble strength, 0..1.</summary>
-	float WobbleIntensity { get; }
+	/// <summary>True while the rider pushes or tucks to go faster.</summary>
+	bool IsBoosting { get; }
 
 	/// <summary>True while the wheels slide sideways.</summary>
 	bool IsSkidding { get; }

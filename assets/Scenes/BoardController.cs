@@ -177,6 +177,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	public bool IsSkidding => _motion.Skidding;
 	/// <summary>What the rider does with the forward input: rides, pushes or tucks.</summary>
 	public RiderStance Stance => _motion.Stance;
+	/// <summary>True while the rider pushes or tucks to go faster.</summary>
+	public bool IsBoosting => Stance != RiderStance.Riding;
 	/// <summary>Progress of the current push, 0 to 1; 0 when the rider is not pushing.</summary>
 	public float PushProgress => _motion.PushProgress;
 	/// <summary>True while the rider faces the tail because the board rolls backward.</summary>
@@ -205,8 +207,8 @@ public partial class BoardController : CharacterBody3D, IRespawnablePlayer, ICha
 	public float BoardYaw => _motion.BoardYaw;
 	/// <summary>Board heading minus direction of travel, radians.</summary>
 	public float SlipAngle => _motion.SlipAngle;
-	/// <summary>Side acceleration from the wheels across the direction of travel, m/s², positive right.</summary>
-	public float LateralAcceleration => _lastStep.TireLateralAccel * Mathf.Cos(_motion.SlipAngle);
+	/// <summary>Side acceleration from the wheels across the direction of travel, without the speed wobble, m/s², positive right.</summary>
+	public float LateralAcceleration => (_lastStep.TireLateralAccel - _lastStep.WobbleLateralAccel) * Mathf.Cos(_motion.SlipAngle);
 	/// <summary>Speed wobble strength, 0..1.</summary>
 	public float WobbleIntensity => _lastStep.WobbleIntensity;
 	/// <summary>Steering, grip and wobble values of the last grounded physics step.</summary>

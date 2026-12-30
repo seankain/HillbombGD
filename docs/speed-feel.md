@@ -8,7 +8,7 @@ A design goal of HillbombGD is the out-of-control feeling of riding a street ska
 
 1. **The simulated speed is not low.** On the 17° (31 %) street the board reaches 20.9 m/s (75 km/h) 10 s after starting from rest; terminal speed is 26.5 m/s (95 km/h). Below the speed wobble onset the controller follows the analytic acceleration within 0.007 m/s².
 2. **The road shows almost no motion.** The road surface had no texture or markings when this was measured; since then it has a line between the lanes and marked stalls ([street-layout.md](street-layout.md#markings)), whose effect has not been measured. In the bottom third of the frame, where the road is closest to the camera, 7.6 % of the area has visible edges and the image moves 1.75 px per frame at 19.5–19.7 m/s. A test noise texture on the road raises this to 5.55 px per frame (×3.2) with the old camera.
-3. **Camera effects alone do not fix it on the current road.** The new chase camera (speed-dependent field of view, lower camera at speed, slope-following view, turn roll, shake) changes total visible motion by −5 % as shipped compared with the old camera (−8 % with shake disabled), because looking down the slope puts more of the blank road in view. With the test road texture the shipped camera raises total visible motion by 9 %, and the view fully following the slope by 19 % (shake disabled).
+3. **Camera effects alone do not fix it on the current road.** The new chase camera (speed-dependent field of view, lower camera at speed, slope-following view, turn roll, shake) changes total visible motion by −5 % as shipped compared with the old camera (−8 % with shake disabled), because looking down the slope puts more of the blank road in view. With the test road texture the shipped camera raises total visible motion by 9 %, and the view fully following the slope by 19 % (shake disabled). Since then a blur has replaced the shake from speed ([Shake and blur](#shake-and-blur)).
 4. **The old steering responded slowly, then far too strongly.** With the overrides in `level.tscn` the old controller took 1.08 s to reach 63 % of its turn rate, then turned at up to 218°/s with 8.4 g of side acceleration, enough to throw the board off the ground for 55 physics steps. The new model responds in 0.07–0.20 s and turns at 0.5–0.9 g, as limited by rider lean and wheel grip.
 5. **The project has no audio.** There are no `AudioStreamPlayer` nodes and no audio files. Wind and wheel noise, the usual audio cues of speed, are absent. Not measured.
 
@@ -69,7 +69,7 @@ Mean optical flow in px per frame, whole frame / bottom third / outer quarters, 
 | Old camera (emulated) | 3.00 / 1.75 / 4.76, 7.6 % | 4.47 / 5.55 / 6.27, 62.7 % |
 | New, `SlopeLookFollow` 0 | 3.00 / 1.18 / 4.74, 3.6 % | 4.11 / 4.04 / 5.89, 70.2 % |
 | New, `SlopeLookFollow` 0.5 (default) | 2.75 / 0.14 / 4.26, 0.6 % | 4.71 / 5.33 / 6.46, 86.0 % |
-| New, `SlopeLookFollow` 0.5 (default), with shake: as shipped | 2.85 / 0.17 / 4.31, 0.6 % | 4.85 / 5.50 / 6.52, 86.0 % |
+| New, `SlopeLookFollow` 0.5 (default), with shake: as first shipped | 2.85 / 0.17 / 4.31, 0.6 % | 4.85 / 5.50 / 6.52, 86.0 % |
 | New, `SlopeLookFollow` 1 | 2.16 / 0.00 / 3.21, 0.0 % | 5.31 / 7.83 / 6.64, 90.0 % |
 
 Change of whole-frame flow against the old camera on the same road:
@@ -78,20 +78,39 @@ Change of whole-frame flow against the old camera on the same road:
 |---|---|---|
 | New, `SlopeLookFollow` 0 | 0 % | −8 % |
 | New, `SlopeLookFollow` 0.5 (default) | −8 % | +5 % |
-| New, `SlopeLookFollow` 0.5 (default), with shake: as shipped | −5 % | +9 % |
+| New, `SlopeLookFollow` 0.5 (default), with shake: as first shipped | −5 % | +9 % |
 | New, `SlopeLookFollow` 1 | −28 % | +19 % |
 
-The road rumble shake at 19.6 m/s adds 3–4 % to the measured motion.
+The road rumble shake at 19.6 m/s added 3–4 % to the measured motion. It has since been removed; see the next section.
 
 These values were measured after the board was rescaled to street proportions, which moved the truck rays (see Surface Detection in [board-controller-design.md](board-controller-design.md)). Before the rescale the board was 0.11 m/s faster at the measured frames; compared with the values measured then, the whole-frame values changed by −0.08 to +0.16 px per frame, and the conclusions are the same.
 
 On the current road the visible motion comes from the buildings, trees and curbs at the sides of the frame. Pitching the view down the slope replaces them with untextured road, which shows no motion. Once the road has visible detail, the same view shows the most motion, because the road nearest the camera moves fastest across the image.
 
+### Shake and blur
+
+The chase camera first showed speed by shaking: a road rumble from 10 m/s on, which grew with the speed wobble, and a roll that swung with the side acceleration of the wobble, 8 times a second. In the tuck, where the wobble is at its strongest, this was jarring for players. Now the camera holds still, and a blur of the edges of the view shows the speed.
+
+Turn of the view from one physics step to the next on the 17° slope, root mean square / largest:
+
+| Ride | With the shake from speed | Now |
+|---|---|---|
+| Upright, 24.4 to 25.3 m/s | 0.734° / 1.438° | 0.006° / 0.009° |
+| In the tuck, 36.0 to 37.2 m/s | 0.960° / 1.864° | 0.007° / 0.009° |
+| Full right input at 22.7 m/s, upright, with skidding wheels | 0.932° / 1.813° | 0.391° / 0.780° |
+| Powerslide from 22.7 m/s | 0.627° / 1.399° | 0.386° / 0.808° |
+
+The new camera leaves the board's ride as it was. Skids outside the tuck still shake the view, by up to 0.5°, and so do landings and crashes, by their force.
+
+![The tuck at 30 m/s without and with the blur](images/speed-feel/blur.jpg)
+
+The same moment in the tuck at 30 m/s, without and with the blur. It draws the picture out along the lines on which the street flies past, away from the point toward which the board moves, and darkens the edges. It begins at 15 m/s, has half its strength at 25 m/s and all of it from 35 m/s on. The view stays sharp up to 0.2 screen heights from the line between the board and the point ahead: there every pixel is the same with and without the blur. The HUD is drawn above it. How it is built and what can be set: [board-controller-design.md](board-controller-design.md#chase-camera).
+
 ## Changes Made
 
 - **Steering**: a model of truck geometry, bushings, rider lean and wheel grip, with truck tightness, bushing hardness and wheel hardness as setup parameters. See [board-controller-design.md](board-controller-design.md).
-- **Chase camera** (`CameraController`): follows the direction of travel at a fixed height above the slope; widens the vertical field of view from 68° to 84° and lowers the camera from 1.7 m to 1.3 m between 5 and 28 m/s, moving it closer so the rider keeps their size on screen; rolls into turns by 10° per g, up to 8°; shakes from road rumble above 10 m/s, speed wobble, skids, landings and crashes; frame-rate-independent smoothing; the pose is applied after `ChunkCycler`'s floating-origin shift in the same frame, so the shift moves the camera together with the board. `SlopeLookFollow` sets how far the view pitches with the slope (default 0.5).
-- **Tuck**: holding `Forward` downhill raises the terminal speed on the 17° street from 26.5 to 39.1 m/s (141 km/h). See [board-controller-design.md](board-controller-design.md#push-and-tuck). The chase camera's speed cues end at 28 m/s; the visible motion in the tuck was not measured.
+- **Chase camera** (`CameraController`): follows the direction of travel at a fixed height above the slope; widens the vertical field of view from 68° to 84° and lowers the camera from 1.7 m to 1.3 m between 5 and 28 m/s, moving it closer so the rider keeps their size on screen; rolls into turns by 10° per g, up to 8°; blurs the edges of the view from 15 m/s on; shakes in skids outside the tuck, on landings and in crashes; frame-rate-independent smoothing; the pose is applied after `ChunkCycler`'s floating-origin shift in the same frame, so the shift moves the camera together with the board. `SlopeLookFollow` sets how far the view pitches with the slope (default 0.5).
+- **Tuck**: holding `Forward` downhill raises the terminal speed on the 17° street from 26.5 to 39.1 m/s (141 km/h). See [board-controller-design.md](board-controller-design.md#push-and-tuck). The chase camera's field of view and height change up to 28 m/s, the blur up to 35 m/s; the visible motion in the tuck was not measured.
 - **Debug HUD**: rows for speed, the rider's stance, steering (deck tilt, front axle steer angle, turn radius), grip (side acceleration against the grip limit, slip angle, cornering drag, skid), wobble (intensity, onset speed) and the active setup.
 
 ## Recommendations
@@ -118,18 +137,31 @@ godot --headless --fixed-fps 60 --path . -s res://tools/speed_feel/board_sim.gd 
 python tools/speed_feel/step_metrics.py step.csv 12 13.5
 ```
 
-Scenarios: `straight`, `step` (full right 12–13.5 s), `step_slow` (3–4.5 s), `tap` (12–12.15 s), `slalom`, `slide` (powerslide 12–15 s). The optional last argument selects a setup resource; the default is the scene's `street.tres`.
+Scenarios: `straight`, `step` (full right 12–13.5 s), `step_slow` (3–4.5 s), `tap` (12–12.15 s), `slalom`, `slide` (powerslide 12–15 s), `tuck`. The optional last argument selects a setup resource; the default is the scene's `street.tres`.
 
 Visible motion:
 
 ```
-export NO_NPCS=1 NO_SHAKE=1 HIDE_HUD=1
+export NO_NPCS=1 NO_SHAKE=1 NO_BLUR=1 HIDE_HUD=1
 OLD_CAMERA=1 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_old
 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_default
 ROAD_TEXTURE=1 CAM_SLOPE_FOLLOW=1 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_textured_follow1
 python tools/speed_feel/optical_flow.py frames_old frames_default frames_textured_follow1
 ```
 
-Unset `NO_SHAKE` to measure the camera as shipped.
+Unset `NO_SHAKE` and `NO_BLUR` to measure the camera as shipped.
 
-`render_frames.gd` also writes still frames at 2, 6, 9 and 11 s for visual comparison, and takes `carve` as a second argument for a right turn from 9 to 10 s.
+`render_frames.gd` also writes still frames at 2, 6, 9 and 11 s for visual comparison, and takes `carve` as a second argument for a right turn from 9 to 10 s, or `tuck` for `Forward` held from the start.
+
+Shake and blur, with the files of the handling measurements; the values with the shake are from the same tools at commit `5505370`:
+
+```
+godot --headless --fixed-fps 60 --path . -s res://tools/speed_feel/board_sim.gd -- tuck tuck.csv
+python tools/speed_feel/step_metrics.py straight.csv 15 18
+python tools/speed_feel/step_metrics.py tuck.csv 15 18
+python tools/speed_feel/step_metrics.py step.csv 12 13.5 1.5
+python tools/speed_feel/step_metrics.py slide.csv 12 15
+export NO_NPCS=1 HIDE_HUD=1
+NO_BLUR=1 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_sharp tuck
+godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_blurred tuck
+```

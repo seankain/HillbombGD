@@ -79,7 +79,7 @@ Tuning: the crash threshold needs to feel fair. Players should be able to brush 
 Holding `Forward` (W) downhill, or from 6 m/s on, crouches the rider: 1.5 m/s² of extra acceleration, 30 % less air drag and half the steering range. On the 17° street the terminal speed rises from 26.5 to 39.1 m/s. This is the counterpoint to the powerslide: the powerslide slows the player down, the tuck speeds them up. On flat ground below 6 m/s the same input pushes. Details and measured values: [board-controller-design.md](board-controller-design.md#push-and-tuck).
 
 Effects on the level, measured in rides of 60 s down `level.tscn` without steering, traffic and pedestrians, with `Forward` held and without it:
-- Highest speed 36.5 m/s, against 24.4 m/s. The speed cues of `CameraController` reach their full strength at 28 m/s (`SpeedCueFull`)
+- Highest speed 36.5 m/s, against 24.4 m/s. The field of view of `CameraController` has its full width at 28 m/s (`SpeedCueFull`), the blur of its edges its full strength at 35 m/s (`BlurFullSpeed`)
 - The board stays on the ground over the crests in both (see [Crests](board-controller-design.md#crests))
 
 ## Obstacle Spawning / Traffic System
@@ -132,8 +132,9 @@ Implementation approach:
 
 - FOV increase with speed (68° → 84° between 5 and 28 m/s), camera moved closer to keep the rider's size, and lowered from 1.7 m to 1.3 m
 - Roll into turns by side acceleration
-- Shake from road rumble, speed wobble, skids, landings (by impact speed) and crashes
-- In the air the camera holds the last slope pitch and the road rumble stops
+- Blurred and darkened edges of the view from 15 m/s on, in place of a shake from speed ([speed-feel.md](speed-feel.md#shake-and-blur))
+- Shake from skids outside the tuck, landings (by impact speed) and crashes
+- In the air the camera holds the last slope pitch
 - The view pitches with the slope by `SlopeLookFollow` (default 0.5)
 
 Measured effect on visible motion: [speed-feel.md](speed-feel.md).
