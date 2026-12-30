@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://b75wkpmgeho8"]
+
+[ext_resource type="PackedScene" uid="uid://clt0xxofjxbwi" path="res://assets/models/Environment/Obstacles/RecyclingBin.tscn" id="1_bin"]
+[ext_resource type="Material" uid="uid://h6a5ny4v4hv2" path="res://assets/materials/toon_trash_bin.tres" id="2_toon"]
+
+[node name="TrashBin" unique_id=1490438535 instance=ExtResource("1_bin")]
+
+[node name="geometry_0" parent="recycling_bin" index="0"]
+surface_material_override/0 = ExtResource("2_toon")
+
+[editable path="recycling_bin"]
