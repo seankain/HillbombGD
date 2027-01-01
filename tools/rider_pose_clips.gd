@@ -1,12 +1,13 @@
 extends RefCounted
 
 ## Poses the rider clips that have no source animation of their own: "Push", "Tuck", "Ollie", "Land",
-## "Cruise" and the powerslides.
+## "Cruise", the powerslides and "Sit".
 ##
-## Used by bake_rider_animations.gd. All but "Land" start from the baked "Ride" pose, "Push" and "Land"
-## end with it, and "Land" starts where "Ollie" ends, so the stances follow each other without a jump.
-## "Cruise", the crouch at speed, is held instead of "Ride"; each slide's entry ends where its "Hold"
-## starts, and "SlideRecover" ends in "Cruise".
+## Used by bake_rider_animations.gd. All but "Land" and "Sit" start from the baked "Ride" pose, "Push"
+## and "Land" end with it, and "Land" starts where "Ollie" ends, so the stances follow each other
+## without a jump. "Cruise", the crouch at speed, is held instead of "Ride"; each slide's entry ends
+## where its "Hold" starts, and "SlideRecover" ends in "Cruise". "Sit", the idle of the main menu, joins
+## none of them.
 ## The keys below give offsets from the riding pose in model space: +X toward the nose (the rider's
 ## left), +Y up, +Z the way the rider faces (the board's right side). The legs follow the hips and the
 ## feet with a two-bone IK, so a foot that is on the deck stays where it is.
@@ -92,6 +93,24 @@ const BACKSIDE := {
 	"left_foot": Vector3(24, 0, 0),
 	"right_ball": Vector3(-0.05, 0.0, -0.01),
 	"right_foot": Vector3(8, 0, 0),
+}
+
+## Seated with the hands on the thighs, breathed in and out. The arms are solved for the same two places
+## of the wrists, so the hands stay there while the chest moves.
+const BREATHED_IN := {
+	"chest": Vector3(10, 39, 2),
+	"left_arm": Vector3(0.159, -0.763, 0.627),
+	"left_forearm": Vector3(-0.303, -0.286, 0.909),
+	"right_arm": Vector3(-0.127, -0.884, 0.450),
+	"right_forearm": Vector3(0.240, -0.134, 0.962),
+}
+
+const BREATHED_OUT := {
+	"chest": Vector3(10, 41, 2),
+	"left_arm": Vector3(0.174, -0.762, 0.624),
+	"left_forearm": Vector3(-0.314, -0.251, 0.916),
+	"right_arm": Vector3(-0.131, -0.882, 0.452),
+	"right_forearm": Vector3(0.245, -0.105, 0.964),
 }
 
 const CLIPS := {
@@ -386,6 +405,27 @@ const CLIPS := {
 		"left_foot": CRUISING.left_foot,
 		"right_ball": CRUISING.right_ball,
 		"right_foot": CRUISING.right_foot,
+	},
+	# Seated on a staircase, as a loop: the hands on the thighs and both feet on a tread 0.38 m below the
+	# seat, whose front edge is at z = 0.07 m. The rider breathes, looks to the left and once per loop to
+	# the right.
+	"Sit": {
+		"length": 12.0,
+		"fps": 10.0,
+		"loop": true,
+		"times": [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0],
+		"hips": Vector3(0.0, -0.42, 0.0),
+		"pelvis": Vector3(4, 2, 0),
+		"chest": [BREATHED_OUT.chest, BREATHED_IN.chest, BREATHED_OUT.chest, BREATHED_IN.chest, BREATHED_OUT.chest, BREATHED_IN.chest, BREATHED_OUT.chest],
+		"head": {0.0: Vector3(-22, -8, 2), 4.5: Vector3(-22, -8, 2), 6.0: Vector3(-80, -6, 0), 8.0: Vector3(-80, -6, 0), 10.0: Vector3(-22, -8, 2), 12.0: Vector3(-22, -8, 2)},
+		"left_arm": [BREATHED_OUT.left_arm, BREATHED_IN.left_arm, BREATHED_OUT.left_arm, BREATHED_IN.left_arm, BREATHED_OUT.left_arm, BREATHED_IN.left_arm, BREATHED_OUT.left_arm],
+		"left_forearm": [BREATHED_OUT.left_forearm, BREATHED_IN.left_forearm, BREATHED_OUT.left_forearm, BREATHED_IN.left_forearm, BREATHED_OUT.left_forearm, BREATHED_IN.left_forearm, BREATHED_OUT.left_forearm],
+		"right_arm": [BREATHED_OUT.right_arm, BREATHED_IN.right_arm, BREATHED_OUT.right_arm, BREATHED_IN.right_arm, BREATHED_OUT.right_arm, BREATHED_IN.right_arm, BREATHED_OUT.right_arm],
+		"right_forearm": [BREATHED_OUT.right_forearm, BREATHED_IN.right_forearm, BREATHED_OUT.right_forearm, BREATHED_IN.right_forearm, BREATHED_OUT.right_forearm, BREATHED_IN.right_forearm, BREATHED_OUT.right_forearm],
+		"left_ball": Vector3(0.06, 0.0, 0.61),
+		"left_foot": Vector3(14, 0, 0),
+		"right_ball": Vector3(-0.03, 0.0, 0.57),
+		"right_foot": Vector3(-16, 0, 0),
 	},
 }
 

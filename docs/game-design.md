@@ -4,6 +4,10 @@
 
 An arcade-style skateboarding game where the player bombs down an endless San Francisco hill, dodging obstacles and racking up distance-based score. Inspired by Top Skater's accessible feel but set in a city street environment with downhill momentum as the core tension.
 
+## Main Menu
+
+The game starts on a street of its own, another one every time, on which the traffic and the pedestrians go about their way. The skateboarder sits on the stoop of a house with the skateboard beside them. The entries are Start, Options and Exit, and a click on the skateboard wheel in the corner makes it spin. Details: [main-menu.md](main-menu.md).
+
 ## Core Loop
 
 1. Player accelerates downhill automatically via gravity; pushing on flat ground and tucking downhill add speed

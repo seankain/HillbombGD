@@ -15,8 +15,9 @@ extends SceneTree
 ## Bone-local rotations are then derived from the target hierarchy. The hips
 ## translation is scaled by the ratio of hip-to-toe heights of the two skeletons.
 ##
-## The source files have no clip for pushing, tucking, riding crouched or sliding, and in their ollies
-## the feet leave the board, so rider_pose_clips.gd poses those clips on top of the baked "Ride" pose.
+## The source files have no clip for pushing, tucking, riding crouched, sliding or sitting, and in their
+## ollies the feet leave the board, so rider_pose_clips.gd poses those clips on top of the baked "Ride"
+## pose.
 ##
 ## Run from the project root after changing the source animations:
 ##   godot --headless --path . -s res://tools/bake_rider_animations.gd

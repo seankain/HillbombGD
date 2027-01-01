@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Hillbomb3D"
-run/main_scene="res://assets/Scenes/level.tscn"
+run/main_scene="res://assets/Scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.6", "C#", "GL Compatibility")
 config/icon="res://icon.svg"
 
@@ -34,6 +34,10 @@ import/fbx/enabled=false
 [global_group]
 
 Grindable=""
+
+[gui]
+
+common/show_focus_state_on_pointer_event=2
 
 [input]
 
