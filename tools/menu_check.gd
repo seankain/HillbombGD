@@ -56,12 +56,14 @@ const OUTLINE_PARTS := 16 # directions
 const STREET_TIME := 25.0 # s
 const MOVED := 1.0 # m, in the last second of it
 const TIMEOUT := 30000 # frames, for all checks together
+const EXIT_TIMEOUT := 20 # frames, from the click on "Exit" to the end of the program
 
 var failures := 0
 var frames := 0
 var menu: Node
 var finished := false
 var exiting := false # by the button of the menu
+var exit_frames := 0 # since then
 
 
 func _initialize() -> void:
@@ -81,6 +83,12 @@ func _process(_delta: float) -> bool:
 	if frames > TIMEOUT:
 		print("not finished after %d frames" % TIMEOUT)
 		finish()
+	if exiting:
+		exit_frames += 1
+		if exit_frames > EXIT_TIMEOUT:
+			exiting = false
+			check("\"Exit\" ends the program", false)
+			finish()
 	return false
 
 
@@ -508,13 +516,8 @@ func check_exit() -> void:
 	if failures > 0:
 		finish()
 		return
-	exiting = true
+	exiting = true # _process and _finalize tell the result
 	await click_button(menu.get_node("Canvas/Menu/Entries/Exit"))
-	for i in 10:
-		await process_frame
-	exiting = false
-	check("\"Exit\" ends the program", false)
-	finish()
 
 
 ## Names of the buttons that are drawn highlighted.
