@@ -16,6 +16,8 @@
 [ext_resource type="Script" uid="uid://w71ij3lcxynv" path="res://assets/Scripts/HumanNpcSpawner.cs" id="24_qfue7"]
 [ext_resource type="Material" uid="uid://ch0bww6x7akvb" path="res://assets/materials/navmesh_debug.tres" id="24_wx5ig"]
 [ext_resource type="PackedScene" uid="uid://clll8hhfeikj8" path="res://assets/models/Npcs/HumanNpc.tscn" id="25_ydq0s"]
+[ext_resource type="PackedScene" uid="uid://6w0jd0ov5vxi" path="res://assets/models/Npcs/HumanNpcFemale.tscn" id="25_woman"]
+[ext_resource type="Resource" uid="uid://benvr8c0y26sb" path="res://assets/models/Npcs/pedestrian_palette.tres" id="25_palette"]
 [ext_resource type="Script" uid="uid://n8o2undoxa4n" path="res://assets/Scripts/PedestrianNavigationRegion.cs" id="26_pnr"]
 [ext_resource type="Script" uid="uid://bsi3kflk0f66v" path="res://assets/Scripts/Buildings/ChunkBuildings.cs" id="27_f8gsy"]
 [ext_resource type="Script" uid="uid://b4uwuwc36tl0y" path="res://assets/Scripts/Buildings/BuildingLot.cs" id="28_9sowa"]
@@ -647,7 +649,8 @@ transform = Transform3D(0.53, 0, 0, 0, 0.50684154, -0.15495698, 0, 0.15495698, 0
 
 [node name="HumanNpcSpawner" type="Node3D" parent="." unique_id=1386428373 node_paths=PackedStringArray("NavigationRegions", "Crosswalks")]
 script = ExtResource("24_qfue7")
-HumanNpcScene = ExtResource("25_ydq0s")
+HumanNpcScenes = Array[PackedScene]([ExtResource("25_ydq0s"), ExtResource("25_woman")])
+Palette = ExtResource("25_palette")
 NavigationRegions = [NodePath("NavigationRegion3D")]
 Crosswalks = [NodePath("../Intersection/MainStreetCrosswalk"), NodePath("../Intersection/SideStreetCrosswalk")]
 

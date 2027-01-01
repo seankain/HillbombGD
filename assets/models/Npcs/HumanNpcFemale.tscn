@@ -1,0 +1,433 @@
+[gd_scene format=3 uid="uid://6w0jd0ov5vxi"]
+
+[ext_resource type="PackedScene" uid="uid://clll8hhfeikj8" path="res://assets/models/Npcs/HumanNpc.tscn" id="1_base"]
+[ext_resource type="ArrayMesh" uid="uid://descw1yqrrsu2" path="res://assets/models/Npcs/pedestrian_female.res" id="2_05sli"]
+
+[sub_resource type="Skin" id="Skin_05sli"]
+bind_count = 29
+bind/0/name = &"Hips"
+bind/0/bone = -1
+bind/0/pose = Transform3D(0.97814757, -1.2917062e-06, -0.20791174, 1.0383993e-06, 1, -1.3274785e-06, 0.20791173, 1.0825745e-06, 0.97814757, 1.1689941e-06, -0.905, -9.797299e-07)
+bind/1/name = &"LeftUpperLeg"
+bind/1/bone = -1
+bind/1/pose = Transform3D(-0.9997351, -0.022616493, -0.0042627403, 0.022702951, -0.93874663, -0.34385917, 0.003775254, -0.34386486, 0.9390116, 0.10244621, 0.84770405, 0.31088814)
+bind/2/name = &"LeftLowerLeg"
+bind/2/bone = -1
+bind/2/pose = Transform3D(0.99539787, 0.09562346, -0.0062720366, 0.09436492, -0.9894861, -0.10960306, -0.016686715, 0.108506806, -0.9939557, -0.13602915, 0.51279575, -0.060717613)
+bind/3/name = &"LeftFoot"
+bind/3/bone = -1
+bind/3/pose = Transform3D(-0.99998933, 0.0046058674, 0.00014454346, -0.0001775976, -0.069864355, 0.99755645, 0.0046047117, 0.99754584, 0.06986443, 0.10149751, 0.043614842, -0.10768461)
+bind/4/name = &"LeftToes"
+bind/4/bone = -1
+bind/4/pose = Transform3D(0.9998137, -0.019136757, -0.0025379374, -0.0026747896, -0.26753274, 0.963545, -0.019118106, -0.9633587, -0.2675341, -0.11122726, -0.059123047, 0.0497694)
+bind/5/name = &"RightUpperLeg"
+bind/5/bone = -1
+bind/5/pose = Transform3D(-0.99977624, 0.010238532, 0.01850734, -0.009143122, -0.9982553, 0.058333028, 0.019072296, 0.058150765, 0.99812573, -0.09124752, 0.90267134, -0.05106251)
+bind/6/name = &"RightLowerLeg"
+bind/6/bone = -1
+bind/6/pose = Transform3D(0.995773, -0.091361545, -0.009452329, -0.08351903, -0.94347894, 0.32073694, -0.03822109, -0.31859165, -0.9471212, 0.13373676, 0.49163443, 0.15987536)
+bind/7/name = &"RightFoot"
+bind/7/bone = -1
+bind/7/pose = Transform3D(-0.9994721, -0.03168028, -0.0071878415, -0.014980036, 0.25312945, 0.9673163, -0.0288254, 0.96691334, -0.2534704, -0.098720126, 0.005450815, -0.11842548)
+bind/8/name = &"RightToes"
+bind/8/bone = -1
+bind/8/pose = Transform3D(0.99979955, 0.012094681, 0.015956247, -0.016397484, 0.03730598, 0.9991694, 0.01148937, -0.9992308, 0.03749683, 0.11049766, -0.072897986, 0.02863884)
+bind/9/name = &"Spine"
+bind/9/bone = -1
+bind/9/pose = Transform3D(0.9935106, -0.011222231, -0.11318457, 0.026376944, 0.9907245, 0.13330115, 0.11063878, -0.13542157, 0.9845913, 0.010431863, -0.9702435, 0.1376361)
+bind/10/name = &"Chest"
+bind/10/bone = -1
+bind/10/pose = Transform3D(0.9968442, 0.060587354, 0.051291827, -0.0396439, 0.93974143, -0.33957958, -0.068775296, 0.33647448, 0.93917775, -0.06820726, -1.0636057, -0.37552026)
+bind/11/name = &"LeftShoulder"
+bind/11/bone = -1
+bind/11/pose = Transform3D(-0.09575155, 0.31777877, 0.94331765, 0.959161, 0.28285274, 0.0020741296, -0.26616088, 0.9049922, -0.3318846, -0.40047818, -0.41395575, -1.2161961)
+bind/12/name = &"LeftUpperArm"
+bind/12/bone = -1
+bind/12/pose = Transform3D(-0.38340873, -0.02650676, -0.9231983, 0.8813468, 0.28831077, -0.37430558, 0.27608964, -0.9571699, -0.08717924, 0.062339574, -0.49609023, 1.2174634)
+bind/13/name = &"LeftLowerArm"
+bind/13/bone = -1
+bind/13/pose = Transform3D(-0.050362725, -0.0015745774, -0.9987297, 0.60276765, 0.7972886, -0.031652644, 0.7963256, -0.60359615, -0.039204516, -0.009221589, -1.0290493, 0.5045842)
+bind/14/name = &"LeftHand"
+bind/14/bone = -1
+bind/14/pose = Transform3D(-0.8938154, 0.4095546, -0.18264475, 0.29386735, 0.84259886, 0.45129722, 0.33872706, 0.34970304, -0.87348247, -0.10913014, -0.8797983, -0.45463812)
+bind/15/name = &"LeftIndexProximal"
+bind/15/bone = -1
+bind/15/pose = Transform3D(-0.89381534, 0.4095546, -0.18264468, 0.2938674, 0.84259886, 0.4512972, 0.33872706, 0.349703, -0.87348247, -0.05219413, -0.8330417, -0.44238585)
+bind/16/name = &"LeftIndexIntermediate"
+bind/16/bone = -1
+bind/16/pose = Transform3D(-0.9612021, -0.25524536, -0.10459695, -0.27550787, 0.90708584, 0.3182623, 0.013643423, 0.33473164, -0.9422148, 0.5615454, -0.6603884, -0.30663145)
+bind/17/name = &"LeftThumbMetacarpal"
+bind/17/bone = -1
+bind/17/pose = Transform3D(-0.33872703, -0.34970292, 0.8734825, 0.75598663, 0.451522, 0.4739324, -0.5601322, 0.82087487, 0.11142805, 0.42132956, -0.6635776, -0.5701719)
+bind/18/name = &"LeftThumbProximal"
+bind/18/bone = -1
+bind/18/pose = Transform3D(-0.3387272, -0.34970295, 0.87348247, 0.75598675, 0.4515218, 0.47393256, -0.560132, 0.82087505, 0.11142808, 0.40132272, -0.6691257, -0.5512791)
+bind/19/name = &"Neck"
+bind/19/bone = -1
+bind/19/pose = Transform3D(0.99684423, 0.062672645, 0.04872197, -0.039643962, 0.9247711, -0.3784535, -0.06877533, 0.37532762, 0.9243372, -0.0854097, -1.2986777, -0.48935357)
+bind/20/name = &"Head"
+bind/20/bone = -1
+bind/20/pose = Transform3D(0.9989058, 0.04410916, 0.015548497, -0.01667167, 0.64643353, -0.7627882, -0.043697014, 0.76169425, 0.64646155, -0.06379011, -0.95963055, -1.0921036)
+bind/21/name = &"RightShoulder"
+bind/21/bone = -1
+bind/21/pose = Transform3D(0.117989436, -0.35163668, -0.92867124, -0.9877523, 0.0545947, -0.1461678, 0.10209847, 0.9345433, -0.3408883, 0.45386416, -0.1116554, -1.2619096)
+bind/22/name = &"RightUpperArm"
+bind/22/bone = -1
+bind/22/pose = Transform3D(-0.3695985, 0.07942725, 0.92579067, -0.8832663, 0.27932644, -0.37658635, -0.28850898, -0.95690536, -0.033083227, -0.1298821, -0.48461086, 1.2167546)
+bind/23/name = &"RightLowerArm"
+bind/23/bone = -1
+bind/23/pose = Transform3D(-0.018628234, 0.030108668, 0.9993731, -0.5991822, 0.7998355, -0.03526582, -0.8003959, -0.5994636, 0.0031410558, -0.015946988, -1.0312126, 0.4999793)
+bind/24/name = &"RightHand"
+bind/24/bone = -1
+bind/24/pose = Transform3D(-0.87989694, -0.42032975, 0.22159475, -0.29134563, 0.84565115, 0.44720465, -0.37536526, 0.3289334, -0.866547, 0.12447597, -0.8819702, -0.4464131)
+bind/25/name = &"RightIndexProximal"
+bind/25/bone = -1
+bind/25/pose = Transform3D(-0.98272145, 0.0020520764, 0.18507975, 0.06911989, 0.93166715, 0.35667753, -0.17170079, 0.36330733, -0.9157111, -0.34008718, -0.78681654, -0.39704987)
+bind/26/name = &"RightIndexIntermediate"
+bind/26/bone = -1
+bind/26/pose = Transform3D(-0.8994939, 0.4233279, 0.10818651, 0.4359317, 0.8527299, 0.28777635, 0.029569894, 0.30601504, -0.95156735, -0.68116504, -0.55699396, -0.26690975)
+bind/27/name = &"RightThumbMetacarpal"
+bind/27/bone = -1
+bind/27/pose = Transform3D(-0.035547905, -0.18652488, -0.9818069, -0.622203, 0.7729229, -0.12431298, 0.7820485, 0.6064641, -0.14353211, 0.16893533, -0.9081973, -0.29931358)
+bind/28/name = &"RightThumbProximal"
+bind/28/bone = -1
+bind/28/pose = Transform3D(0.013881128, 0.13598123, -0.9906141, -0.61928517, 0.7789942, 0.0982544, 0.7850434, 0.61210877, 0.09502447, -0.08934355, -0.9061729, -0.28907853)
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_e7loe"]
+radius = 0.0905
+height = 0.905
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_3s0ur"]
+radius = 0.014999995
+height = 0.14999995
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_1edp5"]
+radius = 0.026172504
+height = 0.26172504
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_0yjcm"]
+radius = 0.00657648
+height = 0.0657648
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_4o0mp"]
+radius = 0.00966127
+height = 0.09661271
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_p8abn"]
+radius = 0.020706045
+height = 0.20706044
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_6skxa"]
+radius = 0.020448215
+height = 0.20448215
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_xiua7"]
+radius = 0.0043589077
+height = 0.043589078
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_ntkcl"]
+radius = 0.0028071436
+height = 0.028071437
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_dgpkr"]
+radius = 0.0035846874
+height = 0.035846874
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_7q6ii"]
+radius = 0.009661275
+height = 0.09661275
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_kf3jx"]
+radius = 0.020706028
+height = 0.20706028
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_gmxgp"]
+radius = 0.020448219
+height = 0.20448218
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_ankw0"]
+radius = 0.0043589044
+height = 0.043589044
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_5kr68"]
+radius = 0.0028071443
+height = 0.028071443
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_spdk7"]
+radius = 0.003584693
+height = 0.03584693
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_dwytc"]
+radius = 0.037805416
+height = 0.37805417
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_odxx5"]
+radius = 0.04184567
+height = 0.41845673
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_0vpvf"]
+radius = 0.013317665
+height = 0.13317665
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_gahnw"]
+radius = 0.037805423
+height = 0.37805423
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_tgdn2"]
+radius = 0.04184567
+height = 0.4184567
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_yud0i"]
+radius = 0.013317662
+height = 0.13317662
+
+[node name="HumanNpcFemale" unique_id=1839185537 instance=ExtResource("1_base")]
+
+[node name="GeneralSkeleton" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6" parent_id_path=PackedInt32Array(1919265171) index="0" unique_id=1258037661]
+motion_scale = 0.9738723
+bones/1/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.905, 0)
+bones/1/position = Vector3(0, 0.905, 0)
+bones/3/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0010394629, 0.07500005, -0.004890661)
+bones/3/position = Vector3(0.0010394629, 0.07500005, -0.004890661)
+bones/4/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.001683333, 0.14860862, -0.020313248)
+bones/4/position = Vector3(-0.001683333, 0.14860862, -0.020313248)
+bones/5/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.014213949, 0.25452018, 0.059308022)
+bones/5/position = Vector3(0.014213949, 0.25452018, 0.059308022)
+bones/6/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0045609474, 0.056325674, 0.03363964)
+bones/6/position = Vector3(0.0045609474, 0.056325674, 0.03363964)
+bones/7/rest = Transform3D(0, 1, 0, 0, 0, 1, 1, 0, 0, 0.04688999, 0.2074486, 0.051151305)
+bones/7/position = Vector3(0.04688999, 0.2074486, 0.051151305)
+bones/8/rest = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.016909987, 0.07643086, -0.05662501)
+bones/8/position = Vector3(-0.016909987, 0.07643086, -0.05662501)
+bones/9/rest = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.030753285, 0.028627753, 0.20275283)
+bones/9/position = Vector3(-0.030753285, 0.028627753, 0.20275283)
+bones/10/rest = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.006599253, -0.08510655, 0.18581247)
+bones/10/position = Vector3(-0.006599253, -0.08510655, 0.18581247)
+bones/11/rest = Transform3D(0, -0.577, 0.816, 0, 0.816, 0.577, -1, 0, 0, -0.026704088, -0.008800387, -0.033308446)
+bones/11/position = Vector3(-0.026704088, -0.008800387, -0.033308446)
+bones/12/rest = Transform3D(0.99999994, 0, 0, 0, 0.9999999, 2.9802322e-08, 0, -2.9802322e-08, 0.9999999, 0.020006925, 0.0055482388, -0.018893003)
+bones/12/position = Vector3(0.020006925, 0.0055482388, -0.018893003)
+bones/13/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.056936037, -0.046756566, -0.012252241)
+bones/13/position = Vector3(-0.056936037, -0.046756566, -0.012252241)
+bones/14/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.026028654, -0.023691654, -0.006798029)
+bones/14/position = Vector3(-0.026028654, -0.023691654, -0.006798029)
+bones/15/rest = Transform3D(0, -1, 0, 0, 0, 1, -1, 0, 0, -0.022889104, 0.21022356, 0.055965573)
+bones/15/position = Vector3(-0.022889104, 0.21022356, 0.055965573)
+bones/16/rest = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.0010977685, 0.08654843, -0.04292071)
+bones/16/position = Vector3(-0.0010977685, 0.08654843, -0.04292071)
+bones/17/rest = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.019678652, 0.030468404, 0.20385873)
+bones/17/position = Vector3(0.019678652, 0.030468404, 0.20385873)
+bones/18/rest = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.0016138386, -0.085920155, 0.18554807)
+bones/18/position = Vector3(-0.0016138386, -0.085920155, 0.18554807)
+bones/19/rest = Transform3D(0, 0.577, -0.816, 0, 0.816, 0.577, 1, 0, 0, 0.028056644, -0.009039998, -0.03211087)
+bones/19/position = Vector3(0.028056644, -0.009039998, -0.03211087)
+bones/20/rest = Transform3D(0.99999994, 0, 0, 0, 0.9999999, 2.9802322e-08, 0, -2.9802322e-08, 0.9999999, -0.0136576, -0.012718558, -0.020969361)
+bones/20/position = Vector3(-0.0136576, -0.012718558, -0.020969361)
+bones/21/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05719868, -0.047044277, -0.009651601)
+bones/21/position = Vector3(0.05719868, -0.047044277, -0.009651601)
+bones/22/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.013690293, -0.03171277, -0.009585321)
+bones/22/position = Vector3(0.013690293, -0.03171277, -0.009585321)
+bones/23/rest = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 0.0802081, 5.9604645e-08, 0.017048763)
+bones/23/position = Vector3(0.0802081, 5.9604645e-08, 0.017048763)
+bones/24/rest = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.0045714006, 0.35665625, 0.12530115)
+bones/24/position = Vector3(0.0045714006, 0.35665625, 0.12530115)
+bones/25/rest = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, -0.023754157, 0.4175232, -0.014701892)
+bones/25/position = Vector3(-0.023754157, 0.4175232, -0.014701892)
+bones/26/rest = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.010352895, 0.111328416, -0.07235207)
+bones/26/position = Vector3(-0.010352895, 0.111328416, -0.07235207)
+bones/27/rest = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -0.0802081, -5.9604645e-08, -0.017048763)
+bones/27/position = Vector3(-0.0802081, -5.9604645e-08, -0.017048763)
+bones/28/rest = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 3.6410987e-05, 0.37708545, -0.027047705)
+bones/28/position = Vector3(3.6410987e-05, 0.37708545, -0.027047705)
+bones/29/rest = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, 0.022458382, 0.38482428, 0.16282484)
+bones/29/position = Vector3(0.022458382, 0.38482428, 0.16282484)
+bones/30/rest = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.011767082, 0.082435004, -0.10393277)
+bones/30/position = Vector3(0.011767082, 0.082435004, -0.10393277)
+
+[node name="Body" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton" index="0" unique_id=115599]
+mesh = ExtResource("2_05sli")
+skin = SubResource("Skin_05sli")
+
+[node name="Physical Bone Root" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="0" unique_id=1633801211]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.4525, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.4525)
+body_offset = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.4525, 0)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone Root" index="0" unique_id=2083803326]
+shape = SubResource("CapsuleShape3D_e7loe")
+
+[node name="Physical Bone bip_01" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="1" unique_id=2147039209]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.905, 0)
+
+[node name="Physical Bone Hips" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="2" unique_id=367272157]
+transform = Transform3D(0.9781507, -0.20743607, -0.013828801, 0, 0.06651771, -0.9977853, 0.2078965, 0.9759844, 0.065064356, 0.00051973143, 0.9425, -0.0024453306)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.03758326)
+body_offset = Transform3D(0.9781507, -0.20743607, -0.013828801, 0, 0.06651771, -0.9977853, 0.2078965, 0.9759844, 0.065064356, 0.00051973143, 0.037500024, -0.0024453306)
+
+[node name="Physical Bone Spine" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="3" unique_id=1742153690]
+transform = Transform3D(0.9965839, 0.08181961, 0.011222224, 0, 0.13588588, -0.9907245, -0.08258563, 0.9873401, 0.13542171, 0.00019779638, 1.0543044, -0.015047286)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.07499997)
+body_offset = Transform3D(0.9965839, 0.08181961, 0.011222224, 0, 0.13588588, -0.9907245, -0.08258563, 0.9873401, 0.13542171, -0.0008416665, 0.07430431, -0.010156624)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone Spine" index="0" unique_id=1882242843]
+shape = SubResource("CapsuleShape3D_3s0ur")
+
+[node name="Physical Bone Chest" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="4" unique_id=389585929]
+transform = Transform3D(-0.9724616, -0.2266474, -0.054308712, 0, 0.23302135, -0.97247165, 0.23306325, -0.94569135, -0.22660431, 0.006463105, 1.2558688, 0.0044501014)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.13086252)
+body_offset = Transform3D(-0.9724616, -0.2266474, -0.054308712, 0, 0.23302135, -0.97247165, 0.23306325, -0.94569135, -0.22660431, 0.0071069747, 0.12726009, 0.029654011)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone Chest" index="0" unique_id=1217601219]
+shape = SubResource("CapsuleShape3D_1edp5")
+
+[node name="Physical Bone Neck" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="5" unique_id=2054293541]
+transform = Transform3D(-0.9909335, -0.11506974, -0.06935241, 0, 0.5161944, -0.8564715, 0.13435327, -0.84870625, -0.51151437, 0.015850553, 1.4112917, 0.050923932)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.0328824)
+body_offset = Transform3D(-0.9909335, -0.11506974, -0.06935241, 0, 0.5161944, -0.8564715, 0.13435327, -0.84870625, -0.51151437, 0.0022804737, 0.028162837, 0.01681982)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone Neck" index="0" unique_id=795693272]
+shape = SubResource("CapsuleShape3D_0yjcm")
+
+[node name="Physical Bone LeftShoulder" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="6" unique_id=1026780645]
+transform = Transform3D(0, 0.61167955, -0.7911056, -0.28614426, 0.7580268, 0.58610314, 0.95818657, 0.22637033, 0.17502859, 0.08446155, 1.3077447, 0.017492402)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.048306353)
+body_offset = Transform3D(0.95818657, 0.22637033, 0.17502859, 0, 0.61167955, -0.7911056, -0.28614426, 0.7580268, 0.58610314, -0.008454993, 0.03821543, -0.028312504)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone LeftShoulder" index="0" unique_id=2053357954]
+shape = SubResource("CapsuleShape3D_4o0mp")
+
+[node name="Physical Bone LeftUpperArm" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="7" unique_id=1723286098]
+transform = Transform3D(0, 0.99039626, -0.13825795, 0.14996344, 0.13669448, 0.97919637, 0.98869157, -0.020733638, -0.14852323, 0.13699085, 1.1780559, 0.024414051)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.10353022)
+body_offset = Transform3D(-0.98869157, 0.020733638, 0.14852323, 0, 0.99039626, -0.13825795, -0.14996344, -0.13669448, -0.97919637, -0.015376642, 0.014313877, 0.101376414)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone LeftUpperArm" index="0" unique_id=1649719567]
+shape = SubResource("CapsuleShape3D_p8abn")
+
+[node name="Physical Bone LeftLowerArm" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="8" unique_id=526727905]
+transform = Transform3D(0, 0.9092707, 0.4162053, 0.9993699, 0.0147724915, -0.032273002, -0.03549328, 0.41594306, -0.9086978, 0.108751446, 1.0799791, 0.13269693)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.10224108)
+body_offset = Transform3D(-0.9993699, -0.0147724915, 0.032273002, 0, 0.9092707, 0.4162053, -0.03549328, 0.41594306, -0.9086978, -0.0032996265, -0.042553276, 0.09290624)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone LeftLowerArm" index="0" unique_id=1097812100]
+shape = SubResource("CapsuleShape3D_6skxa")
+
+[node name="Physical Bone LeftHand" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="9" unique_id=1325534560]
+transform = Transform3D(0, 0.9794073, 0.20189433, 0.62551355, 0.15752064, -0.7641466, -0.7802133, 0.12628764, -0.6126326, 0.061797976, 1.099933, 0.2389552)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.021794539)
+body_offset = Transform3D(0.7802133, -0.12628764, 0.6126326, 0, 0.9794073, 0.20189433, -0.62551355, -0.15752064, 0.7641466, -0.013352044, -0.0044001937, -0.016654223)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone LeftHand" index="0" unique_id=477403997]
+shape = SubResource("CapsuleShape3D_xiua7")
+
+[node name="Physical Bone LeftThumbMetacarpal" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="10" unique_id=756849568]
+transform = Transform3D(0.419512, 0.87820184, 0.22706, 0.68657696, -0.14370076, -0.7127147, -0.59327865, 0.45488653, -0.66323733, 0.054210834, 1.1265906, 0.26161626)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.0140357185)
+body_offset = Transform3D(0.68657696, -0.14370076, -0.7127147, 0, 0.98027325, -0.19764712, 0.72705716, 0.13569996, 0.673033, 0.010003462, 0.0027741194, -0.009446502)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone LeftThumbMetacarpal" index="0" unique_id=1866877844]
+shape = SubResource("CapsuleShape3D_ntkcl")
+
+[node name="Physical Bone LeftIndexProximal" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="11" unique_id=2027800556]
+transform = Transform3D(0, 0.7504628, 0.6609127, 0.96754503, 0.16701157, -0.18964078, -0.2526984, 0.63946277, -0.72610664, 0.0075957775, 1.09893, 0.2955535)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.017923437)
+body_offset = Transform3D(0.2526984, -0.63946277, 0.72610664, 0, 0.7504628, 0.6609127, -0.96754503, -0.16701157, 0.18964078, -0.013014327, -0.011845827, -0.0033990145)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone LeftIndexProximal" index="0" unique_id=456490092]
+shape = SubResource("CapsuleShape3D_dgpkr")
+
+[node name="Physical Bone RightShoulder" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="12" unique_id=1547559455]
+transform = Transform3D(0, -0.4444004, 0.89582825, -0.025568303, 0.89553535, 0.4442551, -0.99967307, -0.022904808, -0.011362564, -0.06680719, 1.3173718, 0.031310547)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.048306376)
+body_offset = Transform3D(0.99967307, 0.022904808, 0.011362564, 0, 0.4444004, -0.89582825, -0.025568303, 0.89553535, 0.4442551, -0.0005488843, 0.043274216, -0.021460354)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone RightShoulder" index="0" unique_id=1134177729]
+shape = SubResource("CapsuleShape3D_7q6ii")
+
+[node name="Physical Bone RightUpperArm" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="13" unique_id=616201085]
+transform = Transform3D(0, -0.9891145, 0.1471475, -0.09608421, 0.14646669, 0.9845381, -0.99537325, -0.014138551, -0.09503828, -0.1253156, 1.1939821, 0.041698758)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.10353014)
+body_offset = Transform3D(-0.99537325, -0.014138551, -0.09503828, 0, 0.9891145, -0.1471475, 0.09608421, -0.14646669, -0.9845381, 0.009839326, 0.015234202, 0.10192937)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone RightUpperArm" index="0" unique_id=83015033]
+shape = SubResource("CapsuleShape3D_kf3jx")
+
+[node name="Physical Bone RightLowerArm" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="14" unique_id=558370519]
+transform = Transform3D(0, -0.9074389, -0.42018408, -0.99996215, -0.0036544905, 0.007892319, -0.008697356, 0.42016816, -0.90740454, -0.09758973, 1.0912459, 0.14431211)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.10224109)
+body_offset = Transform3D(-0.99996215, -0.0036544905, 0.007892319, 0, 0.9074389, 0.42018408, -0.008697356, 0.42016816, -0.90740454, -0.0008069193, -0.042960078, 0.09277403)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone RightLowerArm" index="0" unique_id=549588866]
+shape = SubResource("CapsuleShape3D_gmxgp")
+
+[node name="Physical Bone RightHand" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="15" unique_id=1555158884]
+transform = Transform3D(0, -0.978258, -0.20739152, -0.6579683, 0.15617527, -0.73667294, 0.7530456, 0.13645704, -0.64366275, -0.050109655, 1.1064944, 0.25111446)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.021794522)
+body_offset = Transform3D(0.7530456, 0.13645704, -0.64366275, 0, 0.978258, 0.20739152, 0.6579683, -0.15617527, 0.73667294, 0.014028322, -0.004519999, -0.016055435)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone RightHand" index="0" unique_id=1685422652]
+shape = SubResource("CapsuleShape3D_ankw0")
+
+[node name="Physical Bone RightThumbMetacarpal" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="16" unique_id=393018649]
+transform = Transform3D(0.31490418, -0.50838053, -0.80073065, -0.8379409, 0.24727245, -0.48653004, 0.44534105, 0.8241753, -0.34812567, -0.034350824, 1.1293786, 0.27002898)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.014035721)
+body_offset = Transform3D(0.8379409, -0.24727245, 0.48653004, 0, 0.8914708, 0.45307818, -0.5457611, -0.37965274, 0.74699974, -0.0068288, -0.006359279, -0.0104846805)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone RightThumbMetacarpal" index="0" unique_id=2123031407]
+shape = SubResource("CapsuleShape3D_5kr68")
+
+[node name="Physical Bone RightIndexProximal" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="17" unique_id=344547625]
+transform = Transform3D(0, -0.46621412, -0.88467187, -0.81917244, 0.50740117, -0.26739585, 0.5735473, 0.72469884, -0.38190976, 0.008271009, 1.1048832, 0.30112997)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.017923465)
+body_offset = Transform3D(0.5735473, 0.72469884, -0.38190976, 0, 0.46621412, 0.88467187, 0.81917244, -0.50740117, 0.26739585, 0.0068451464, -0.015856385, -0.0047926605)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone RightIndexProximal" index="0" unique_id=380968687]
+shape = SubResource("CapsuleShape3D_spdk7")
+
+[node name="Physical Bone LeftUpperLeg" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="18" unique_id=783604708]
+transform = Transform3D(0.9993351, 0.034395467, 0.01209192, 0, -0.33165753, 0.94339985, 0.036459055, -0.94277257, -0.33143702, 0.077922404, 0.72667193, 0.07969934)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.18902709)
+body_offset = Transform3D(-0.9993351, -0.034395467, -0.01209192, 0, 0.33165753, -0.94339985, 0.036459055, -0.94277257, -0.33143702, 0.0022857003, 0.17832813, 0.062650576)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone LeftUpperLeg" index="0" unique_id=1689585708]
+shape = SubResource("CapsuleShape3D_dwytc")
+
+[node name="Physical Bone LeftLowerLeg" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="19" unique_id=705857712]
+transform = Transform3D(0.52627534, 0.8484172, 0.0567661, 0, -0.06675897, 0.9977691, 0.8503142, -0.5251013, -0.0351336, 0.063759625, 0.33958218, 0.14970087)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.20922837)
+body_offset = Transform3D(0.52627534, 0.8484172, 0.0567661, 0, 0.06675897, -0.9977691, -0.8503142, 0.5251013, 0.0351336, -0.011877079, 0.2087616, -0.007350946)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone LeftLowerLeg" index="0" unique_id=972280706]
+shape = SubResource("CapsuleShape3D_odxx5")
+
+[node name="Physical Bone LeftFoot" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="20" unique_id=1298962595]
+transform = Transform3D(-0.98991716, -0.118409805, -0.07773806, -0.14164777, 0.82751673, 0.5432789, 0, 0.5488125, -0.8359454, 0.05705899, 0.09464454, 0.21271601)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.06658833)
+body_offset = Transform3D(0.98991716, 0.118409805, 0.07773806, 0, 0.5488125, -0.8359454, -0.14164777, 0.82751673, 0.5432789, -0.0051764473, 0.055664208, -0.036176033)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone LeftFoot" index="0" unique_id=1907619043]
+shape = SubResource("CapsuleShape3D_0vpvf")
+
+[node name="Physical Bone RightUpperLeg" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="21" unique_id=1430026757]
+transform = Transform3D(-0.99999905, 0.0013427256, 9.6311545e-05, 0, -0.07154457, 0.9974374, 0.0013461753, 0.99743646, 0.07154451, -0.0802263, 0.7164572, -0.030572616)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.18902712)
+body_offset = Transform3D(0.99999905, -0.0013427256, -9.6311545e-05, 0, 0.07154457, -0.9974374, 0.0013461753, 0.99743646, 0.07154451, 1.8205494e-05, 0.18854272, -0.013523852)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone RightUpperLeg" index="0" unique_id=915882652]
+shape = SubResource("CapsuleShape3D_gahnw")
+
+[node name="Physical Bone RightLowerLeg" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="22" unique_id=496830639]
+transform = Transform3D(-0.99062127, -0.12565431, -0.053669546, 0, -0.3927918, 0.9196275, -0.1366361, 0.9110026, 0.38910797, -0.069015324, 0.33550233, -0.12550889)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.20922835)
+body_offset = Transform3D(-0.99062127, -0.12565431, -0.053669546, 0, 0.3927918, -0.9196275, 0.1366361, -0.9110026, -0.38910797, 0.011229191, 0.19241214, 0.08141242)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone RightLowerLeg" index="0" unique_id=94051932]
+shape = SubResource("CapsuleShape3D_tgdn2")
+
+[node name="Physical Bone RightFoot" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D" parent_id_path=PackedInt32Array(2012960867) index="23" unique_id=1140513913]
+transform = Transform3D(-0.99365175, 0.069636054, 0.088356964, 0.112499475, 0.61506057, 0.780413, 0, 0.7853988, -0.61899006, -0.06366967, 0.091123804, -0.1657038)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.06658831)
+body_offset = Transform3D(0.99365175, -0.069636054, -0.088356964, 0, 0.7853988, -0.61899006, 0.112499475, 0.61506057, 0.780413, 0.005883541, 0.041217502, -0.051966384)
+
+[node name="CollisionShape3D" parent="Sketchfab_Scene/Sketchfab_model/locom_m_phoneWalking_40f_fbx/Object_2/RootNode/rig_CharRoot/Object_6/GeneralSkeleton/PhysicalBoneSimulator3D/Physical Bone RightFoot" index="0" unique_id=118374075]
+shape = SubResource("CapsuleShape3D_yud0i")

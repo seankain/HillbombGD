@@ -1,6 +1,38 @@
 # Pedestrians
 
-Each chunk has a `HumanNpcSpawner` that keeps up to `MaxActive` pedestrians walking between random places. They wait at the crosswalks for the traffic lights and dash out of the way of the skateboarder.
+Each chunk has a `HumanNpcSpawner` that keeps up to `MaxActive` pedestrians walking between random places. They wait at the crosswalks for the traffic lights and dash out of the way of the skateboarder. There are two bodies, a man and a woman; the colours of skin, hair, eyes and clothes differ from one pedestrian to the next.
+
+![Pedestrians in different colours](images/pedestrians/group.jpg)
+*Four of each body with colours of `pedestrian_palette.tres`. Godot 4.6 .NET, Compatibility renderer, Mesa llvmpipe.*
+
+## Bodies
+
+| Scene in `assets/models/Npcs/` | Model | Height | Triangles | Clothes |
+|---|---|---|---|---|
+| `HumanNpc.tscn` | `pedestrian_male.glb` | 1.80 m | 3154 | hooded sweatshirt over a T-shirt, trousers, sneakers |
+| `HumanNpcFemale.tscn` | `pedestrian_female.glb` | 1.68 m | 2948 | short open jacket over a top, trousers, sneakers |
+
+`HumanNpcSpawner.HumanNpcScenes` lists the scenes. The pool holds as many of one as of another.
+
+Meshy generated the shapes, `tools/bake_pedestrian.py` weighted them to the bones, and `tools/fit_pedestrian.gd` put them into the scenes. Both have the same bones, clips, ragdoll joints and script: `HumanNpcFemale.tscn` inherits `HumanNpc.tscn` and overrides only the mesh, the lengths of the bones, the capsules of the ragdoll and the `motion_scale` of the skeleton. The clips turn the bones, and the motion scale adapts the height of the hips, so they fit both.
+
+## Colours
+
+The models have no colours. `pedestrian_paint.gdshader` gives each part the colour of an instance parameter, so all pedestrians share the material `toon_pedestrian.tres`:
+
+| Parameter | Part | List in `pedestrian_palette.tres` |
+|---|---|---|
+| `skin` | face, ears, neck, hands | `Skins`, 7 |
+| `hair` | hair; the eyebrows, 0.7 times as bright | `Hairs`, 12 |
+| `eyes` | irises | `Eyes`, 7 |
+| `top` | sweatshirt or jacket | `Tops`, 12 |
+| `shirt` | what the top leaves open at the neck and in front | `Shirts`, 7 |
+| `trousers` | trousers | `Trousers`, 9 |
+| `shoes` | sneakers; their soles are always white | `Shoes`, 7 |
+
+`HumanNpcSpawner` draws the colours from its `Palette` when it creates a pedestrian, each independently of the others, and `MobileNpc.Paint` sets them. Each colour of a list is equally likely; one that is listed twice is twice as likely. To change the range, edit the lists. A pedestrian keeps its colours as long as the spawner exists, because a crash replay records where the pedestrians were but not their colours.
+
+`UV2.x` of the models holds the part, in the order of `PARTS` in `bake_pedestrian.py`, and `UV` the place on the face. `pedestrian_faces.png` holds the eyes, eyebrows and mouth as masks, one per channel; `tools/draw_pedestrian_faces.py` draws them.
 
 ## States
 
@@ -62,7 +94,40 @@ The hidden planes below `HumanNpcSpawner/NavigationRegion3D` outline the area: t
 
 ## Clips
 
-The model comes with `WalkPhone` only. `tools/bake_pedestrian_animations.gd` poses the others and writes them to `assets/models/Npcs`. In `WalkPhone` the soles are 0.062 m above the origin; `HumanNpc.tscn` lowers the model by 0.07 m, which includes the gap below the capsule.
+`WalkPhone` comes from the model that the pedestrians had before, `male_phone_walking_40_frames_loop.glb`; so do the bones and their names. `tools/bake_pedestrian_animations.gd` poses the others and writes them to `assets/models/Npcs`. `HumanNpc.tscn` lowers the model by 0.07 m, and `fit_pedestrian.gd` chooses the motion scale so that the soles are on the ground in `StandPhone`. Lowest vertex over the ground:
+
+| Clip | Man | Woman |
+|---|---|---|
+| `WalkPhone` | 0.2 to 1.4 cm | 0.8 to 2.0 cm |
+| `StandPhone` | 0.0 cm | 0.0 cm |
+| `PanicRun`, off the ground between the steps | -0.4 to 7.3 cm | -0.4 to 8.0 cm |
+| `PanicStand` | 0.1 cm | -0.1 cm |
+
+## Another body
+
+1. Generate an image with Meshy (`nano-banana-2-1`, pose `a-pose`, 4 credits) from this prompt, with the person in place of `<person>` and the clothes in place of `<clothes>`:
+
+   > Low-poly 3D video game character base model in the style of a cel-shaded anime game, like The Legend of Zelda: Breath of the Wild. Clean simple shapes with large smooth planes, few polygons, flat unlit solid colours, no outlines. `<person>` Every part has ONE solid flat colour with sharp borders between the parts: all skin (face, ears, neck, hands) is light peach (#F2C9A8); hair is solid violet (#8A3FD1); `<clothes>` The face is a smooth blank anime face with a small nose, NO eyes, NO eyebrows, NO mouth. No textures, no gradients, no shading, no folds drawn on, no logos, no text, no props, no bag, no jewellery. Full body from head to shoes, strict front view, symmetrical A-pose with straight arms 45 degrees away from the body, hands open and relaxed, legs straight and slightly apart, centred on a plain white background, no ground shadow.
+
+   | | `<person>` | `<clothes>` |
+   |---|---|---|
+   | Man | An adult man, about 30 years old, 7 heads tall, natural athletic build with broad shoulders. | short tousled hair in a few large chunky strands; long-sleeved hooded sweatshirt is solid red (#E02020), the collar of the T-shirt below it is solid orange (#FF9A1F); straight long trousers are solid green (#22A63A); low sneakers are solid blue (#1F55E0) with white soles. |
+   | Woman | An adult woman, about 30 years old, 7 heads tall, natural slim build. | chin-length bob with a fringe in a few large chunky strands; short open jacket with long sleeves, ending at the waist, is solid red (#E02020), the plain top below it, closed up to the collarbones, is solid orange (#FF9A1F); long high-waisted trousers with a straight leg are solid green (#22A63A); low sneakers are solid blue (#1F55E0) with white soles. |
+
+2. Turn the image into a model (15 credits): model type `smart-topology`, geometry `meshy-t2.5`, texture `meshy-n1`, 3000 triangles, pose `a-pose`.
+3. Name the body and enter it in the scripts: its height, the places of its joints in the A-pose and the middle of its face in `HEIGHTS`, `JOINTS` and `FACES` of `bake_pedestrian.py`, its model and new ids in `MODELS` of `fit_pedestrian.gd`. `FACES` also chooses one of the two faces in the texture.
+4. For a new scene, inherit one from `HumanNpc.tscn`. Then bake the model and fit the rig:
+
+   ```bash
+   pip install bpy
+   python tools/bake_pedestrian.py meshy.glb assets/models/Npcs/pedestrian_male.glb male
+   godot --headless --path . --import
+   godot --headless --path . -s res://tools/fit_pedestrian.gd
+   ```
+
+5. Add the scene to `HumanNpcScenes` in `HillChunk.tscn`.
+
+The script tells the parts apart by the colours of the prompt. Change them only together with `classify` in `bake_pedestrian.py`.
 
 ## Tuning
 
@@ -76,6 +141,8 @@ The model comes with `WalkPhone` only. `tools/bake_pedestrian_animations.gd` pos
 | `Speed`, `Acceleration`, `SafeDistance` | 4.5 m/s, 10 m/s², 2.5 m | Dodge | The dash |
 | `BriskWalk`, `Reserve` | 2.4 m/s, 1.0 s | CrossingPace | How late they still set out, and how early they arrive |
 | `MaxActive`, `PoolSize` | 5, 8 | HumanNpcSpawner | Pedestrians per chunk |
+| `HumanNpcScenes`, `Palette` | both bodies, `pedestrian_palette.tres` | HumanNpcSpawner | What they look like, see [Colours](#colours) |
+| `RunClipSpeed` | 3.7 m/s | MobileNpc | Running speed at which the feet do not slide |
 
 ## Verification
 
@@ -89,20 +156,25 @@ godot --headless --path . --fixed-fps 60 -s res://tools/pedestrian_check.gd -- p
 godot --headless --path . --fixed-fps 60 -s res://tools/pedestrian_check.gd -- panic calm
 ```
 
+Runs with the same seed differ, and three of its checks fail now and then by chance: "did not walk on", if the chunk of a panicking pedestrian is recycled during the run; "hit while waiting: 0", if the board met nobody who waited; and "stood up when reused, 1 did not", if the pedestrian is upright but slower than 1 m/s in the first second.
+
 `tools/knockdown_check.gd` lets the skateboarder, a car, a recycling bin and a ball run into a pedestrian on an empty street, and the pedestrian walk into a standing car and bin:
 
 ```bash
 godot --headless --path . --fixed-fps 60 -s res://tools/knockdown_check.gd
 ```
 
-| Hit | Speed of the pedestrian after it |
-|---|---|
-| Skateboarder at 4.4 m/s, no crash | 1.6 m/s |
-| Skateboarder at 10.9 m/s, crash; 0.4 m beside the middle | 3.9 m/s; 3.6 m/s |
-| Car at 7.8 m/s; at 17.2 m/s | 8.5 m/s; 18.5 m/s; lies 5.0 m and 17.2 m farther on |
-| Recycling bin at 7.3 m/s | 2.3 m/s |
-| Ball of 10 kg at 11.8 m/s | 1.6 m/s |
-| Walking into a standing car or bin; bin of less than 1 m/s | stays up |
+It uses `HumanNpc.tscn`; for the woman, enter `HumanNpcFemale.tscn` in the script.
+
+| Hit | Speed of the man after it | Of the woman |
+|---|---|---|
+| Skateboarder at 4.5 m/s, no crash | 1.6 m/s | 1.4 m/s |
+| Skateboarder at 10.9 m/s, crash; 0.4 m beside the middle | 4.0 m/s; 3.2 m/s | 3.4 m/s; 2.8 m/s |
+| `NpcCar` at 7.6 m/s; woman at 7.4 m/s | 4.5 m/s; lies 2.5 m farther on | 3.7 m/s; 2.1 m |
+| `NpcCar` 1 m beside the middle at 13.7 m/s; woman at 17.0 m/s | 8.1 m/s; lies 5.8 m farther on | 8.5 m/s; 7.0 m |
+| Recycling bin at 7.3 m/s | 2.3 m/s | 2.2 m/s |
+| Ball of 10 kg at 11.8 m/s | 1.6 m/s | 1.6 m/s |
+| Walking into a standing car or bin; bin of less than 1 m/s | stays up | stays up |
 
 | Case | Result |
 |---|---|
@@ -117,3 +189,4 @@ godot --headless --path . --fixed-fps 60 -s res://tools/knockdown_check.gd
 - Cars do not brake for pedestrians.
 - Pedestrians do not react to the ragdoll of a crashed rider.
 - They pass through each other.
+- Each body has one hairstyle and one set of clothes; only the colours change.

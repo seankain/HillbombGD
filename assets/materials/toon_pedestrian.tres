@@ -1,15 +1,13 @@
 [gd_resource type="ShaderMaterial" format=3 uid="uid://bw6atk6ccm3yh"]
 
-[ext_resource type="Shader" uid="uid://b8bj785xjuemb" path="res://assets/materials/toon.gdshader" id="1_toon"]
-[ext_resource type="Texture2D" uid="uid://bd6481bsaosjy" path="res://assets/models/Npcs/male_phone_walking_40_frames_loop_0.png" id="2_albedo"]
+[ext_resource type="Shader" uid="uid://cysorjlqeyvlh" path="res://assets/materials/pedestrian_paint.gdshader" id="1_paint"]
+[ext_resource type="Texture2D" uid="uid://dkh6plnv81rbv" path="res://assets/models/Npcs/pedestrian_faces.png" id="2_faces"]
 
 [resource]
 resource_name = "toon_pedestrian"
 render_priority = 0
-shader = ExtResource("1_toon")
-shader_parameter/albedo_texture = ExtResource("2_albedo")
-shader_parameter/roughness = 0.9
-shader_parameter/specular = 0.5
+shader = ExtResource("1_paint")
+shader_parameter/faces = ExtResource("2_faces")
 shader_parameter/half_tone = 1.0
 shader_parameter/edge_softness = 0.04
 shader_parameter/rim_strength = 1.0

@@ -25,9 +25,9 @@ const CLIPS := {
 	"PanicStand": [0.6, "uid://b137srcxcrera"],
 }
 
-## Height of the soles over the origin of the skeleton in WALK, m. HumanNpc.tscn lowers the model by as
-## much, so that the feet touch the ground.
-const GROUND := 0.062
+## Height of the soles over the origin of the skeleton, m, as SOLES in fit_pedestrian.gd. HumanNpc.tscn
+## lowers the model, so that the feet touch the ground.
+const GROUND := 0.061
 
 const ROOT_BONE := "bip_01" # carries the hips
 const SIDES := ["Left", "Right"]
@@ -89,7 +89,8 @@ func bake(clip: String, length: float, id: String) -> void:
 				rotation = -rotation
 			last[bone] = rotation
 			animation.rotation_track_insert_key(tracks[bone], time, rotation)
-		animation.position_track_insert_key(hips, time, skeleton.get_bone_pose_position(skeleton.find_bone(ROOT_BONE)))
+		# The player multiplies positions by the motion scale.
+		animation.position_track_insert_key(hips, time, skeleton.get_bone_pose_position(skeleton.find_bone(ROOT_BONE)) / skeleton.motion_scale)
 	animation.optimize(0.002, 0.002)
 
 	var path := FOLDER + clip + ".tres"
@@ -241,7 +242,7 @@ func apply(animation: Animation, time: float) -> void:
 			Animation.TYPE_ROTATION_3D:
 				skeleton.set_bone_pose_rotation(bone, animation.rotation_track_interpolate(track, time))
 			Animation.TYPE_POSITION_3D:
-				skeleton.set_bone_pose_position(bone, animation.position_track_interpolate(track, time))
+				skeleton.set_bone_pose_position(bone, animation.position_track_interpolate(track, time) * skeleton.motion_scale)
 
 
 func bone_of(animation: Animation, track: int) -> String:

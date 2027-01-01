@@ -22,7 +22,8 @@ The level is drawn with flat, hard-edged tones of light and no outlines, in the 
 | `toon_recycling_bin.tres` | recycling bin, with the texture of its model |
 | `toon_trash_bin.tres` | trash bin: the same model with a blue texture (see [obstacles.md](obstacles.md#trash-bin)) |
 | `toon_streetlight.tres` | streetlight, with the texture of its model |
-| `toon_rider.tres`, `toon_pedestrian.tres` | characters: two tones and a rim |
+| `toon_rider.tres` | skateboarder: two tones and a rim |
+| `pedestrian_paint.gdshader`, `toon_pedestrian.tres` | pedestrians, lit like the skateboarder, each with colours of their own (see [pedestrians.md](pedestrians.md#colours)) |
 | `house_fire_escape.tres` | fire escapes |
 
 The rail and the red kerb have materials of their own in `Railing.tscn` and `grind_path.tscn`.
