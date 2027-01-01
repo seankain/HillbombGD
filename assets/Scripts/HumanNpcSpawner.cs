@@ -9,14 +9,25 @@ using HillBomb3d.Pedestrians;
 /// owning <see cref="HillChunk"/>.
 ///
 /// The spawner is self driving: drop it under a HillChunk, assign the
-/// HumanNpc scene and (optionally) the NavigationRegion3D nodes to roam. If no
+/// HumanNpc scenes and (optionally) the NavigationRegion3D nodes to roam. If no
 /// regions are assigned it discovers every NavigationRegion3D beneath the
 /// parent chunk automatically.
 /// </summary>
 public partial class HumanNpcSpawner : Node3D
 {
+	/// <summary>
+	/// The bodies of the pedestrians: scenes with a <see cref="MobileNpc"/> at the root. The pool holds
+	/// as many of one as of another.
+	/// </summary>
 	[Export]
-	public PackedScene HumanNpcScene;
+	public PackedScene[] HumanNpcScenes = [];
+
+	/// <summary>
+	/// Colours of the pedestrians. One keeps its colours while the spawner exists: a crash replay
+	/// records where it was, but not what it looked like. Without a palette all look alike.
+	/// </summary>
+	[Export]
+	public PedestrianPalette Palette;
 
 	/// <summary>Total number of NPC instances kept alive in the pool.</summary>
 	[Export]
@@ -71,16 +82,21 @@ public partial class HumanNpcSpawner : Node3D
 
 		CollectRegions();
 
-		if (HumanNpcScene == null)
+		if (HumanNpcScenes.Length == 0)
 		{
-			GD.PrintErr("HumanNpcSpawner: HumanNpcScene is not assigned; no NPCs will spawn.");
+			GD.PrintErr("HumanNpcSpawner: HumanNpcScenes is empty; no NPCs will spawn.");
 			return;
 		}
 
 		for (int i = 0; i < PoolSize; i++)
 		{
-			var npc = HumanNpcScene.Instantiate<MobileNpc>();
+			var npc = HumanNpcScenes[i % HumanNpcScenes.Length].Instantiate<MobileNpc>();
 			AddChild(npc);
+			if (Palette != null)
+			{
+				npc.Paint(Palette.Draw(_rng));
+			}
+
 			npc.AddToGroup("MovableObstacles");
 			npc.Crosswalks = Crosswalks;
 

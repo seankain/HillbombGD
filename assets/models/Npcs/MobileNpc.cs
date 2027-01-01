@@ -40,6 +40,10 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 	[Export]
 	public PhysicalBoneSimulator3D boneSimulator;
 
+	/// <summary>The skinned mesh, with a material of pedestrian_paint.gdshader.</summary>
+	[Export]
+	public MeshInstance3D Body;
+
 	/// <summary>
 	/// Distance above a navigation point at which the downward ground probe
 	/// starts. Navigation mesh points sit above the walkable collision
@@ -72,7 +76,7 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 
 	/// <summary>Running speed at which the feet of the clip "PanicRun" do not slide, m/s.</summary>
 	[Export]
-	public float RunClipSpeed = 3.9f;
+	public float RunClipSpeed = 3.7f;
 
 	/// <summary>Mass of the pedestrian, kg. The bodies of the ragdoll share it equally.</summary>
 	[Export]
@@ -173,6 +177,19 @@ public partial class MobileNpc : CharacterBody3D, IObstacleType
 
 		PlayClip("WalkPhone");
     }
+
+	/// <summary>Gives the pedestrian's skin, hair, eyes and clothes their colours.</summary>
+	public void Paint(PedestrianColors colors)
+	{
+		// The instance parameters of pedestrian_paint.gdshader.
+		Body.SetInstanceShaderParameter("skin", colors.Skin);
+		Body.SetInstanceShaderParameter("hair", colors.Hair);
+		Body.SetInstanceShaderParameter("eyes", colors.Eyes);
+		Body.SetInstanceShaderParameter("top", colors.Top);
+		Body.SetInstanceShaderParameter("shirt", colors.Shirt);
+		Body.SetInstanceShaderParameter("trousers", colors.Trousers);
+		Body.SetInstanceShaderParameter("shoes", colors.Shoes);
+	}
 
 	/// <summary>Activates a pooled NPC at the given spot with the given speed.</summary>
 	public void Activate(Vector3 spawnPosition, float speed)
