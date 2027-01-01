@@ -1,0 +1,275 @@
+[gd_scene format=3 uid="uid://dlco2r6qum3l2"]
+
+[ext_resource type="Script" uid="uid://bwyw0l4tk4wym" path="res://assets/Scripts/Menu/MainMenu.cs" id="1_menu"]
+[ext_resource type="Script" uid="uid://b04pbdfxfb87n" path="res://assets/Scripts/ChunkCycler.cs" id="2_cycler"]
+[ext_resource type="PackedScene" uid="uid://dmiepdhvmkek4" path="res://assets/Scenes/HillChunk.tscn" id="3_chunk"]
+[ext_resource type="Shader" uid="uid://p35a72iaw54u" path="res://assets/materials/hdri_sky.gdshader" id="8_hdsky"]
+[ext_resource type="Texture2D" uid="uid://b5pdfqh7wt0q1" path="res://assets/thirdparty/sky_23_relit.exr" id="9_skyex"]
+[ext_resource type="Shader" uid="uid://dvyb0iulrdjdg" path="res://assets/materials/cartoonwater.gdshader" id="4_guno6"]
+[ext_resource type="Script" uid="uid://pg56adpv6qbo" path="res://assets/Scripts/TrafficPool.cs" id="6_do663"]
+[ext_resource type="PackedScene" uid="uid://bnkgpyjloynji" path="res://assets/Scenes/NpcCar.tscn" id="7_htp6r"]
+[ext_resource type="PackedScene" uid="uid://h0a3jmhyhc48" path="res://assets/Scenes/NpcSedan.tscn" id="14_sedan"]
+[ext_resource type="PackedScene" uid="uid://dcpnbktgs4dmx" path="res://assets/Scenes/NpcCrossover.tscn" id="15_crossover"]
+[ext_resource type="PackedScene" uid="uid://cnof2cxxxco5v" path="res://assets/Scenes/NpcCargoVan.tscn" id="16_van"]
+[ext_resource type="PackedScene" uid="uid://6gmnglv28813" path="res://assets/Scenes/NpcPickup.tscn" id="17_pickup"]
+[ext_resource type="ColorPalette" uid="uid://4kop5tseomq2" path="res://assets/materials/vehicle_paints.tres" id="21_paints"]
+[ext_resource type="Script" uid="uid://d1dd1cmams0aw" path="res://assets/Scripts/Obstacles/ObstaclePool.cs" id="10_obpool"]
+[ext_resource type="PackedScene" uid="uid://clt0xxofjxbwi" path="res://assets/models/Environment/Obstacles/RecyclingBin.tscn" id="11_bin"]
+[ext_resource type="PackedScene" uid="uid://b75wkpmgeho8" path="res://assets/models/Environment/Obstacles/TrashBin.tscn" id="18_trash"]
+[ext_resource type="PackedScene" uid="uid://djfnkc0x1vu8j" path="res://assets/models/Environment/Obstacles/TrafficCone.tscn" id="19_cone"]
+[ext_resource type="PackedScene" uid="uid://bv8mtbblj1qis" path="res://assets/models/Environment/Obstacles/ConstructionDrum.tscn" id="20_drum"]
+[ext_resource type="PackedScene" uid="uid://ejifyq40pslc" path="res://assets/models/Environment/Obstacles/StreetLight.tscn" id="12_lamp"]
+[ext_resource type="PackedScene" uid="uid://bymc4e6ft43ia" path="res://assets/models/Environment/Obstacles/tree1.tscn" id="13_tree"]
+[ext_resource type="Script" uid="uid://bymknutoeni4d" path="res://assets/Scripts/Menu/MenuStoop.cs" id="22_stoop"]
+[ext_resource type="PackedScene" uid="uid://dekmofsgbt3k8" path="res://assets/models/Character/hilldude_v4.fbx" id="23_rider"]
+[ext_resource type="AnimationLibrary" uid="uid://cbbofim2s0ccl" path="res://assets/models/Character/HillDudeV4AnimationLibrary.tres" id="24_clips"]
+[ext_resource type="PackedScene" uid="uid://blfbgnlhkkf1f" path="res://assets/models/Character/skateboard_deck.glb" id="25_board"]
+[ext_resource type="Script" uid="uid://d0v3fw3rmhky6" path="res://assets/Scripts/Menu/OptionsMenu.cs" id="26_options"]
+[ext_resource type="PackedScene" uid="uid://bp8mya8070cfg" path="res://assets/Scenes/SpinningWheel.tscn" id="27_wheel"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_sky"]
+shader = ExtResource("8_hdsky")
+shader_parameter/panorama = ExtResource("9_skyex")
+
+[sub_resource type="Sky" id="Sky_menu"]
+sky_material = SubResource("ShaderMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_menu"]
+background_mode = 2
+sky = SubResource("Sky_menu")
+ambient_light_color = Color(0.78, 0.86, 1, 1)
+ambient_light_sky_contribution = 0.0
+ambient_light_energy = 0.6
+reflected_light_source = 2
+glow_enabled = true
+glow_intensity = 1.0
+glow_strength = 1.25
+glow_bloom = 0.03
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.6, 0.8, 0.98, 1)
+fog_density = 0.6
+fog_sky_affect = 0.0
+fog_depth_curve = 0.9
+fog_depth_begin = 30.0
+fog_depth_end = 420.0
+volumetric_fog_density = 0.5026
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_water"]
+render_priority = 0
+shader = ExtResource("4_guno6")
+shader_parameter/time_speed = 1.0
+shader_parameter/surface_speed = 1.0
+shader_parameter/spin = 0.0
+shader_parameter/brightness = 0.6
+shader_parameter/color_intensity = 0.0
+shader_parameter/horizontal_frequency = 2.0
+shader_parameter/vertical_frequency = 2.0
+shader_parameter/size = 3.0
+shader_parameter/banding_bias = 0.6
+shader_parameter/wave_height = 0.5
+shader_parameter/texture_height = 0.5
+shader_parameter/color1 = Color(0.59, 0.761, 1, 1)
+shader_parameter/color2 = Color(0.274, 0.474, 0.98, 1)
+shader_parameter/color3 = Color(0.059, 0.389, 0.85, 1)
+shader_parameter/color4 = Color(0, 0.267, 1, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_water"]
+size = Vector2(8000, 8000)
+
+[sub_resource type="FontVariation" id="FontVariation_menu"]
+variation_embolden = 0.9
+variation_transform = Transform2D(1, 0.2, 0, 1, 0, 0)
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_entry"]
+content_margin_left = 22.0
+content_margin_top = 2.0
+content_margin_right = 30.0
+content_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_focus"]
+content_margin_left = 22.0
+content_margin_top = 2.0
+content_margin_right = 30.0
+content_margin_bottom = 2.0
+bg_color = Color(1, 0.8, 0.1, 1)
+skew = Vector2(0.2, 0)
+
+[sub_resource type="Theme" id="Theme_menu"]
+default_font = SubResource("FontVariation_menu")
+default_font_size = 36
+Button/colors/font_color = Color(1, 1, 1, 1)
+Button/colors/font_focus_color = Color(1, 1, 1, 1)
+Button/colors/font_hover_color = Color(1, 1, 1, 1)
+Button/colors/font_hover_pressed_color = Color(1, 1, 1, 1)
+Button/colors/font_outline_color = Color(0.1, 0.1, 0.12, 1)
+Button/colors/font_pressed_color = Color(1, 1, 1, 1)
+Button/constants/outline_size = 10
+Button/styles/focus = SubResource("StyleBoxFlat_focus")
+Button/styles/hover = SubResource("StyleBoxEmpty_entry")
+Button/styles/normal = SubResource("StyleBoxEmpty_entry")
+Button/styles/pressed = SubResource("StyleBoxEmpty_entry")
+
+[node name="MainMenu" type="Node3D" unique_id=728845866 node_paths=PackedStringArray("Street", "Stoop", "Entries", "Start", "Options", "Exit", "OptionsMenu")]
+script = ExtResource("1_menu")
+Street = NodePath("HillChunks")
+Stoop = NodePath("Stoop")
+LevelScene = "res://assets/Scenes/level.tscn"
+Entries = NodePath("Canvas/Menu/Entries")
+Start = NodePath("Canvas/Menu/Entries/Start")
+Options = NodePath("Canvas/Menu/Entries/Options")
+Exit = NodePath("Canvas/Menu/Entries/Exit")
+OptionsMenu = NodePath("Canvas/Menu/OptionsMenu")
+
+[node name="HillChunks" type="Node3D" parent="." unique_id=2065175506 node_paths=PackedStringArray("TrafficPool", "ObstaclePool")]
+script = ExtResource("2_cycler")
+TrafficPool = NodePath("../TrafficPool")
+ObstaclePool = NodePath("../ObstaclePool")
+
+[node name="HillChunk" parent="HillChunks" unique_id=1248239950 instance=ExtResource("3_chunk")]
+
+[node name="HillChunk2" parent="HillChunks" unique_id=1172090811 instance=ExtResource("3_chunk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -29.245, 123.68)
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1470302632]
+environment = SubResource("Environment_menu")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=131638627]
+transform = Transform3D(0.90644616, -0.28258824, 0.31384602, 0, 0.74314487, 0.6691306, -0.4223215, -0.6065309, 0.67362076, 0, 20, 0)
+light_color = Color(1, 0.92, 0.76, 1)
+light_energy = 0.2
+light_specular = 0.2
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 160.0
+
+[node name="Water" type="MeshInstance3D" parent="." unique_id=1509358205]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, -108, 0)
+material_override = SubResource("ShaderMaterial_water")
+mesh = SubResource("QuadMesh_water")
+
+[node name="TrafficPool" type="Node3D" parent="." unique_id=1777385390]
+script = ExtResource("6_do663")
+NpcCarScenes = Array[PackedScene]([ExtResource("7_htp6r"), ExtResource("14_sedan"), ExtResource("15_crossover"), ExtResource("16_van"), ExtResource("17_pickup")])
+Paints = ExtResource("21_paints")
+
+[node name="ObstaclePool" type="Node3D" parent="." unique_id=1986481759]
+script = ExtResource("10_obpool")
+ObstacleScenes = [ExtResource("11_bin"), ExtResource("18_trash"), ExtResource("19_cone"), ExtResource("20_drum"), ExtResource("12_lamp"), ExtResource("13_tree")]
+
+[node name="Stoop" type="Node3D" parent="." unique_id=512536732 node_paths=PackedStringArray("Buildings")]
+script = ExtResource("22_stoop")
+Buildings = NodePath("../HillChunks/HillChunk/Buildings")
+
+[node name="Rider" parent="Stoop" unique_id=585782267 instance=ExtResource("23_rider")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, -0.3836, 0.93)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Stoop" unique_id=260452249]
+root_node = NodePath("../Rider")
+libraries/ = ExtResource("24_clips")
+autoplay = "Sit"
+
+[node name="Skateboard" parent="Stoop" unique_id=1410210981 instance=ExtResource("25_board")]
+transform = Transform3D(0, 0, 0.41, 0, 0.41, 0, -0.41, 0, 0, -0.18, 0.0915, 0.57)
+
+[node name="Camera3D" type="Camera3D" parent="Stoop" unique_id=781490712]
+transform = Transform3D(-0.164993, -0.180499, 0.969638, 0, 0.983112, 0.183007, -0.986295, 0.0301949, -0.162206, 3.3, 1.45, 1.8)
+keep_aspect = 0
+current = true
+fov = 72.7
+
+[node name="Canvas" type="CanvasLayer" parent="." unique_id=1231863063]
+
+[node name="Menu" type="Control" parent="Canvas" unique_id=2013346632]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = SubResource("Theme_menu")
+
+[node name="Title" type="Label" parent="Canvas/Menu" unique_id=1952606758]
+layout_mode = 0
+offset_left = 52.0
+offset_top = 28.0
+offset_right = 620.0
+offset_bottom = 148.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.1, 0.1, 0.12, 1)
+theme_override_constants/outline_size = 20
+theme_override_font_sizes/font_size = 84
+text = "HILLBOMB 3D"
+
+[node name="Entries" type="VBoxContainer" parent="Canvas/Menu" unique_id=24871698]
+layout_mode = 0
+offset_left = 40.0
+offset_top = 168.0
+offset_right = 400.0
+offset_bottom = 400.0
+
+[node name="Start" type="Button" parent="Canvas/Menu/Entries" unique_id=2030638467]
+custom_minimum_size = Vector2(230, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+text = "Start"
+alignment = 0
+
+[node name="Options" type="Button" parent="Canvas/Menu/Entries" unique_id=1883240434]
+custom_minimum_size = Vector2(230, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+text = "Options"
+alignment = 0
+
+[node name="Exit" type="Button" parent="Canvas/Menu/Entries" unique_id=1651724209]
+custom_minimum_size = Vector2(230, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+text = "Exit"
+alignment = 0
+
+[node name="OptionsMenu" type="VBoxContainer" parent="Canvas/Menu" unique_id=1697393 node_paths=PackedStringArray("Fullscreen", "VSync", "AntiAliasing", "Back")]
+visible = false
+layout_mode = 0
+offset_left = 40.0
+offset_top = 168.0
+offset_right = 400.0
+offset_bottom = 400.0
+script = ExtResource("26_options")
+Fullscreen = NodePath("Fullscreen")
+VSync = NodePath("VSync")
+AntiAliasing = NodePath("AntiAliasing")
+Back = NodePath("Back")
+
+[node name="Fullscreen" type="Button" parent="Canvas/Menu/OptionsMenu" unique_id=816517921]
+layout_mode = 2
+text = "Fullscreen: Off"
+alignment = 0
+
+[node name="VSync" type="Button" parent="Canvas/Menu/OptionsMenu" unique_id=385865788]
+layout_mode = 2
+text = "VSync: On"
+alignment = 0
+
+[node name="AntiAliasing" type="Button" parent="Canvas/Menu/OptionsMenu" unique_id=61994539]
+layout_mode = 2
+text = "Anti-aliasing: Off"
+alignment = 0
+
+[node name="Back" type="Button" parent="Canvas/Menu/OptionsMenu" unique_id=247289924]
+layout_mode = 2
+text = "Back"
+alignment = 0
+
+[node name="Wheel" parent="Canvas/Menu" unique_id=1753986364 instance=ExtResource("27_wheel")]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 52.0
+offset_top = -228.0
+offset_right = 252.0
+offset_bottom = -28.0
+grow_vertical = 0

@@ -101,7 +101,7 @@ In the traffic a vehicle is 1/0.7 as large as a parked one, which has its real s
 To add one:
 
 1. Create a scene like `NpcSedan.tscn`. Turn the model so that its front points to −Z, scale it by 1.4286 and shift it until its front axle is above the origin. Give its body, the node `Car`, the material `toon_traffic_car.tres`. The collision shapes are children of the root, reach 0.1 m below the road and do not stand out of the model.
-2. Add the scene to `NpcCarScenes`.
+2. Add the scene to `NpcCarScenes` in `level.tscn` and in `MainMenu.tscn`.
 3. Run `tools/traffic_check.gd`. It prints the measures of the vehicle and fails if `FrontLength`, `RearLength`, `Wheelbase` or `Width` differ from them by 0.05 m or more.
 
 ### TrafficSimulator (`assets/Scripts/TrafficSimulator.cs`)

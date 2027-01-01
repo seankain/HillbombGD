@@ -111,7 +111,10 @@ public partial class ChunkCycler : Node3D
 			_waterPlaneOffset = WaterPlane.GlobalPosition - Player.GlobalPosition;
 		}
 
-		playerController.PlayerRespawned += ChunkCycler_PlayerRespawned;
+		if (playerController != null)
+		{
+			playerController.PlayerRespawned += ChunkCycler_PlayerRespawned;
+		}
 
 		_trafficSimulator = new TrafficSimulator();
 		AddChild(_trafficSimulator);

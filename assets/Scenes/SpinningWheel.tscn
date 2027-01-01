@@ -1,0 +1,44 @@
+[gd_scene format=3 uid="uid://bp8mya8070cfg"]
+
+[ext_resource type="Script" uid="uid://vbai5aotlmmu" path="res://assets/Scripts/Menu/SpinningWheel.cs" id="1_script"]
+[ext_resource type="Material" uid="uid://4e7esdgk5lwd" path="res://assets/materials/skateboard_wheel.tres" id="2_surface"]
+[ext_resource type="PackedScene" uid="uid://dw8g3kp4ugg7k" path="res://assets/models/skateboard_wheel.fbx" id="3_wheel"]
+
+[sub_resource type="CanvasItemMaterial" id="CanvasItemMaterial_premultiplied"]
+blend_mode = 4
+
+[sub_resource type="Environment" id="Environment_wheel"]
+ambient_light_source = 2
+ambient_light_color = Color(0.78, 0.86, 1, 1)
+ambient_light_energy = 0.5
+
+[node name="SpinningWheel" type="TextureRect" unique_id=2058914478 node_paths=PackedStringArray("View", "Wheel")]
+material = SubResource("CanvasItemMaterial_premultiplied")
+custom_minimum_size = Vector2(200, 200)
+mouse_default_cursor_shape = 2
+expand_mode = 1
+script = ExtResource("1_script")
+View = NodePath("View")
+Wheel = NodePath("View/Pose/Wheel")
+Surface = ExtResource("2_surface")
+
+[node name="View" type="SubViewport" parent="." unique_id=605658265]
+own_world_3d = true
+transparent_bg = true
+msaa_3d = 2
+size = Vector2i(200, 200)
+
+[node name="Camera3D" type="Camera3D" parent="View" unique_id=204466263]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 7.6)
+environment = SubResource("Environment_wheel")
+fov = 19.6
+
+[node name="Light" type="DirectionalLight3D" parent="View" unique_id=277903961]
+transform = Transform3D(0.819152, 0.368688, -0.439385, 0, 0.766044, 0.642788, 0.573576, -0.526541, 0.627507, 0, 0, 0)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 0.85
+
+[node name="Pose" type="Node3D" parent="View" unique_id=328570745]
+transform = Transform3D(0.422618, 0, -0.906308, 0.188432, 0.978148, 0.0878673, 0.886503, -0.207912, 0.413383, 0, 0, 0)
+
+[node name="Wheel" parent="View/Pose" unique_id=1618290594 instance=ExtResource("3_wheel")]

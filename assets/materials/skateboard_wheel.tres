@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://4e7esdgk5lwd"]
+
+[ext_resource type="Shader" uid="uid://cnkhpdpmxqf1m" path="res://assets/materials/skateboard_wheel.gdshader" id="1_wheel"]
+
+[resource]
+resource_name = "skateboard_wheel"
+render_priority = 0
+shader = ExtResource("1_wheel")
+shader_parameter/highlight_strength = 0.8
+shader_parameter/highlight_size = 0.03

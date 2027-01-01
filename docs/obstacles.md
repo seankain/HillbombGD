@@ -227,7 +227,7 @@ After a hit at less than 6 m/s in the middle of a post or trunk, the board stand
 1. Create a scene like `RecyclingBin.tscn`: the root is a `RigidBody3D` with the script `MovableObstacle.cs`, its origin on the ground below the model, the front toward +Z.
 2. Set the mass, the centre of mass, a physics material and one convex collision shape; the collision layer 2 and the mask 1, 2 and 5. Keep the shape simple, without thin edges: a slender post whose shape ended in an edge sank through the road in 51 of 3600 drops. Turn on `continuous_cd` for an obstacle lighter than the bins.
 3. Add the root to the group `PedestrianObstacles`.
-4. Add the scene to `ObstacleScenes` of `ObstaclePool` in `level.tscn`.
+4. Add the scene to `ObstacleScenes` of `ObstaclePool` in `level.tscn` and in `MainMenu.tscn`.
 5. Create an `ObstacleBudget` for it beside the scene, as `recycling_bin_budget.tres`, and add it to `ObstacleBudgets` of `HillChunk.tscn`. The obstacle then shares the spawn points of the type `MovableProp` with the others.
 
 For a variant that differs only in its colour, inherit a scene from the existing one and set *Surface Material Override* on its mesh, as `TrashBin.tscn` does.
@@ -237,7 +237,7 @@ For a variant that differs only in its colour, inherit a scene from the existing
 1. Create a scene like `StreetLight.tscn`: the root is a `StaticBody3D` with the script `StaticObstacle.cs`, its origin on the ground below the model, the front toward +Z. Keep the collision layer 1.
 2. Add a collision shape for the part that can be hit. If the obstacle stands upright, let the model reach below the origin, so that no gap shows on the lower side.
 3. Add the root to the group `PedestrianObstacles`.
-4. Add the scene to `ObstacleScenes` of `ObstaclePool` in `level.tscn`.
+4. Add the scene to `ObstacleScenes` of `ObstaclePool` in `level.tscn` and in `MainMenu.tscn`.
 5. Create an `ObstacleBudget` for it beside the scene, as `streetlight_budget.tres`, and add it to `ObstacleBudgets` of `HillChunk.tscn`. The obstacle then shares the spawn points of the type `StaticProp` with the others. Set its `CornerWeight` to 0 if it hides the cross street.
 
 ## Models

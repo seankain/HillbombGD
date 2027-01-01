@@ -486,6 +486,8 @@ godot --headless --path . -s res://tools/bake_rider_animations.gd
 | `SlideBackside`, `SlideBacksideHold` | 0.42 s and 1.2 s, loops | The same with the back downhill, looking over the shoulder. The footage has no such slide; its arms are those of the other one with the sides exchanged |
 | `SlideRecover` | 1.1 s | Out of either slide: a deep crouch while the wheels grip, then up into `Cruise` |
 
+`Sit` (12 s, loops) is the idle on the staircase in the [main menu](main-menu.md#the-stoop), which `BoardController` does not play. The seat is 0.38 m above the step with the feet, and the hands rest on the thighs. The rider breathes every 4 s and looks 43° up the hill, and once per loop for 2 s 15° down the hill. The arms are solved for both ends of a breath, so that the hands stay in their places.
+
 The board's turn and the shift of the hips uphill are not in the slide clips; they come from `BoardController`.
 
 From `CruiseSpeed` on the riding stance is `Cruise` instead of `Ride`, down to 1 m/s below it, with a cross-fade of 0.4 s; on a rail it is `Ride`. At speed the rider gets out of a tuck and out of a landing straight into `Cruise`, without standing up. A slide let go within 0.2 s goes back to `Cruise` without `SlideRecover`. A slide that leaves the ground without a jump is shown until the landing.
