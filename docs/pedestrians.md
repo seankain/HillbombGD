@@ -94,7 +94,7 @@ The hidden planes below `HumanNpcSpawner/NavigationRegion3D` outline the area: t
 
 ## Clips
 
-`WalkPhone` comes from the model that the pedestrians had before, `male_phone_walking_40_frames_loop.glb`; so do the bones and their names. `tools/bake_pedestrian_animations.gd` poses the others and writes them to `assets/models/Npcs`. `HumanNpc.tscn` lowers the model by 0.07 m, and `fit_pedestrian.gd` chooses the motion scale so that the soles are on the ground in `StandPhone`. Lowest vertex over the ground:
+`WalkPhone.res`, the bones and their names come from the model that the pedestrians had before: [Male Phone Walking (40 frames loop)](https://sketchfab.com/3d-models/male-phone-walking-40-frames-loop-b293815188874ddb9963b6c41981c84f) by Denys Almaral, under the [Sketchfab Standard licence](https://sketchfab.com/licenses). The model itself is no longer in the repository. `tools/bake_pedestrian_animations.gd` poses the others and writes them to `assets/models/Npcs`. `HumanNpc.tscn` lowers the model by 0.07 m, and `fit_pedestrian.gd` chooses the motion scale so that the soles are on the ground in `StandPhone`. Lowest vertex over the ground:
 
 | Clip | Man | Woman |
 |---|---|---|
