@@ -17,7 +17,7 @@ namespace HillBomb3d.Menu
 		/// <summary>Draws the wheel, which fills the picture.</summary>
 		[Export] public SubViewport View;
 
-		/// <summary>The model of the wheel; its axle is the x axis and points to the camera.</summary>
+		/// <summary>Turns about its x axis, which is the axle of the model and points to the camera.</summary>
 		[Export] public Node3D Wheel;
 
 		/// <summary>The material of the model, with skateboard_wheel.gdshader.</summary>

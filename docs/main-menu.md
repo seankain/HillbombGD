@@ -42,6 +42,7 @@ MainMenu.tscn (MainMenu), the main scene of the project
 | `assets/Scripts/Menu/WheelSpin.cs` | its spin; engine-free |
 | `assets/Scenes/SpinningWheel.tscn` | the wheel with a camera and a light of its own |
 | `assets/materials/skateboard_wheel.gdshader`, `skateboard_wheel.tres` | its surface |
+| `assets/models/textures/wheel_diffuse.png`, `wheel_normal_baked.png` | the textures of its surface |
 
 ## The street
 
@@ -93,14 +94,16 @@ Every click on the wheel adds speed to its spin. Without clicks it runs down at 
 | `Friction` | 1.5 rad/s² | Speed that it loses in a second; it stops 2.7 s after a single click and 20 s after the maximum |
 
 - A `SubViewport` with a 3D world of its own draws the model `skateboard_wheel.fbx`, in as many pixels as it covers on the screen, and the `TextureRect` at the root shows the picture. Clicks count in the ellipse that fills the picture, which is close to the outline of the wheel.
-- A plain wheel looks nearly the same at every angle, so one could not see it spin. The shader prints a fan of three blades on its sides, in polar coordinates about the axle, and smears them over the angle that the wheel turns in a frame (`sweep`).
-- The model names a texture, `Gemini_Generated_Image.jpeg`, that is not in the repository, which the import reports as an error. To use it instead of the print, add the image, give `skateboard_wheel.tres` the shader `toon.gdshader` and set its `albedo_texture` to the image.
+- The script turns the node `Wheel` about its x axis. The node `Model` below it puts the middle of the outline on this axis, since the origin of the model is 1.5 % of its radius away, and turns the print upright.
+- While the wheel turns, the shader smears the print over the angle of the frame (`sweep`), as a camera would show it. For this it needs the place of the print in the textures, an ellipse that `skateboard_wheel.tres` gives as `print_centre` and `print_radii`. A texture with another layout needs other values; another print on the same layout only needs a new `wheel_diffuse.png`.
+- `wheel_normal_baked.png` holds a fine grain, whose normals lean by 1.2° in the median, and no relief of the print. Its effect is a slight roughness of the edges between the tones: 0.1 % of the pixels of the wheel at 1152 × 648 and 1 % at 3840 × 2160.
+- The model itself names the image `Gemini_Generated_Image.jpeg`, which is not in the repository, so its import reports a missing file. This has no effect, because the import replaces the material of the model by `skateboard_wheel.tres`.
 
 ## Verification
 
 `dotnet test tests/Menu.Tests` tests `WheelSpin` without the engine (9 cases).
 
-`tools/menu_check.gd` loads the menu with several seeds and on each of its lots, measures the skateboarder against the drawn steps, lets the street run for 25 s and then uses the wheel, the options, Start and Exit with simulated input. It exits with code 1 if one of its 64 checks fails and takes about 10 s:
+`tools/menu_check.gd` loads the menu with several seeds and on each of its lots, measures the skateboarder against the drawn steps, lets the street run for 25 s and then uses the wheel, the options, Start and Exit with simulated input. It exits with code 1 if one of its 66 checks fails and takes about 10 s:
 
 ```
 godot --headless --path . --fixed-fps 60 -s res://tools/menu_check.gd
@@ -115,8 +118,10 @@ godot --headless --path . --fixed-fps 60 -s res://tools/menu_check.gd
 | Wheels of the skateboard | 0.1 mm below the surface of the landing |
 | Steps of the stoops | the same on all six lots, within 1 mm |
 | Places for obstacles beside the line of sight | the next one 3.3 m away (lot 5) |
-| Outline of the wheel | between 0.90 and 0.995 of the ellipse that takes the clicks |
-| Broken copies of the scene: another pose, a fixed seed, no traffic, entries without effect and others, 10 in all | each fails |
+| Print on the wheel, before the first click | faces the camera, 0.3° from upright |
+| Axis about which the wheel turns | in its middle, within 0.01 % of its radius |
+| Outline of the wheel | between 0.91 and 0.98 of the ellipse that takes the clicks |
+| Broken copies of the scene: another pose, a fixed seed, no traffic, entries without effect, a wheel that shows its back and others, 14 in all | each fails |
 | Menu left open for 9 minutes, two seeds | 15 to 20 of 18 to 20 cars and 8 to 10 of 10 pedestrians move at the end of every minute; the number of nodes does not change, and the memory stays at 109 MB |
 | Time from Start to the first frame of the level | 0.25 s, headless |
 | Time for a frame at 1152 × 648, on llvmpipe | 186 to 206 ms, against 192 to 242 ms in the level |

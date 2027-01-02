@@ -41,4 +41,7 @@ light_energy = 0.85
 [node name="Pose" type="Node3D" parent="View" unique_id=328570745]
 transform = Transform3D(0.422618, 0, -0.906308, 0.188432, 0.978148, 0.0878673, 0.886503, -0.207912, 0.413383, 0, 0, 0)
 
-[node name="Wheel" parent="View/Pose" unique_id=1618290594 instance=ExtResource("3_wheel")]
+[node name="Wheel" type="Node3D" parent="View/Pose" unique_id=1207745316]
+
+[node name="Model" parent="View/Pose/Wheel" unique_id=1618290594 instance=ExtResource("3_wheel")]
+transform = Transform3D(1, 0, 0, 0, 0.998647, -0.052005, 0, 0.052005, 0.998647, 0, 0.00083, 0.01759)

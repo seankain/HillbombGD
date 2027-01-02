@@ -19,8 +19,10 @@ extends SceneTree
 ## the menu have the same vehicles and obstacles as those of the level.
 ##
 ## Then clicks and types and checks that:
+## - the print on the wheel faces the camera and stands upright at first;
 ## - a click on the wheel makes it faster, up to its maximum, a click beside it does not, and without
-##   clicks it slows down until it stands still; its picture fills the area that takes the clicks;
+##   clicks it slows down until it stands still;
+## - it turns about its middle, and its picture fills the area that takes the clicks;
 ## - "Options" opens the options, in which a press changes a setting at once and in the file, and "Back"
 ##   and Escape return to the menu. The file is in a user directory of this check, which it removes again,
 ##   so that it does not change the settings of this computer;
@@ -50,6 +52,8 @@ const HAND_TOLERANCE := 0.01 # m
 const WHEEL_TOLERANCE := 0.005 # m
 const BOARD_GAP := 0.02 # m, at least, between the skateboard and the skateboarder
 
+const PRINT_TILT := 1.0 # degrees, at most
+const WOBBLE := 0.005 # at most, of its radius
 const WHEEL_FILL := 0.85 # at least, of the ellipse that takes the clicks
 const OUTLINE_PARTS := 16 # directions
 
@@ -410,6 +414,8 @@ func check_wheel() -> void:
 	var area := wheel.get_global_rect()
 	var centre := area.get_center()
 	var angle := model.rotation.x
+	var tilt := print_tilt(wheel)
+	check("its print faces the camera and leans by %.1f°" % tilt, absf(tilt) < PRINT_TILT)
 	for i in 30:
 		await process_frame
 	check("stands still", wheel.get("Speed") == 0.0 and model.rotation.x == angle)
@@ -444,12 +450,54 @@ func check_wheel() -> void:
 	await process_frame
 	check("and stays there", model.rotation.x == angle)
 
+	var wobble := wheel_wobble(wheel)
+	check("the axis about which it turns is %.4f of its radius away from its middle" % wobble, wobble < WOBBLE)
 	var outline := Vector2(INF, -INF)
 	for i in 8:
 		model.rotation.x = i * TAU / 8.0
 		var part := wheel_outline(wheel)
 		outline = Vector2(minf(outline.x, part.x), maxf(outline.y, part.y))
 	check("its outline is %.3f to %.3f of the ellipse that takes the clicks" % [outline.x, outline.y], outline.x > WHEEL_FILL and outline.y <= 1.0)
+
+
+## Angle in the picture from straight up to the top of the print, in degrees, or INF if the side with the
+## print does not face the camera.
+func print_tilt(wheel: Control) -> float:
+	var surface := wheel.get("Surface") as ShaderMaterial
+	var centre: Vector2 = surface.get_shader_parameter("print_centre")
+	var radii: Vector2 = surface.get_shader_parameter("print_radii")
+	var view := wheel.get("View") as SubViewport
+	var camera := view.get_camera_3d()
+	var mesh := view.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var arrays := mesh.mesh.surface_get_arrays(0)
+	var top := Vector2.ZERO
+	var normal := Vector3.ZERO
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		var place: Vector2 = (arrays[Mesh.ARRAY_TEX_UV][i] - centre) / radii
+		if place.length() < 1.05:
+			top -= place.y * (camera.unproject_position(mesh.global_transform * arrays[Mesh.ARRAY_VERTEX][i]) - view.size / 2.0)
+			normal += mesh.global_basis * arrays[Mesh.ARRAY_NORMAL][i]
+	if normal.normalized().dot(camera.global_basis.z) < 0.5:
+		return INF
+	return rad_to_deg(Vector2.UP.angle_to(top))
+
+
+## Distance of the middle of the wheel from the axis about which it turns, relative to its radius.
+func wheel_wobble(wheel: Control) -> float:
+	var model := wheel.get("Wheel") as Node3D
+	var mesh := model.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var to_model := model.global_transform.affine_inverse() * mesh.global_transform
+	var vertices := mesh_vertices(mesh)
+	var box := AABB(to_model * vertices[0], Vector3.ZERO)
+	for vertex in vertices:
+		box = box.expand(to_model * vertex)
+	var middle := box.get_center()
+	return Vector2(middle.y, middle.z).length() / (0.5 * box.size.y)
+
+
+## Mesh.get_faces() would round them to 0.0001, which is 1 % of the radius of the wheel's mesh.
+func mesh_vertices(mesh: MeshInstance3D) -> PackedVector3Array:
+	return mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 
 
 ## Least and largest distance, over all directions, of the outline of the wheel from the centre of its
@@ -460,7 +508,7 @@ func wheel_outline(wheel: Control) -> Vector2:
 	var reach := PackedFloat32Array()
 	reach.resize(OUTLINE_PARTS)
 	for mesh: MeshInstance3D in view.find_children("*", "MeshInstance3D", true, false):
-		for vertex in mesh.mesh.get_faces():
+		for vertex in mesh_vertices(mesh):
 			var place := camera.unproject_position(mesh.global_transform * vertex) / Vector2(view.size) * 2.0 - Vector2.ONE
 			var part := posmod(roundi(place.angle() / TAU * OUTLINE_PARTS), OUTLINE_PARTS)
 			reach[part] = maxf(reach[part], place.length())

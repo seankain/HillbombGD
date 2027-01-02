@@ -1,48 +1,48 @@
-// Cel-shaded skateboard wheel with a print on both sides, without which one could not see it spin. The
-// print lies in polar coordinates about the axle, the z axis of the mesh. See docs/main-menu.md.
+// Cel-shaded skateboard wheel with the textures of its model. While the wheel turns, its print is smeared
+// over the angle of the frame, as a camera would show it. See docs/main-menu.md.
 shader_type spatial;
 
 group_uniforms surface;
-uniform vec3 urethane : source_color = vec3(1.0, 0.80, 0.10);
-uniform vec3 ink : source_color = vec3(0.13, 0.13, 0.15);
-// Radius of the tread, in units of the mesh.
-uniform float tread_radius = 0.01173;
-// Angle through which the wheel turned during the frame, radians. It smears the print, as a camera would.
+uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap, repeat_disable;
+// The side with the print is an ellipse in the textures, with the axle in its centre.
+uniform vec2 print_centre = vec2(0.5);
+uniform vec2 print_radii = vec2(0.5);
+// Angle through which the wheel turned during the frame, radians.
 uniform float sweep = 0.0;
 group_uniforms;
 
 #include "res://assets/materials/toon_lighting.gdshaderinc"
 
-const int SAMPLES = 12;
-const float INNER = 0.49; // of the tread radius, edges of the print
-const float OUTER = 0.90;
-const float BLADES = 3.0;
-
-varying vec3 place;
-
-void vertex() {
-	place = VERTEX;
-}
-
-// 1 on the print, which is a fan of blades that are swept back toward the rim; pixel is the width of one.
-float print(float radius, float angle, float pixel) {
-	float along = (radius - INNER) / (OUTER - INNER);
-	float turn = fract(BLADES * angle / TAU + 0.55 * along * along) - 0.5;
-	float half_width = mix(0.33, 0.10, along);
-	float gap = (half_width - abs(turn)) * radius * TAU / BLADES;
-	float band = min(radius - INNER, OUTER - radius);
-	return smoothstep(-0.5, 0.5, min(gap, band) / pixel);
-}
+const float SAMPLE_STEP = 0.02; // radians, narrower than the strokes of the print
+const int MOST_SAMPLES = 50;
 
 void fragment() {
-	float radius = length(place.xy) / tread_radius;
-	float angle = atan(place.y, place.x);
-	float pixel = max(fwidth(radius), 1e-4);
-	float cover = 0.0;
-	for (int i = 0; i < SAMPLES; i++) {
-		cover += print(radius, angle + sweep * ((float(i) + 0.5) / float(SAMPLES) - 0.5), pixel);
+	// Place on the side with the print, whose edge is at 1. The margin is for the pixels that the edge cuts.
+	vec2 place = (UV - print_centre) / print_radii;
+	float radius = length(place);
+	float turn = 0.0;
+	// The tread and the bore lie side by side in the texture. Mipmaps would mix their colours at the seams.
+	float mipmaps = 0.0;
+	if (radius < 1.05) {
+		place *= min(1.0, 0.985 / radius); // the last texels at the edge are black in places
+		turn = sweep;
+		mipmaps = 1.0;
 	}
-	ALBEDO = mix(urethane, ink, cover / float(SAMPLES));
+	vec2 right = dFdx(UV);
+	vec2 down = dFdy(UV);
+	vec3 color = vec3(0.0);
+	vec3 relief = vec3(0.0);
+	int samples = clamp(int(ceil(turn / SAMPLE_STEP)), 1, MOST_SAMPLES);
+	for (int i = 0; i < samples; i++) {
+		float angle = turn * ((float(i) + 0.5) / float(samples) - 0.5);
+		vec2 turned = vec2(cos(angle) * place.x - sin(angle) * place.y, sin(angle) * place.x + cos(angle) * place.y);
+		vec2 uv = print_centre + print_radii * turned;
+		color += textureGrad(albedo_texture, uv, mipmaps * right, mipmaps * down).rgb;
+		relief += textureGrad(normal_texture, uv, right, down).rgb;
+	}
+	ALBEDO = color / float(samples);
+	NORMAL_MAP = relief / float(samples);
 	SPECULAR = 0.0;
 	AO = sky_exposure(normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz));
 }
