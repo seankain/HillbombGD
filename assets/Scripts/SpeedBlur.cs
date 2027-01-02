@@ -31,6 +31,15 @@ public partial class SpeedBlur : CanvasLayer
 		}
 	}
 
+	public override void _Notification(int what)
+	{
+		// The view of a paused game is that of another camera. The next Strength shows the blur again.
+		if (what == NotificationPaused)
+		{
+			Hide();
+		}
+	}
+
 	/// <summary>
 	/// Sets the two points around which, and between which, the view stays sharp, each from 0 to 1 across
 	/// the screen from its top left corner.

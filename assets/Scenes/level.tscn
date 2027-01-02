@@ -21,6 +21,7 @@
 [ext_resource type="ColorPalette" uid="uid://4kop5tseomq2" path="res://assets/materials/vehicle_paints.tres" id="21_paints"]
 [ext_resource type="PackedScene" uid="uid://ejifyq40pslc" path="res://assets/models/Environment/Obstacles/StreetLight.tscn" id="12_lamp"]
 [ext_resource type="PackedScene" uid="uid://bymc4e6ft43ia" path="res://assets/models/Environment/Obstacles/tree1.tscn" id="13_tree"]
+[ext_resource type="PackedScene" uid="uid://ddffjev8lo6i8" path="res://assets/Scenes/Pause.tscn" id="22_pause"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_hdsky"]
 shader = ExtResource("8_hdsky")
@@ -164,6 +165,8 @@ SlideYawAngleDeg = 90.0
 RollingResistance = 0.0
 
 [node name="DebugUI" parent="." unique_id=1987570788 instance=ExtResource("5_i5gl0")]
+
+[node name="Pause" parent="." unique_id=736048038 instance=ExtResource("22_pause")]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="." unique_id=1256504814]
 transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, -108, 0)

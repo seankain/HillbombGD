@@ -167,7 +167,7 @@ Halving the range halves the turn only where the wheels hold the upright one. Th
 
 A powerslide, a crash and a grind end a push or a tuck; so does a wall that takes more than half of the board's speed (`IsHeldByWall`). The motion model keeps its speed at a wall, so driving on would raise it until it counts as a crash (see [obstacles.md](obstacles.md#static-obstacles)); for the same reason the slope adds no speed there. A wall is any contact steeper than `floor_max_angle` (70°). On the 17° street the limit has to stay below 73°, the angle of the side that a standing car turns up the hill: with 75° the engine took that side for floor and the board climbed up to 2.3 m on it. The board still pivots there, so the player can turn away and push on.
 
-`BoardController.Stance`, `PushProgress` and `Fakie` report the state; the debug HUD shows them. The clips are described under Rider animations.
+`BoardController.Stance`, `PushProgress` and `Fakie` report the state; the debug HUD (`~`) shows them. The clips are described under Rider animations.
 
 ## Speed Wobble
 
@@ -395,9 +395,11 @@ The replay has four states:
 
 The spectator camera stands where the view was at the crash: the chase camera's position in the physics step of the impact (`CrashViewPosition`), moved `CrashViewAside` (2.5 m), level and across the board's travel before the impact (`ReplayViewPosition`). The chase camera is behind the rider on its line, so the rider rides through that position just before the impact: in the check below the rider's hips or head pass 0.25 m from it, and 2.45 m from the camera moved aside. The camera moves to the side the view is already on. In the step of the impact a ray along the move stops it 0.3 m short of anything in the way; when that leaves less than the full distance, the other side is taken if it has more room.
 
-From there the camera only turns, without rolling, and zooms (`PanZoomView`, engine-free). It starts looking at the rider at rest, the last thing in view before the fade, with the chase camera's field of view, and pans over to the rider's hips as the replay shows them in `PanSeconds` (1.2 s), easing in and out, the shorter way round. The view it pans to aims at the hips, easing at `TrackRate` (15/s), and zooms so that `SubjectHeight` (1.8 m) fills `Framing` (0.35) of the view height, between `MinFov` (12°) and `MaxFov` (70°); after the pan the camera shows that view. The zoom eases at `ZoomRate` (8/s) in the logarithm of tan(fov/2), in which equal steps change the rider's size on screen by equal factors at any zoom. When the replay starts over the camera pans over to the rider again from where it looks. The first look (right mouse button) or move (W A S D, Q, E) hands the camera to the player where it is, for the rest of that replay, and the view zooms back out to the chase camera's field of view at `ZoomOutRate` (4/s); pausing, the wheel and Shift do not hand it over. The next crash's replay tracks the rider again.
+From there the camera only turns, without rolling, and zooms (`PanZoomView`, engine-free). It starts looking at the rider at rest, the last thing in view before the fade, with the chase camera's field of view, and pans over to the rider's hips as the replay shows them in `PanSeconds` (1.2 s), easing in and out, the shorter way round. The view it pans to aims at the hips, easing at `TrackRate` (15/s), and zooms so that `SubjectHeight` (1.8 m) fills `Framing` (0.35) of the view height, between `MinFov` (12°) and `MaxFov` (70°); after the pan the camera shows that view. The zoom eases at `ZoomRate` (8/s) in the logarithm of tan(fov/2), in which equal steps change the rider's size on screen by equal factors at any zoom. When the replay starts over the camera pans over to the rider again from where it looks. The first look (right mouse button, arrow keys) or move (W A S D, Q, E) hands the camera to the player where it is, for the rest of that replay, and the view zooms back out to the chase camera's field of view at `ZoomOutRate` (4/s); pausing, the wheel and Shift do not hand it over, nor does a move key that is still held from the ride, until it is let go and pressed again. The next crash's replay tracks the rider again.
 
 The Reset action ends a fall, the fade or a replay: the scene is shown at the last recorded frame, the settings changed for playback are restored, the view is cleared, the tree unpauses and `BoardController.Respawn` puts the rider back on the board, animated. With `CrashReplay` in the scene `BoardController.HoldBailUntilRespawn` is set, so a bail lasts until the reset instead of `CrashBailDuration`.
+
+The fade and the replay run in the paused tree (`ProcessMode` is Always from `StartReplay` to `EndReplay`). While the player has paused the ride or the fall (see [Pause](#pause)), the node stands still like the rest of the game: nothing is recorded, the time of the fall does not run, and Reset does nothing.
 
 | Parameter (`CrashReplay`) | Default | Effect |
 |---|---|---|
@@ -421,6 +423,7 @@ The Reset action ends a fall, the fade or a replay: the scene is shown at the la
 | `ZoomRate` | 8 | How fast the zoom follows their distance, 1/s; 0 keeps it exact |
 | `ZoomOutRate` | 4 | How fast the view zooms back out once the player has the camera, 1/s |
 | `MoveSpeed`, `FastMultiplier` | 5, 4 | Free camera speed, m/s, and its factor while FreeCamFast is held; the wheel scales the speed by 1.25 between 0.5 and 80 m/s |
+| `LookSensitivity`, `LookSpeed` | 0.003, 2 | Turn with the mouse, rad per pixel, and with the look actions (arrow keys), rad/s |
 
 Limitations:
 - Cars, pedestrians and movable obstacles are collected from `MovableObstacles` at the first physics step. `TrafficPool`, `HumanNpcSpawner` and `ObstaclePool` create their pools by the end of `_Ready`, so pooled actors are recorded; an actor added to the group later is not.
@@ -429,6 +432,16 @@ Limitations:
 - In a crash in mid-ollie the arm that the rider holds out in front often hits the wall first, with the body behind it, which presses the elbow sideways: of 66 such crashes, at 10 and 16 m/s and 1.5 to 10.5 m after the pop, 45 had a joint more than 45° past its limit in the impact, by 105° at most (46 and 103° with the capsule of 0.5 m). It is back after about 0.2 s; see Verification.
 - The rider can come to rest on a folded limb with a joint pressed past its limit. Of 120 crashes at 7.5 to 20 m/s on a 14° slope, upright and tucked, into a wall and into a box of a car's size, 4 ended with a joint more than 5° past its limit, by 7.6° at most. Without the flail and the raised inertia it was 63, by 47° at most; 58 of them were crashes out of the tuck, after which the rider lay crouched on folded legs. These figures come from the capsule of 0.5 m. The slim one lets the rider's front reach up to 0.3 m into a wall before the crash, which makes no difference: of 390 crashes at 7.5 to 25 m/s, up to 36° askew, into a wall, a box of a car's size and a post, 8 ended with a joint more than 5° past its limit, by 11° at most, against 11 of 390, by 33° at most, with the wide capsule.
 - The flail lengthens the fall: in the same crashes the bodies came to rest after a median of 3.0 to 3.1 s, against 1.5 to 2.1 s without it, and the replay starts that much later.
+
+## Pause
+
+`Pause.tscn` in `level.tscn` holds `PauseController`, a `FreeFlyCamera` of its own and the text on the screen. The Pause action (Esc) pauses the scene tree, which stops the board, the traffic, the pedestrians and the physics, and gives the view to the free camera; the next one gives it back to the camera that had it and unpauses. The chase camera stands still in the pause, so the view returns to exactly where it was, and the ride goes on as if there had been no pause.
+
+- The free camera starts with the place, direction, roll and field of view of the chase camera. It loses the roll, up to 8° in a turn, at 4/s, so there is no jump.
+- Move keys that are held when the pause starts, such as W in the tuck, do not move it until all of them are let go.
+- `SpeedBlur` hides when the tree pauses, since it blurs the edges for the chase camera only; the first frame after the pause shows it again.
+- The crash replay pauses the tree for itself. The Pause action does nothing in its fade and pauses the playback in the replay, as ReplayPause (P) does.
+- The debug HUD can be shown and hidden in the pause too.
 
 ## Scene Structure
 
@@ -453,7 +466,7 @@ BoardController (CharacterBody3D, Setup = street.tres)
 │       └── Overlay (ColorRect over the whole screen, speed_blur.gdshader)
 ├── DeckCollisionShape, FrontTruckCollisionShape, FrontTruckCollisionShape2 (box and cylinders; enabled during a bail only)
 ├── RiderRagdoll (Rider = ../Rider; holds the segment bodies during a bail)
-└── CrashReplay (records, then replays the crash; runs while paused)
+└── CrashReplay (records, then replays the crash while the tree is paused)
     ├── SpectatorCamera (Camera3D, FreeFlyCamera, top level)
     └── ReplayHud (CanvasLayer)
 ```
@@ -579,5 +592,6 @@ In `level.tscn`, with a wall placed in the board's path at 11.8 m/s, the camera 
 Without `GiveWayToCars` 35 of the 41 checks fail, with boards up to 74 m below the road.
 
 - `tools/camera_check.gd`: the chase camera in `BoardController.tscn` at speed, on a 17° plane. It checks that the view holds still in the tuck at 30 m/s, where the wobble is at its strongest, and turns smoothly when the wheels skid in it, that it shakes in a skid outside the tuck and leans into turns, the strength of the blur by speed, the points between which the view stays sharp, and that the blur ends after a crash and is off in the replay and after a reset; exits with code 1 if a check fails (16 checks). Run with `godot --headless --path . --fixed-fps 60 -s res://tools/camera_check.gd`. Measured values: [speed-feel.md](speed-feel.md#shake-and-blur).
+- `tools/pause_check.gd`: the pause, the free camera and the debug HUD, with key, mouse and joypad events as the devices send them. In `level.tscn` it checks that no node but the free camera moves in a pause, and no bone. On a 17° plane it rides into a turn with and without a pause and compares the two step by step: in 300 steps over 50 m the board, the rider's bones and the view are 0.0000 mm apart. It also checks every action of the free camera, a joypad that is only added to the input map, the blur, pauses in the ride, the fall, the fade and the replay, and leaving the scene in a pause; exits with code 1 if a check fails (62 checks). Each of 20 faults put into the scripts one at a time, such as a replay that goes on recording or a view that does not return, makes it fail. Run with `godot --headless --path . --fixed-fps 60 -s res://tools/pause_check.gd`.
 - `tools/obstacle_check.gd`: obstacles in `level.tscn` and hits on the bins, a traffic cone, a construction drum, a streetlight and a tree. See [obstacles.md](obstacles.md#verification).
 - `tools/speed_feel/board_sim.gd`: the full controller on a synthetic 17° slope with scripted input (straight, step, step_slow, tap, slalom, slide, tuck); writes a CSV per physics step, which `step_metrics.py` summarises. `render_frames.gd` and `optical_flow.py` measure the visible motion of camera setups. See [speed-feel.md](speed-feel.md).

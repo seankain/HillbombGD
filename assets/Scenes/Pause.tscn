@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://ddffjev8lo6i8"]
+
+[ext_resource type="Script" uid="uid://c2h130irb36l8" path="res://assets/Scripts/PauseController.cs" id="1_pause"]
+[ext_resource type="Script" uid="uid://bji4qdw0r5pcc" path="res://assets/Scripts/Replay/FreeFlyCamera.cs" id="2_freecam"]
+
+[node name="Pause" type="Node" unique_id=2104703470 node_paths=PackedStringArray("FreeCamera", "Hud")]
+script = ExtResource("1_pause")
+FreeCamera = NodePath("FreeCamera")
+Hud = NodePath("Hud")
+
+[node name="FreeCamera" type="Camera3D" parent="." unique_id=1814360278]
+script = ExtResource("2_freecam")
+
+[node name="Hud" type="CanvasLayer" parent="." unique_id=1813177404]
+layer = 10
+visible = false
+
+[node name="Status" type="Label" parent="Hud" unique_id=1934053550]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_top = 20.0
+grow_horizontal = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 28
+text = "PAUSED"
+
+[node name="Controls" type="Label" parent="Hud" unique_id=767443057]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -64.0
+grow_vertical = 0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 16
+text = "Hold right mouse or arrows  look    W A S D  move    Q E  down/up    Shift  fast    wheel  speed
+Esc  resume"

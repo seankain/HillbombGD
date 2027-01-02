@@ -17,7 +17,6 @@ extends SceneTree
 ##   NO_BLUR           keep the edges of the view sharp at speed
 ##   NO_NPCS           remove traffic, pedestrians and movable obstacles, which spawn differently
 ##                     every run
-##   HIDE_HUD          hide the debug HUD
 ##   ROAD_TEXTURE      test only: world-space noise texture on the street meshes
 ##   CAM_SLOPE_FOLLOW  value for CameraController.SlopeLookFollow, e.g. 0.5
 ##   EXTRA_SHOTS       more shot times in seconds, comma separated, e.g. 9.5,10
@@ -60,8 +59,6 @@ func _initialize() -> void:
 		camera_controller.set("Blur", null)
 	if OS.get_environment("CAM_SLOPE_FOLLOW") != "":
 		camera_controller.set("SlopeLookFollow", float(OS.get_environment("CAM_SLOPE_FOLLOW")))
-	if OS.get_environment("HIDE_HUD") == "1":
-		level.get_node("DebugUI").visible = false
 	if OS.get_environment("ROAD_TEXTURE") == "1":
 		apply_road_texture()
 	if OS.get_environment("OLD_CAMERA") == "1":

@@ -117,7 +117,7 @@ func check_crash() -> void:
 	var tilt := Basis(Vector3.RIGHT, deg_to_rad(STREET_SLOPE))
 	add_box(Vector3(60.0, 8.0, 1.0), Transform3D(tilt, tilt * Vector3(0.0, 4.0, WALL_AT)))
 	var replay := board.get_node("CrashReplay")
-	replay.process_mode = Node.PROCESS_MODE_ALWAYS
+	replay.process_mode = Node.PROCESS_MODE_INHERIT
 	var speed := 0.0
 	var before := 0.0
 	for i in RIDE_TIMEOUT:

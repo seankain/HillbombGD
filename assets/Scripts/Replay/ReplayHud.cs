@@ -12,8 +12,8 @@ namespace HillBomb3d.Replay
 	{
 		private const string FallingText = "R  reset";
 		private const string ControlsText =
-			"Hold right mouse  look    W A S D  move    Q E  down/up    Shift  fast    wheel  speed\n"
-			+ "P  pause    R  reset";
+			"Hold right mouse or arrows  look    W A S D  move    Q E  down/up    Shift  fast    wheel  speed\n"
+			+ "P or Esc  pause    R  reset";
 
 		private ColorRect _fade;
 		private Label _status;

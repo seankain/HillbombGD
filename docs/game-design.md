@@ -25,18 +25,22 @@ The game starts on a street of its own, another one every time, on which the tra
 | Shift + A / D | Powerslide on the ground; spin in the air. After half a turn the board rolls backward, and the rider turns toward the direction of travel |
 | Space | Ollie: pops the tail and jumps, with the feet on the board; also off a rail |
 | R | Reset / respawn; after a crash, ends the fall or the replay |
+| Esc | Pause the game. The camera can then be moved freely; the next Esc resumes the game, and the view returns to where it was |
+| ~ (the key left of 1) | Show / hide the debug HUD, which is hidden at the start |
 
-During the crash replay (the camera tracks the rider from the crash site until the first look or move):
+Free camera, in the pause and during the crash replay (where it tracks the rider from the crash site until the first look or move):
 
 | Input | Action |
 |-------|--------|
-| Right mouse button (hold) + mouse | Look around |
+| Right mouse button (hold) + mouse, or the arrow keys | Look around |
 | W / A / S / D | Move forward / left / back / right |
 | Q / E | Move down / up |
 | Shift (hold) | Move 4× faster |
 | Mouse wheel | Change the move speed |
-| P | Pause / resume the replay |
-| R | End the replay and respawn |
+| P or Esc, in the replay | Pause / resume the replay |
+| R, in the replay | End the replay and respawn |
+
+Input design note: all game input goes through the actions of the input map in `project.godot`, so that controllers can be supported later with entries there instead of code. The exception is looking around with the mouse, since the input map has no mouse motion; the actions behind the arrow keys (`FreeCamLookLeft`, `FreeCamLookRight`, `FreeCamLookUp`, `FreeCamLookDown`) do the same.
 
 Powerslide design note: it was meant to be possible only up to a maximum speed, so that above it the player has to find another way to slow down. The implemented powerslide works at any speed; its braking comes from the wheels' sliding grip.
 

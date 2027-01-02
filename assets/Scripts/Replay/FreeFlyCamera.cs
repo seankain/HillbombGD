@@ -4,12 +4,13 @@ using Godot;
 namespace HillBomb3d.Replay
 {
 	/// <summary>
-	/// Spectator camera for the crash replay. After <see cref="Track"/> it stands still and pans, tilts
-	/// and zooms to keep a point, such as the rider's hips, framed, until the player first looks or
-	/// moves; it then zooms back out to the field of view it took over. Hold the right mouse button to
-	/// look around; move with the Forward, Backward, Left and Right actions, rise and sink with
-	/// FreeCamUp and FreeCamDown, hold FreeCamFast to move faster; the mouse wheel sets the speed. Runs
-	/// while the game is paused.
+	/// Free camera for the crash replay and the pause. After <see cref="Track"/> it stands still and pans,
+	/// tilts and zooms to keep a point, such as the rider's hips, framed, until the player first looks or
+	/// moves; it then zooms back out to the field of view it took over. Hold FreeCamLook to look around
+	/// with the mouse, or use FreeCamLookLeft, FreeCamLookRight, FreeCamLookUp and FreeCamLookDown; move
+	/// with the Forward, Backward, Left and Right actions, rise and sink with FreeCamUp and FreeCamDown,
+	/// hold FreeCamFast to move faster; FreeCamSpeedUp and FreeCamSpeedDown set the speed. Runs while the
+	/// game is paused.
 	/// </summary>
 	[GlobalClass]
 	public partial class FreeFlyCamera : Camera3D
@@ -19,6 +20,7 @@ namespace HillBomb3d.Replay
 		[Export] public float MinMoveSpeed = 0.5f;     // m/s
 		[Export] public float MaxMoveSpeed = 80f;      // m/s
 		[Export] public float LookSensitivity = 0.003f; // rad per pixel of mouse motion
+		[Export] public float LookSpeed = 2f;          // rad/s, with the look actions
 
 		[ExportGroup("Tracking")]
 		[Export] public float SubjectHeight = 1.8f; // m kept in frame
@@ -31,14 +33,17 @@ namespace HillBomb3d.Replay
 		[Export] public float ZoomOutRate = 4f;     // 1/s, how fast the view zooms back out once the player has the camera
 
 		private const float MaxPitch = 1.55f; // rad, just short of straight up or down
-		private const float WheelStep = 1.25f;
+		private const float SpeedStep = 1.25f;
+		private const float LevelRate = 4f; // 1/s, how fast a view that was taken over in a turn loses its roll
 
 		private readonly PanZoomView _view = new PanZoomView();
 		private Func<Vector3?> _subject;
 		private float _viewFov = 68f;
 		private float _yaw;
 		private float _pitch;
+		private float _roll;
 		private bool _looking;
+		private bool _canMove; // false until the move actions held at the start are let go
 
 		/// <summary>True between <see cref="Begin"/> and <see cref="End"/>.</summary>
 		public bool Flying { get; private set; }
@@ -74,7 +79,7 @@ namespace HillBomb3d.Replay
 
 			_viewFov = Fov;
 			ReadAngles();
-			GlobalTransform = new Transform3D(Basis.FromEuler(new Vector3(_pitch, _yaw, 0f)), GlobalPosition);
+			_canMove = false;
 			Tracking = false;
 			Flying = true;
 			MakeCurrent();
@@ -129,35 +134,32 @@ namespace HillBomb3d.Replay
 				return;
 			}
 
-			if (@event is InputEventMouseButton button)
+			if (@event.IsActionPressed("FreeCamLook"))
 			{
-				if (button.ButtonIndex == MouseButton.Right)
-				{
-					if (button.Pressed)
-					{
-						// Looking around hands the camera to the player.
-						Tracking = false;
-					}
-
-					SetLooking(button.Pressed);
-					GetViewport().SetInputAsHandled();
-				}
-				else if (button.Pressed && button.ButtonIndex == MouseButton.WheelUp)
-				{
-					MoveSpeed = Mathf.Min(MoveSpeed * WheelStep, MaxMoveSpeed);
-					GetViewport().SetInputAsHandled();
-				}
-				else if (button.Pressed && button.ButtonIndex == MouseButton.WheelDown)
-				{
-					MoveSpeed = Mathf.Max(MoveSpeed / WheelStep, MinMoveSpeed);
-					GetViewport().SetInputAsHandled();
-				}
+				// Looking around hands the camera to the player.
+				Tracking = false;
+				SetLooking(true);
+				GetViewport().SetInputAsHandled();
+			}
+			else if (@event.IsActionReleased("FreeCamLook"))
+			{
+				SetLooking(false);
+				GetViewport().SetInputAsHandled();
+			}
+			else if (@event.IsActionPressed("FreeCamSpeedUp"))
+			{
+				MoveSpeed = Mathf.Min(MoveSpeed * SpeedStep, MaxMoveSpeed);
+				GetViewport().SetInputAsHandled();
+			}
+			else if (@event.IsActionPressed("FreeCamSpeedDown"))
+			{
+				MoveSpeed = Mathf.Max(MoveSpeed / SpeedStep, MinMoveSpeed);
+				GetViewport().SetInputAsHandled();
 			}
 			else if (@event is InputEventMouseMotion motion && _looking)
 			{
-				_yaw -= motion.Relative.X * LookSensitivity;
-				_pitch = Mathf.Clamp(_pitch - (motion.Relative.Y * LookSensitivity), -MaxPitch, MaxPitch);
-				GlobalTransform = new Transform3D(Basis.FromEuler(new Vector3(_pitch, _yaw, 0f)), GlobalPosition);
+				// The input map has no mouse motion: this is the one input that is not an action.
+				Turn(motion.Relative * LookSensitivity);
 				GetViewport().SetInputAsHandled();
 			}
 		}
@@ -178,19 +180,33 @@ namespace HillBomb3d.Replay
 				input = input.Normalized();
 			}
 
+			// A key still held from the ride, such as Forward in the tuck, would carry the view away.
+			_canMove |= input == Vector3.Zero;
+			if (!_canMove)
+			{
+				input = Vector3.Zero;
+			}
+
+			Vector2 look = Input.GetVector("FreeCamLookLeft", "FreeCamLookRight", "FreeCamLookUp", "FreeCamLookDown");
 			if (Tracking)
 			{
-				if (input.LengthSquared() == 0f)
+				if (input == Vector3.Zero && look == Vector2.Zero)
 				{
 					UpdateTracking(delta);
 					return;
 				}
 
-				// Moving hands the camera to the player, from where it is now.
+				// Looking or moving hands the camera to the player, from where it is now.
 				Tracking = false;
 			}
 
 			ZoomOut(delta);
+			LevelOut(delta);
+			if (look != Vector2.Zero)
+			{
+				ReadAngles();
+				Turn(look * LookSpeed * (float)delta);
+			}
 
 			// Moves follow the view; rising and sinking stay vertical.
 			float speed = MoveSpeed * (Input.IsActionPressed("FreeCamFast") ? FastMultiplier : 1f);
@@ -214,7 +230,9 @@ namespace HillBomb3d.Replay
 		{
 			_yaw = _view.Yaw;
 			_pitch = _view.Pitch;
-			GlobalTransform = new Transform3D(Basis.FromEuler(new Vector3(_pitch, _yaw, 0f)), ToGodot(_view.Position));
+			_roll = 0f;
+			GlobalPosition = ToGodot(_view.Position);
+			ApplyAngles();
 			Fov = _view.Fov;
 		}
 
@@ -230,6 +248,26 @@ namespace HillBomb3d.Replay
 			Fov = PanZoomView.EaseFov(Fov, _viewFov, ZoomOutRate, delta);
 		}
 
+		/// <summary>Takes the roll out of a view that was taken over in a turn, into which the chase camera leans.</summary>
+		private void LevelOut(double delta)
+		{
+			if (_roll == 0f)
+			{
+				return;
+			}
+
+			_roll = Mathf.Abs(_roll) < 1e-3f ? 0f : _roll * Mathf.Exp(-LevelRate * (float)delta);
+			ApplyAngles();
+		}
+
+		/// <summary>Turns to the right and down by the angles in <paramref name="by"/>, radians.</summary>
+		private void Turn(Vector2 by)
+		{
+			_yaw -= by.X;
+			_pitch = Mathf.Clamp(_pitch - by.Y, -MaxPitch, MaxPitch);
+			ApplyAngles();
+		}
+
 		private void SetLooking(bool looking)
 		{
 			if (looking && !_looking)
@@ -242,12 +280,18 @@ namespace HillBomb3d.Replay
 			Input.MouseMode = looking ? Input.MouseModeEnum.Captured : Input.MouseModeEnum.Visible;
 		}
 
-		/// <summary>Takes the yaw and the pitch from where the camera points now.</summary>
+		/// <summary>Takes the angles from where the camera points now.</summary>
 		private void ReadAngles()
 		{
 			Vector3 euler = GlobalTransform.Basis.Orthonormalized().GetEuler();
 			_pitch = Mathf.Clamp(euler.X, -MaxPitch, MaxPitch);
 			_yaw = euler.Y;
+			_roll = euler.Z;
+		}
+
+		private void ApplyAngles()
+		{
+			GlobalBasis = Basis.FromEuler(new Vector3(_pitch, _yaw, _roll));
 		}
 
 		private static System.Numerics.Vector3 ToNumerics(Vector3 v)

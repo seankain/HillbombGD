@@ -24,9 +24,9 @@ The old-controller values were measured on commit `f569010` (the controller befo
 
 ### Visible motion
 
-Perceived speed was not measured with players. As a proxy, `render_frames.gd` renders `level.tscn` at 1280×720 with a fixed chunk seed and no input, and `optical_flow.py` measures the dense optical flow (Farneback, OpenCV) between eight consecutive frames from t = 12.0 s, when the board moves at 19.5–19.7 m/s. Flow is the image motion in pixels per frame; on a flat colour it is zero because nothing visible moves. The debug HUD and a centre column (rider and board) are masked out. Values are reported for the whole frame, the bottom third and the outer quarters, with the share of the bottom third that has visible edges (Sobel gradient above 20).
+Perceived speed was not measured with players. As a proxy, `render_frames.gd` renders `level.tscn` at 1280×720 with a fixed chunk seed and no input, and `optical_flow.py` measures the dense optical flow (Farneback, OpenCV) between eight consecutive frames from t = 12.0 s, when the board moves at 19.5–19.7 m/s. Flow is the image motion in pixels per frame; on a flat colour it is zero because nothing visible moves. The corner of the debug HUD and a centre column (rider and board) are masked out. Values are reported for the whole frame, the bottom third and the outer quarters, with the share of the bottom third that has visible edges (Sobel gradient above 20).
 
-All runs disable traffic and pedestrians (`NO_NPCS`, they spawn differently every run) and the HUD (`HIDE_HUD`), and all but the rows marked "with shake" disable camera shake (`NO_SHAKE`). The board's position at the last measured frame is identical in all runs, so only the camera and the road texture differ. The old camera is emulated (`OLD_CAMERA`: fixed world offset, 30 % lerp per step, 75° field of view). Before the board was rescaled, the emulation was checked against the real old code, measured with HUD and traffic: 3.08 / 1.75 / 4.91 px per frame and 7.8 % edges, against 3.02 / 1.75 / 4.80 and 7.6 % for the emulation. `ROAD_TEXTURE` is a test-only world-space noise texture on the street meshes; it stands in for asphalt detail and is not part of the game.
+All runs disable traffic and pedestrians (`NO_NPCS`, they spawn differently every run), and all but the rows marked "with shake" disable camera shake (`NO_SHAKE`). The board's position at the last measured frame is identical in all runs, so only the camera and the road texture differ. The old camera is emulated (`OLD_CAMERA`: fixed world offset, 30 % lerp per step, 75° field of view). Before the board was rescaled, the emulation was checked against the real old code, measured with HUD and traffic: 3.08 / 1.75 / 4.91 px per frame and 7.8 % edges, against 3.02 / 1.75 / 4.80 and 7.6 % for the emulation. `ROAD_TEXTURE` is a test-only world-space noise texture on the street meshes; it stands in for asphalt detail and is not part of the game.
 
 ## Results
 
@@ -111,7 +111,7 @@ The same moment in the tuck at 30 m/s, without and with the blur. It draws the p
 - **Steering**: a model of truck geometry, bushings, rider lean and wheel grip, with truck tightness, bushing hardness and wheel hardness as setup parameters. See [board-controller-design.md](board-controller-design.md).
 - **Chase camera** (`CameraController`): follows the direction of travel at a fixed height above the slope; widens the vertical field of view from 68° to 84° and lowers the camera from 1.7 m to 1.3 m between 5 and 28 m/s, moving it closer so the rider keeps their size on screen; rolls into turns by 10° per g, up to 8°; blurs the edges of the view from 15 m/s on; shakes in skids outside the tuck, on landings and in crashes; frame-rate-independent smoothing; the pose is applied after `ChunkCycler`'s floating-origin shift in the same frame, so the shift moves the camera together with the board. `SlopeLookFollow` sets how far the view pitches with the slope (default 0.5).
 - **Tuck**: holding `Forward` downhill raises the terminal speed on the 17° street from 26.5 to 39.1 m/s (141 km/h). See [board-controller-design.md](board-controller-design.md#push-and-tuck). The chase camera's field of view and height change up to 28 m/s, the blur up to 35 m/s; the visible motion in the tuck was not measured.
-- **Debug HUD**: rows for speed, the rider's stance, steering (deck tilt, front axle steer angle, turn radius), grip (side acceleration against the grip limit, slip angle, cornering drag, skid), wobble (intensity, onset speed) and the active setup.
+- **Debug HUD** (`~` shows and hides it): rows for speed, the rider's stance, steering (deck tilt, front axle steer angle, turn radius), grip (side acceleration against the grip limit, slip angle, cornering drag, skid), wobble (intensity, onset speed) and the active setup.
 
 ## Recommendations
 
@@ -142,7 +142,7 @@ Scenarios: `straight`, `step` (full right 12–13.5 s), `step_slow` (3–4.5 s),
 Visible motion:
 
 ```
-export NO_NPCS=1 NO_SHAKE=1 NO_BLUR=1 HIDE_HUD=1
+export NO_NPCS=1 NO_SHAKE=1 NO_BLUR=1
 OLD_CAMERA=1 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_old
 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_default
 ROAD_TEXTURE=1 CAM_SLOPE_FOLLOW=1 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_textured_follow1
@@ -161,7 +161,7 @@ python tools/speed_feel/step_metrics.py straight.csv 15 18
 python tools/speed_feel/step_metrics.py tuck.csv 15 18
 python tools/speed_feel/step_metrics.py step.csv 12 13.5 1.5
 python tools/speed_feel/step_metrics.py slide.csv 12 15
-export NO_NPCS=1 HIDE_HUD=1
+export NO_NPCS=1
 NO_BLUR=1 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_sharp tuck
 godot --path . --resolution 1280x720 --fixed-fps 60 -s res://tools/speed_feel/render_frames.gd -- frames_blurred tuck
 ```

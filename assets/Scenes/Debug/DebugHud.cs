@@ -1,6 +1,7 @@
 using Godot;
 using HillBomb3d.Board.Physics;
 
+/// <summary>Values of the board on the screen, for debugging. Hidden until the ToggleDebugHud action shows them.</summary>
 public partial class DebugHud : Control
 {
 	private BoardController _board;
@@ -23,6 +24,10 @@ public partial class DebugHud : Control
 
 	public override void _Ready()
 	{
+		// It can be shown and hidden while the game is paused too.
+		ProcessMode = ProcessModeEnum.Always;
+		Hide();
+
 		_board = GetTree().GetFirstNodeInGroup("Player") as BoardController
 			  ?? GetNode<BoardController>("../BoardController");
 
@@ -55,9 +60,18 @@ public partial class DebugHud : Control
 		return value;
 	}
 
+	public override void _UnhandledInput(InputEvent @event)
+	{
+		if (@event.IsActionPressed("ToggleDebugHud"))
+		{
+			Visible = !Visible;
+			GetViewport().SetInputAsHandled();
+		}
+	}
+
 	public override void _Process(double delta)
 	{
-		if (_board == null)
+		if (!Visible || _board == null)
 		{
 			return;
 		}

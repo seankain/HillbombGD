@@ -19,10 +19,11 @@ namespace HillBomb3d.Replay
 	/// the start of every loop it pans over to the rider from where it looks.
 	/// </summary>
 	/// <remarks>
-	/// The node runs while the game is paused. Recording runs after the board and the ragdoll have
-	/// moved in a physics step. Bone poses that skeleton modifiers produce (the rider's leg IK, a
-	/// pedestrian's physical bones) only exist during the skeleton update that follows the step, so
-	/// the channels amend the newest frame then.
+	/// The fade and the replay run while the game is paused. Before them the node pauses with the game, so
+	/// the ride and the fall wait when the player pauses it (see <see cref="PauseController"/>).
+	/// Recording runs after the board and the ragdoll have moved in a physics step. Bone poses that
+	/// skeleton modifiers produce (the rider's leg IK, a pedestrian's physical bones) only exist during
+	/// the skeleton update that follows the step, so the channels amend the newest frame then.
 	/// </remarks>
 	[GlobalClass]
 	public partial class CrashReplay : Node
@@ -145,8 +146,6 @@ namespace HillBomb3d.Replay
 
 		public override void _Ready()
 		{
-			// Playback and its controls run while the rest of the game is paused.
-			ProcessMode = ProcessModeEnum.Always;
 			// Record after the board (0) and the ragdoll (50) have moved in a physics step.
 			ProcessPhysicsPriority = 100;
 
@@ -185,6 +184,19 @@ namespace HillBomb3d.Replay
 			_channels.Clear();
 		}
 
+		public override void _Notification(int what)
+		{
+			// The player pauses the ride or the fall: there is no reset until the game goes on.
+			if (what == NotificationPaused)
+			{
+				Hud?.Hide();
+			}
+			else if (what == NotificationUnpaused)
+			{
+				Hud?.Show();
+			}
+		}
+
 		public override void _PhysicsProcess(double delta)
 		{
 			if (Board == null)
@@ -200,11 +212,7 @@ namespace HillBomb3d.Replay
 			switch (State)
 			{
 				case ReplayState.Riding:
-					if (!GetTree().Paused)
-					{
-						Capture();
-					}
-
+					Capture();
 					break;
 				case ReplayState.Falling:
 					Capture();
@@ -254,7 +262,7 @@ namespace HillBomb3d.Replay
 				GetViewport().SetInputAsHandled();
 				ResetRun();
 			}
-			else if (State == ReplayState.Replaying && @event.IsActionPressed("ReplayPause"))
+			else if (State == ReplayState.Replaying && (@event.IsActionPressed("ReplayPause") || @event.IsActionPressed("Pause")))
 			{
 				GetViewport().SetInputAsHandled();
 				_playhead.Paused = !_playhead.Paused;
@@ -294,6 +302,8 @@ namespace HillBomb3d.Replay
 
 			State = ReplayState.FadingOut;
 			_recording.Recording = false;
+			// The fade, the playback and its controls run while the rest of the game is paused.
+			ProcessMode = ProcessModeEnum.Always;
 			GetTree().Paused = true;
 			_fade.FadeOut(FadeOutSeconds);
 			Hud?.SetFade(_fade.Opacity);
@@ -468,6 +478,7 @@ namespace HillBomb3d.Replay
 			_fade.Clear();
 			Hud?.SetFade(0f);
 			GetTree().Paused = false;
+			ProcessMode = ProcessModeEnum.Inherit;
 			State = ReplayState.Riding;
 		}
 
