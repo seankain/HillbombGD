@@ -1,10 +1,15 @@
 [gd_resource type="ShaderMaterial" format=3 uid="uid://4e7esdgk5lwd"]
 
 [ext_resource type="Shader" uid="uid://cnkhpdpmxqf1m" path="res://assets/materials/skateboard_wheel.gdshader" id="1_wheel"]
+[ext_resource type="Texture2D" uid="uid://bjo12ihf64xvr" path="res://assets/models/textures/wheel_diffuse.png" id="2_albedo"]
+[ext_resource type="Texture2D" uid="uid://c2jfrrhbfnpd8" path="res://assets/models/textures/wheel_normal_baked.png" id="3_normal"]
 
 [resource]
 resource_name = "skateboard_wheel"
 render_priority = 0
 shader = ExtResource("1_wheel")
-shader_parameter/highlight_strength = 0.8
-shader_parameter/highlight_size = 0.03
+shader_parameter/albedo_texture = ExtResource("2_albedo")
+shader_parameter/normal_texture = ExtResource("3_normal")
+shader_parameter/print_centre = Vector2(0.75, 0.793)
+shader_parameter/print_radii = Vector2(0.25, 0.207)
+shader_parameter/full_tone = 0.3
